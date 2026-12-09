@@ -8,10 +8,12 @@ use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Promise\RejectedPromise;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use Kevinrob\GuzzleCache\Strategy\CacheStrategyInterface;
 use Kevinrob\GuzzleCache\Strategy\PrivateCacheStrategy;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 
 /**
  * Class CacheMiddleware.
@@ -61,7 +63,7 @@ class CacheMiddleware
     /**
      * @param CacheStrategyInterface|null $cacheStrategy
      */
-    public function __construct(CacheStrategyInterface $cacheStrategy = null)
+    public function __construct(?CacheStrategyInterface $cacheStrategy = null)
     {
         $this->cacheStorage = $cacheStrategy !== null ? $cacheStrategy : new PrivateCacheStrategy();
 
@@ -131,14 +133,14 @@ class CacheMiddleware
                             $response = $this->invalidateCache($request, $response);
                         }
 
-                        return $response->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_MISS);
+                        return $response->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_MISS);
                     }
                 );
             }
 
-            if ($request->hasHeader(self::HEADER_RE_VALIDATION)) {
+            if ($request->hasHeader(static::HEADER_RE_VALIDATION)) {
                 // It's a re-validation request, so bypass the cache!
-                return $handler($request->withoutHeader(self::HEADER_RE_VALIDATION), $options);
+                return $handler($request->withoutHeader(static::HEADER_RE_VALIDATION), $options);
             }
 
             // Retrieve information from request (Cache-Control)
@@ -152,25 +154,23 @@ class CacheMiddleware
             // If cache => return new FulfilledPromise(...) with response
             $cacheEntry = $this->cacheStorage->fetch($request);
             if ($cacheEntry instanceof CacheEntry) {
-                $body = $cacheEntry->getResponse()->getBody();
-                if ($body->tell() > 0) {
-                    $body->rewind();
-                }
+                $response = $cacheEntry->getResponse();
+                $response->getBody()->rewind();
 
                 if ($cacheEntry->isFresh()
                     && ($minFreshCache === null || $cacheEntry->getStaleAge() + (int)$minFreshCache <= 0)
                 ) {
                     // Cache HIT!
-                    return new FulfilledPromise(
-                        $cacheEntry->getResponse()->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_HIT)
-                    );
+                    $response = $response->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_HIT);
+
+                    return new FulfilledPromise($this->applySink($response, $options));
                 } elseif ($staleResponse
                     || ($maxStaleCache !== null && $cacheEntry->getStaleAge() <= $maxStaleCache)
                 ) {
                     // Staled cache!
-                    return new FulfilledPromise(
-                        $cacheEntry->getResponse()->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_HIT)
-                    );
+                    $response = $response->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_HIT);
+
+                    return new FulfilledPromise($this->applySink($response, $options));
                 } elseif ($cacheEntry->hasValidationInformation() && !$onlyFromCache) {
                     // Re-validation header
                     $request = static::getRequestWithReValidationHeader($request, $cacheEntry);
@@ -178,10 +178,9 @@ class CacheMiddleware
                     if ($cacheEntry->staleWhileValidate()) {
                         static::addReValidationRequest($request, $this->cacheStorage, $cacheEntry);
 
-                        return new FulfilledPromise(
-                            $cacheEntry->getResponse()
-                                ->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_STALE)
-                        );
+                        $response = $response->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_STALE);
+
+                        return new FulfilledPromise($this->applySink($response, $options));
                     }
                 }
             } else {
@@ -199,12 +198,12 @@ class CacheMiddleware
             $promise = $handler($request, $options);
 
             return $promise->then(
-                function (ResponseInterface $response) use ($request, $cacheEntry) {
+                function (ResponseInterface $response) use ($request, $cacheEntry, $options) {
                     // Check if error and looking for a staled content
                     if ($response->getStatusCode() >= 500) {
                         $responseStale = static::getStaleResponse($cacheEntry);
                         if ($responseStale instanceof ResponseInterface) {
-                            return $responseStale;
+                            return $this->applySink($responseStale, $options);
                         }
                     }
 
@@ -215,7 +214,7 @@ class CacheMiddleware
                         /** @var ResponseInterface $response */
                         $response = $response
                             ->withStatus($cacheEntry->getResponse()->getStatusCode())
-                            ->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_HIT);
+                            ->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_HIT);
                         $response = $response->withBody($cacheEntry->getResponse()->getBody());
 
                         // Merge headers of the "304 Not Modified" and the cache entry
@@ -224,24 +223,23 @@ class CacheMiddleware
                          * @var string[] $headerValue
                          */
                         foreach ($cacheEntry->getOriginalResponse()->getHeaders() as $headerName => $headerValue) {
-                            if (!$response->hasHeader($headerName) && $headerName !== self::HEADER_CACHE_INFO) {
+                            if (!$response->hasHeader($headerName) && $headerName !== static::HEADER_CACHE_INFO) {
                                 $response = $response->withHeader($headerName, $headerValue);
                             }
                         }
 
+                        $response = $this->applySink($response, $options);
                         $update = true;
                     } else {
-                        $response = $response->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_MISS);
+                        $response = $response->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_MISS);
                     }
 
                     return static::addToCache($this->cacheStorage, $request, $response, $update);
                 },
-                function ($reason) use ($cacheEntry) {
-                    if ($reason instanceof TransferException) {
-                        $response = static::getStaleResponse($cacheEntry);
-                        if ($response instanceof ResponseInterface) {
-                            return $response;
-                        }
+                function ($reason) use ($cacheEntry, $options) {
+                    $response = static::getStaleResponse($cacheEntry);
+                    if ($response instanceof ResponseInterface) {
+                        return $this->applySink($response, $options);
                     }
 
                     return new RejectedPromise($reason);
@@ -268,7 +266,7 @@ class CacheMiddleware
         // If the body is not seekable, we have to replace it by a seekable one
         if (!$body->isSeekable()) {
             $response = $response->withBody(
-                \GuzzleHttp\Psr7\Utils::streamFor($body->getContents())
+                Utils::streamFor($body->getContents())
             );
         }
 
@@ -286,6 +284,42 @@ class CacheMiddleware
         return $response;
     }
 
+    protected function applySink(ResponseInterface $response, array $options): ResponseInterface
+    {
+        if (isset($options['sink'])) {
+            return $response->withBody(
+                $this->writeToSink($response->getBody(), $options['sink'])
+            );
+        }
+
+        return $response;
+    }
+
+    protected function writeToSink(StreamInterface $body, mixed $sink): StreamInterface
+    {
+        if (is_string($sink)) {
+            $sinkStream = Utils::streamFor(Utils::tryFopen($sink, 'w'));
+        } elseif (is_resource($sink)) {
+            $sinkStream = Utils::streamFor($sink);
+        } elseif ($sink instanceof StreamInterface) {
+            $sinkStream = $sink;
+        } else {
+            throw new \InvalidArgumentException('`sink` must be a resource, string, or StreamInterface');
+        }
+
+        try {
+            $body->rewind();
+            Utils::copyToStream($body, $sinkStream);
+        } finally {
+            $body->rewind();
+            if ($sinkStream->isSeekable()) {
+                $sinkStream->rewind();
+            }
+        }
+
+        return $sinkStream;
+    }
+
     /**
      * @param RequestInterface       $request
      * @param CacheStrategyInterface $cacheStorage
@@ -301,7 +335,7 @@ class CacheMiddleware
         // Add the promise for revalidate
         if ($this->client !== null) {
             /** @var RequestInterface $request */
-            $request = $request->withHeader(self::HEADER_RE_VALIDATION, '1');
+            $request = $request->withHeader(static::HEADER_RE_VALIDATION, '1');
             $this->waitingRevalidate[] = $this->client
                 ->sendAsync($request)
                 ->then(function (ResponseInterface $response) use ($request, &$cacheStorage, $cacheEntry) {
@@ -337,15 +371,15 @@ class CacheMiddleware
      *
      * @return null|ResponseInterface
      */
-    protected static function getStaleResponse(CacheEntry $cacheEntry = null)
+    protected static function getStaleResponse(?CacheEntry $cacheEntry = null)
     {
         // Return staled cache entry if we can
         if ($cacheEntry instanceof CacheEntry && $cacheEntry->serveStaleIfError()) {
             return $cacheEntry->getResponse()
-                ->withHeader(self::HEADER_CACHE_INFO, self::HEADER_CACHE_STALE);
+                ->withHeader(static::HEADER_CACHE_INFO, static::HEADER_CACHE_STALE);
         }
 
-        return;
+        return null;
     }
 
     /**
@@ -354,7 +388,7 @@ class CacheMiddleware
      *
      * @return RequestInterface
      */
-    protected static function getRequestWithReValidationHeader(RequestInterface $request, CacheEntry $cacheEntry)
+    protected static function getRequestWithReValidationHeader(RequestInterface $request, ?CacheEntry $cacheEntry)
     {
         if ($cacheEntry->getResponse()->hasHeader('Last-Modified')) {
             $request = $request->withHeader(
@@ -379,7 +413,7 @@ class CacheMiddleware
      *
      * @deprecated Use constructor => `new CacheMiddleware()`
      */
-    public static function getMiddleware(CacheStrategyInterface $cacheStorage = null)
+    public static function getMiddleware(?CacheStrategyInterface $cacheStorage = null)
     {
         return new self($cacheStorage);
     }
@@ -397,6 +431,6 @@ class CacheMiddleware
             $this->cacheStorage->delete($request->withMethod($method));
         }
 
-        return $response->withHeader(self::HEADER_INVALIDATION, true);
+        return $response->withHeader(static::HEADER_INVALIDATION, '1');
     }
 }

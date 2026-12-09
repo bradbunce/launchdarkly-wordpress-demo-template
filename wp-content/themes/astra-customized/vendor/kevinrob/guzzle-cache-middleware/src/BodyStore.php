@@ -5,6 +5,8 @@ namespace Kevinrob\GuzzleCache;
 /**
  *
  * This object is only meant to provide a callable to `GuzzleHttp\Psr7\PumpStream`.
+ * It is only kept so cache entries written by older versions of this library
+ * can still be unserialized (new entries use SerializableBodyStream).
  *
  * @internal don't use it in your project.
  */
@@ -19,7 +21,7 @@ class BodyStore
     public function __construct(string $body)
     {
         $this->body = $body;
-        $this->toRead = mb_strlen($this->body);
+        $this->toRead = strlen($this->body);
     }
 
     /**
@@ -34,7 +36,7 @@ class BodyStore
 
         $length = min($length, $this->toRead);
 
-        $body = mb_substr(
+        $body = substr(
             $this->body,
             $this->read,
             $length

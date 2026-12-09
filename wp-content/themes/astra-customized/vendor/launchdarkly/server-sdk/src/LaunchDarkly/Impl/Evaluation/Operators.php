@@ -35,7 +35,7 @@ class Operators
                     if ($u === $c) {
                         return true;
                     }
-                    if (is_numeric($u) && is_numeric($c)) {
+                    if (self::is_numeric($u) && self::is_numeric($c)) {
                         return $u == $c;
                     }
                     break;
@@ -146,6 +146,15 @@ class Operators
             if ($dateTime == null) {
                 // try the same format but without fractional seconds
                 $dateTime = DateTime::createFromFormat(DateTimeInterface::RFC3339, $in);
+            }
+            if ($dateTime == null) {
+                // LaunchDarkly accepts up to nine fractional digits. The formats above take at most
+                // three, and DateTime takes at most six. Truncate seven to nine digits to microseconds.
+                // A fraction with more than nine digits stays unchanged, so the parse fails.
+                $truncated = preg_replace('/(:\d{2}\.\d{6})\d{1,3}(?!\d)/', '$1', $in, 1);
+                if (is_string($truncated)) {
+                    $dateTime = DateTime::createFromFormat(self::RFC3339, $truncated);
+                }
             }
             if ($dateTime == null) {
                 return null;

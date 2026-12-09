@@ -3,6 +3,7 @@
 namespace Kevinrob\GuzzleCache\Strategy;
 
 use Kevinrob\GuzzleCache\CacheEntry;
+use Kevinrob\GuzzleCache\Clock;
 use Kevinrob\GuzzleCache\KeyValueHttpHeader;
 use Kevinrob\GuzzleCache\Storage\CacheStorageInterface;
 use Psr\Http\Message\RequestInterface;
@@ -31,14 +32,17 @@ class GreedyCacheStrategy extends PrivateCacheStrategy
      */
     private $varyHeaders;
 
-    public function __construct(CacheStorageInterface $cache = null, $defaultTtl, KeyValueHttpHeader $varyHeaders = null)
-    {
+    public function __construct(
+        ?CacheStorageInterface $cache = null,
+        $defaultTtl = 60,
+        ?KeyValueHttpHeader $varyHeaders = null,
+    ) {
         $this->defaultTtl = $defaultTtl;
         $this->varyHeaders = $varyHeaders;
         parent::__construct($cache);
     }
 
-    protected function getCacheKey(RequestInterface $request, KeyValueHttpHeader $varyHeaders = null)
+    protected function getCacheKey(RequestInterface $request, ?KeyValueHttpHeader $varyHeaders = null)
     {
         if (null === $varyHeaders || $varyHeaders->isEmpty()) {
             return hash(
@@ -65,7 +69,7 @@ class GreedyCacheStrategy extends PrivateCacheStrategy
         $warningMessage = sprintf('%d - "%s" "%s"',
             299,
             'Cached although the response headers indicate not to do it!',
-            (new \DateTime())->format(\DateTime::RFC1123)
+            Clock::now()->format(\DateTime::RFC1123)
         );
 
         $response = $response->withAddedHeader('Warning', $warningMessage);
@@ -95,12 +99,13 @@ class GreedyCacheStrategy extends PrivateCacheStrategy
         $response = $response->withoutHeader('Etag')->withoutHeader('Last-Modified');
 
         $ttl = $this->defaultTtl;
-        if ($request->hasHeader(self::HEADER_TTL)) {
-            $ttlHeaderValues = $request->getHeader(self::HEADER_TTL);
+        if ($request->hasHeader(static::HEADER_TTL)) {
+            $ttlHeaderValues = $request->getHeader(static::HEADER_TTL);
             $ttl = (int)reset($ttlHeaderValues);
         }
 
-        return new CacheEntry($request->withoutHeader(self::HEADER_TTL), $response, new \DateTime(sprintf('+%d seconds', $ttl)));
+        $now = Clock::now();
+        return new CacheEntry($request->withoutHeader(static::HEADER_TTL), $response, $now->setTimestamp($now->getTimestamp() + $ttl));
     }
 
     public function fetch(RequestInterface $request)
@@ -114,6 +119,6 @@ class GreedyCacheStrategy extends PrivateCacheStrategy
      */
     public function delete(RequestInterface $request)
     {
-        return $this->storage->delete($this->getCacheKey($request));
+        return $this->storage->delete($this->getCacheKey($request, $this->varyHeaders));
     }
 }

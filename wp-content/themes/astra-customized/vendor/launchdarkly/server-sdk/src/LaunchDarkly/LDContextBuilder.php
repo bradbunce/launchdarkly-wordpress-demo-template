@@ -26,6 +26,8 @@ use LaunchDarkly\Types\AttributeReference;
  * ```
  *
  * @see \LaunchDarkly\LDContext
+ *
+ * @psalm-api
  */
 class LDContextBuilder
 {
@@ -191,6 +193,11 @@ class LDContextBuilder
      *
      * Values that are JSON arrays or objects have special behavior when referenced in
      * flag/segment rules.
+     *
+     * Use only JSON types in attribute values: null, bool, int, float, string, array, or
+     * stdClass. If an attribute value is or contains any other type, such as an object of
+     * another class, the SDK logs a warning and does not include that attribute in analytics
+     * events.
      *
      * A value of `null` is equivalent to removing any current non-default value of the
      * attribute. Null is not a valid attribute value in the LaunchDarkly model; any
