@@ -8,6 +8,8 @@ namespace LaunchDarkly;
  * Describes the reason that a flag evaluation produced a particular value.
  *
  * This is part of the {@see \LaunchDarkly\EvaluationDetail} object returned by {@see \LaunchDarkly\LDClient::variationDetail()}.
+ *
+ * @psalm-api
  */
 class EvaluationReason implements \JsonSerializable
 {
@@ -78,10 +80,17 @@ class EvaluationReason implements \JsonSerializable
 
     /**
      * A possible value for getErrorKind(): indicates that an unexpected exception stopped flag
-     * evaluation.
+     * evaluation. The exception may be available from getException().
      * @var string
      */
     const EXCEPTION_ERROR = 'EXCEPTION';
+
+    /**
+     * A possible value for getErrorKind(): indicates the value of the
+     * evaluation did not match the PHP type expected.
+     */
+
+    const WRONG_TYPE_ERROR = 'WRONG_TYPE';
 
     private string $_kind;
     private ?string $_errorKind;
@@ -89,6 +98,8 @@ class EvaluationReason implements \JsonSerializable
     private ?string $_ruleId;
     private ?string $_prerequisiteKey;
     private bool $_inExperiment;
+    private ?BigSegmentsEvaluationStatus $_bigSegmentsEvaluationStatus;
+    private ?\Throwable $_exception = null;
 
     /**
      * Creates a new instance of the OFF reason.
@@ -151,13 +162,26 @@ class EvaluationReason implements \JsonSerializable
         return new EvaluationReason(self::ERROR, $errorKind);
     }
 
+    /**
+     * Creates an ERROR reason with error kind EXCEPTION_ERROR, retaining its cause.
+     *
+     * @param \Throwable $exception the exception that stopped flag evaluation
+     * @return EvaluationReason
+     */
+    public static function exception(\Throwable $exception): EvaluationReason
+    {
+        return new EvaluationReason(self::ERROR, self::EXCEPTION_ERROR, exception: $exception);
+    }
+
     private function __construct(
         string $kind,
         ?string $errorKind = null,
         ?int $ruleIndex = null,
         ?string $ruleId = null,
         ?string $prerequisiteKey = null,
-        bool $inExperiment = false
+        bool $inExperiment = false,
+        ?BigSegmentsEvaluationStatus $bigSegmentsEvaluationStatus = null,
+        ?\Throwable $exception = null
     ) {
         $this->_kind = $kind;
         $this->_errorKind = $errorKind;
@@ -165,6 +189,66 @@ class EvaluationReason implements \JsonSerializable
         $this->_ruleId = $ruleId;
         $this->_prerequisiteKey = $prerequisiteKey;
         $this->_inExperiment = $inExperiment;
+        $this->_bigSegmentsEvaluationStatus = $bigSegmentsEvaluationStatus;
+        $this->_exception = $exception;
+    }
+
+    /**
+     * Returns a new EvaluationReason instance matching all the properties of
+     * this one, except for the big segments evaluation status.
+     */
+    public function withBigSegmentsEvaluationStatus(BigSegmentsEvaluationStatus $bigSegmentsEvaluationStatus): EvaluationReason
+    {
+        if ($this->_bigSegmentsEvaluationStatus == $bigSegmentsEvaluationStatus) {
+            return $this;
+        }
+
+        return new EvaluationReason(
+            $this->_kind,
+            $this->_errorKind,
+            $this->_ruleIndex,
+            $this->_ruleId,
+            $this->_prerequisiteKey,
+            $this->_inExperiment,
+            $bigSegmentsEvaluationStatus,
+            $this->_exception
+        );
+    }
+
+    /**
+     * Returns the original exception that caused the evaluation to fail, if it is known.
+     *
+     * The value is non-null only when getKind() is ERROR and getErrorKind() is EXCEPTION_ERROR.
+     * It is null for a reason made with error(EXCEPTION_ERROR), and after unserialize(). The
+     * exception is for diagnostics only. It is not included in JSON or serialize() output.
+     *
+     * @return \Throwable|null
+     */
+    public function getException(): ?\Throwable
+    {
+        return $this->_exception;
+    }
+
+    /**
+     * Returns the properties that serialize() stores.
+     *
+     * The exception is not stored. Its stack trace can contain closures, which serialize() does
+     * not accept, and objects that hold diagnostic data. After unserialize(), getException()
+     * returns null.
+     *
+     * @return string[]
+     */
+    public function __sleep(): array
+    {
+        return [
+            '_kind',
+            '_errorKind',
+            '_ruleIndex',
+            '_ruleId',
+            '_prerequisiteKey',
+            '_inExperiment',
+            '_bigSegmentsEvaluationStatus',
+        ];
     }
 
     /**
@@ -177,7 +261,7 @@ class EvaluationReason implements \JsonSerializable
     }
 
     /**
-     * Returns a constant indicating the nature of the error, if getKind() is OFF. Otherwise
+     * Returns a constant indicating the nature of the error, if getKind() is ERROR. Otherwise
      * returns null.
      * @return string|null
      */
@@ -227,6 +311,21 @@ class EvaluationReason implements \JsonSerializable
     }
 
     /**
+    * Describes the validity of Big Segment information, if and only if the
+    * flag evaluation required querying at least one Big Segment. Otherwise it
+    * returns null. Possible values are defined by {@see
+    * BigSegmentsEvaluationStatus}.
+    *
+    * Big Segments are a specific kind of context segments. For more
+    * information, read the LaunchDarkly documentation:
+    * https://docs.launchdarkly.com/home/users/big-segments
+    */
+    public function bigSegmentsEvaluationStatus(): ?BigSegmentsEvaluationStatus
+    {
+        return $this->_bigSegmentsEvaluationStatus;
+    }
+
+    /**
      * Returns a simple string representation of this object.
      */
     public function __toString(): string
@@ -264,6 +363,9 @@ class EvaluationReason implements \JsonSerializable
         }
         if ($this->_inExperiment) {
             $ret['inExperiment'] = $this->_inExperiment;
+        }
+        if ($this->_bigSegmentsEvaluationStatus !== null) {
+            $ret['bigSegmentsStatus'] = $this->_bigSegmentsEvaluationStatus->value;
         }
         return $ret;
     }

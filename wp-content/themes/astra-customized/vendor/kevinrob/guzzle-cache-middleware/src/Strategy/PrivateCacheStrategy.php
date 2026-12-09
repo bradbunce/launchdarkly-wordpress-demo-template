@@ -3,6 +3,7 @@
 namespace Kevinrob\GuzzleCache\Strategy;
 
 use Kevinrob\GuzzleCache\CacheEntry;
+use Kevinrob\GuzzleCache\Clock;
 use Kevinrob\GuzzleCache\KeyValueHttpHeader;
 use Kevinrob\GuzzleCache\Storage\CacheStorageInterface;
 use Kevinrob\GuzzleCache\Storage\VolatileRuntimeStorage;
@@ -51,7 +52,7 @@ class PrivateCacheStrategy implements CacheStrategyInterface
         'max-age',
     ];
 
-    public function __construct(CacheStorageInterface $cache = null)
+    public function __construct(?CacheStorageInterface $cache = null)
     {
         $this->storage = $cache !== null ? $cache : new VolatileRuntimeStorage();
     }
@@ -83,17 +84,18 @@ class PrivateCacheStrategy implements CacheStrategyInterface
 
         if ($cacheControl->has('no-cache')) {
             // Stale response see RFC7234 section 5.2.1.4
-            $entry = new CacheEntry($request, $response, new \DateTime('-1 seconds'));
+            $entry = $this->createStaleCacheEntry($request, $response);
 
             return $entry->hasValidationInformation() ? $entry : null;
         }
 
         foreach ($this->ageKey as $key) {
             if ($cacheControl->has($key)) {
+                $now = Clock::now();
                 return new CacheEntry(
                     $request,
                     $response,
-                    new \DateTime('+'.(int) $cacheControl->get($key).'seconds')
+                    $now->setTimestamp($now->getTimestamp() + (int) $cacheControl->get($key))
                 );
             }
         }
@@ -109,7 +111,19 @@ class PrivateCacheStrategy implements CacheStrategyInterface
             }
         }
 
-        return new CacheEntry($request, $response, new \DateTime('-1 seconds'));
+        return $this->createStaleCacheEntry($request, $response);
+    }
+
+    /**
+     * @param RequestInterface $request
+     * @param ResponseInterface $response
+     * @return CacheEntry
+     */
+    private function createStaleCacheEntry(RequestInterface $request, ResponseInterface $response): CacheEntry
+    {
+        $now = Clock::now();
+
+        return new CacheEntry($request, $response, $now->setTimestamp($now->getTimestamp() - 1));
     }
 
     /**
@@ -120,7 +134,7 @@ class PrivateCacheStrategy implements CacheStrategyInterface
      *
      * @return string
      */
-    protected function getCacheKey(RequestInterface $request, KeyValueHttpHeader $varyHeaders = null)
+    protected function getCacheKey(RequestInterface $request, ?KeyValueHttpHeader $varyHeaders = null)
     {
         if (!$varyHeaders) {
             return hash('sha256', $request->getMethod().$request->getUri());

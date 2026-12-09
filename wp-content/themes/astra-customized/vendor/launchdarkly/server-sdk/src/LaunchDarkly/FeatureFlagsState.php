@@ -14,6 +14,8 @@ use LaunchDarkly\Impl\Model\FeatureFlag;
  * Serializing this object to JSON using json_encode(), or the jsonSerialize() method, will produce the
  * appropriate data structure for bootstrapping the LaunchDarkly JavaScript client. See the SDK
  * reference guide on ["Bootstrapping"](https://docs.launchdarkly.com/sdk/features/bootstrapping#javascript).
+ *
+ * @psalm-api
  */
 class FeatureFlagsState implements \JsonSerializable
 {
@@ -43,7 +45,8 @@ class FeatureFlagsState implements \JsonSerializable
         EvaluationDetail $detail,
         bool $forceReasonTracking = false,
         bool $withReason = false,
-        bool $detailsOnlyIfTracked = false
+        bool $detailsOnlyIfTracked = false,
+        ?array $prerequisites = null,
     ): void {
         $this->_flagValues[$flag->getKey()] = $detail->getValue();
         $meta = [];
@@ -60,6 +63,9 @@ class FeatureFlagsState implements \JsonSerializable
 
         $reason = (!$withReason && !$trackReason) ? null : $detail->getReason();
 
+        if ($prerequisites) {
+            $meta['prerequisites'] = $prerequisites;
+        }
         if ($reason && !$omitDetails) {
             $meta['reason'] = $reason;
         }

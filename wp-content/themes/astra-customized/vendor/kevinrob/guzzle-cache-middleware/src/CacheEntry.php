@@ -2,13 +2,64 @@
 
 namespace Kevinrob\GuzzleCache;
 
-use GuzzleHttp\Psr7\PumpStream;
+use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
 class CacheEntry implements \Serializable
 {
+    /**
+     * List of classes allowed to be unserialized for security reasons (RCE prevention).
+     * By default, it includes all classes required for a standard Guzzle/Middleware setup.
+     *
+     * @var string[]
+     */
+    private static $allowedClasses = [
+        self::class,
+        BodyStore::class,
+        SerializableBodyStream::class,
+        \DateTimeImmutable::class,
+        \DateTime::class,
+        \Symfony\Component\Clock\DatePoint::class,
+        \GuzzleHttp\Psr7\Request::class,
+        \GuzzleHttp\Psr7\Response::class,
+        \GuzzleHttp\Psr7\Uri::class,
+        // Kept (with BodyStore above) so cache entries written by older
+        // versions of this library can still be unserialized. guzzlehttp/psr7 3
+        // streams refuse native unserialization, so with psr7 3 installed such
+        // entries safely degrade to a cache miss instead.
+        \GuzzleHttp\Psr7\PumpStream::class,
+        \GuzzleHttp\Psr7\BufferStream::class,
+        \GuzzleHttp\Psr7\Stream::class,
+    ];
+
+    /**
+     * Add a class to the list of allowed classes for unserialization.
+     * This is useful if you use a custom PSR-7 implementation (e.g. Nyholm, Diactoros)
+     * or store custom objects within the cache.
+     *
+     * Example: CacheEntry::addAllowedClass(\Nyholm\Psr7\Response::class);
+     *
+     * @param string $className The fully qualified class name
+     */
+    public static function addAllowedClass(string $className): void
+    {
+        if (!in_array($className, self::$allowedClasses, true)) {
+            self::$allowedClasses[] = $className;
+        }
+    }
+
+    /**
+     * Get the list of allowed classes for PHP's unserialize 'allowed_classes' option.
+     *
+     * @return string[]
+     */
+    public static function getAllowedClasses(): array
+    {
+        return self::$allowedClasses;
+    }
+
     /**
      * @var RequestInterface
      */
@@ -20,22 +71,22 @@ class CacheEntry implements \Serializable
     protected $response;
 
     /**
-     * @var \DateTime
+     * @var \DateTimeInterface
      */
     protected $staleAt;
 
     /**
-     * @var \DateTime
+     * @var \DateTimeInterface
      */
     protected $staleIfErrorTo;
 
     /**
-     * @var \DateTime
+     * @var \DateTimeInterface
      */
     protected $staleWhileRevalidateTo;
 
     /**
-     * @var \DateTime
+     * @var \DateTimeInterface
      */
     protected $dateCreated;
 
@@ -47,41 +98,41 @@ class CacheEntry implements \Serializable
     protected $timestampStale;
 
     /**
-     * @param RequestInterface $request
+     * @param RequestInterface  $request
      * @param ResponseInterface $response
-     * @param \DateTime $staleAt
-     * @param \DateTime|null $staleIfErrorTo if null, detected with the headers (RFC 5861)
-     * @param \DateTime|null $staleWhileRevalidateTo
+     * @param \DateTimeInterface $staleAt
+     * @param \DateTimeInterface|null $staleIfErrorTo if null, detected with the headers (RFC 5861)
+     * @param \DateTimeInterface|null $staleWhileRevalidateTo
      */
     public function __construct(
         RequestInterface $request,
         ResponseInterface $response,
-        \DateTime $staleAt,
-        \DateTime $staleIfErrorTo = null,
-        \DateTime $staleWhileRevalidateTo = null
+        \DateTimeInterface $staleAt,
+        ?\DateTimeInterface $staleIfErrorTo = null,
+        ?\DateTimeInterface $staleWhileRevalidateTo = null
     ) {
-        $this->dateCreated = new \DateTime();
+        $this->dateCreated = Clock::now();
 
         $this->request = $request;
         $this->response = $response;
-        $this->staleAt = $staleAt;
+        $this->staleAt = self::toImmutable($staleAt);
 
         $values = new KeyValueHttpHeader($response->getHeader('Cache-Control'));
 
         if ($staleIfErrorTo === null && $values->has('stale-if-error')) {
-            $this->staleIfErrorTo = (new \DateTime(
+            $this->staleIfErrorTo = (new \DateTimeImmutable(
                 '@'.($this->staleAt->getTimestamp() + (int) $values->get('stale-if-error'))
             ));
         } else {
-            $this->staleIfErrorTo = $staleIfErrorTo;
+            $this->staleIfErrorTo = self::toImmutable($staleIfErrorTo);
         }
 
         if ($staleWhileRevalidateTo === null && $values->has('stale-while-revalidate')) {
-            $this->staleWhileRevalidateTo = new \DateTime(
+            $this->staleWhileRevalidateTo = new \DateTimeImmutable(
                 '@'.($this->staleAt->getTimestamp() + (int) $values->get('stale-while-revalidate'))
             );
         } else {
-            $this->staleWhileRevalidateTo = $staleWhileRevalidateTo;
+            $this->staleWhileRevalidateTo = self::toImmutable($staleWhileRevalidateTo);
         }
     }
 
@@ -91,7 +142,7 @@ class CacheEntry implements \Serializable
     public function getResponse()
     {
         return $this->response
-            ->withHeader('Age', $this->getAge());
+            ->withHeader('Age', (string) $this->getAge());
     }
 
     /**
@@ -152,7 +203,7 @@ class CacheEntry implements \Serializable
     }
 
     /**
-     * @return \DateTime
+     * @return \DateTimeInterface
      */
     public function getStaleAt()
     {
@@ -185,7 +236,7 @@ class CacheEntry implements \Serializable
             $this->timestampStale = $this->staleAt->getTimestamp();
         }
 
-        return time() - $this->timestampStale;
+        return Clock::now()->getTimestamp() - $this->timestampStale;
     }
 
     /**
@@ -194,7 +245,7 @@ class CacheEntry implements \Serializable
     public function serveStaleIfError()
     {
         return $this->staleIfErrorTo !== null
-            && $this->staleIfErrorTo->getTimestamp() >= (new \DateTime())->getTimestamp();
+            && $this->staleIfErrorTo->getTimestamp() >= Clock::now()->getTimestamp();
     }
 
     /**
@@ -203,7 +254,7 @@ class CacheEntry implements \Serializable
     public function staleWhileValidate()
     {
         return $this->staleWhileRevalidateTo !== null
-            && $this->staleWhileRevalidateTo->getTimestamp() >= (new \DateTime())->getTimestamp();
+            && $this->staleWhileRevalidateTo->getTimestamp() >= Clock::now()->getTimestamp();
     }
 
     /**
@@ -231,19 +282,20 @@ class CacheEntry implements \Serializable
         }
 
         $ttl = 0;
+        $now = Clock::now()->getTimestamp();
 
         // Keep it when stale if error
         if ($this->staleIfErrorTo !== null) {
-            $ttl = max($ttl, $this->staleIfErrorTo->getTimestamp() - time());
+            $ttl = max($ttl, $this->staleIfErrorTo->getTimestamp() - $now);
         }
 
         // Keep it when stale-while-revalidate
         if ($this->staleWhileRevalidateTo !== null) {
-            $ttl = max($ttl, $this->staleWhileRevalidateTo->getTimestamp() - time());
+            $ttl = max($ttl, $this->staleWhileRevalidateTo->getTimestamp() - $now);
         }
 
         // Keep it until it become stale
-        $ttl = max($ttl, $this->staleAt->getTimestamp() - time());
+        $ttl = max($ttl, $this->staleAt->getTimestamp() - $now);
 
         // Don't return 0, it's reserved for infinite TTL
         return $ttl !== 0 ? (int) $ttl : -1;
@@ -254,7 +306,7 @@ class CacheEntry implements \Serializable
      */
     public function getAge()
     {
-        return time() - $this->dateCreated->getTimestamp();
+        return Clock::now()->getTimestamp() - $this->dateCreated->getTimestamp();
     }
 
     public function __serialize(): array
@@ -272,18 +324,54 @@ class CacheEntry implements \Serializable
 
     public function __unserialize(array $data): void
     {
-        $prefix = '';
-        if (isset($data["\0*\0request"])) {
-            // We are unserializing a cache entry which was serialized with a version < 4.1.1
-            $prefix = "\0*\0";
+        try {
+            $prefix = '';
+            if (isset($data["\0*\0request"])) {
+                // We are unserializing a cache entry which was serialized with a version < 4.1.1
+                $prefix = "\0*\0";
+            }
+
+            $this->request = ($data[$prefix.'request'] ?? null) !== null ? self::restoreStreamBody($data[$prefix.'request']) : null;
+            if ($this->request === null) {
+                throw new \InvalidArgumentException('request is missing or invalid');
+            }
+
+            $this->response = ($data[$prefix.'response'] ?? null) !== null ? self::restoreStreamBody($data[$prefix.'response']) : null;
+            if ($this->response === null) {
+                throw new \InvalidArgumentException('response is missing or invalid');
+            }
+
+            $this->staleAt = self::toImmutable($data[$prefix.'staleAt'] ?? null);
+            if ($this->staleAt === null) {
+                throw new \InvalidArgumentException('staleAt is missing or invalid');
+            }
+
+            $this->staleIfErrorTo = self::toImmutable($data[$prefix.'staleIfErrorTo'] ?? null);
+            $this->staleWhileRevalidateTo = self::toImmutable($data[$prefix.'staleWhileRevalidateTo'] ?? null);
+
+            $this->dateCreated = self::toImmutable($data[$prefix.'dateCreated'] ?? null);
+            if ($this->dateCreated === null) {
+                throw new \InvalidArgumentException('dateCreated is missing or invalid');
+            }
+
+            $this->timestampStale = $data[$prefix.'timestampStale'] ?? null;
+        } catch (\Throwable $e) {
+            // If the stream is corrupted or incompatible, we completely invalidate this cache entry
+            throw new \InvalidArgumentException('Corrupted cache entry', 0, $e);
         }
-        $this->request = self::restoreStreamBody($data[$prefix.'request']);
-        $this->response = $data[$prefix.'response'] !== null ? self::restoreStreamBody($data[$prefix.'response']) : null;
-        $this->staleAt = $data[$prefix.'staleAt'];
-        $this->staleIfErrorTo = $data[$prefix.'staleIfErrorTo'];
-        $this->staleWhileRevalidateTo = $data[$prefix.'staleWhileRevalidateTo'];
-        $this->dateCreated = $data[$prefix.'dateCreated'];
-        $this->timestampStale = $data[$prefix.'timestampStale'];
+    }
+
+    /**
+     * @param \DateTimeInterface|null $date
+     * @return \DateTimeImmutable|null
+     */
+    private static function toImmutable(?\DateTimeInterface $date): ?\DateTimeImmutable
+    {
+        if ($date instanceof \DateTime) {
+            return \DateTimeImmutable::createFromInterface($date);
+        }
+
+        return $date;
     }
 
     /**
@@ -296,15 +384,8 @@ class CacheEntry implements \Serializable
      */
     private static function toSerializeableMessage(MessageInterface $message): MessageInterface
     {
-        $bodyString = (string)$message->getBody();
-
         return $message->withBody(
-            new PumpStream(
-                new BodyStore($bodyString),
-                [
-                    'size' => mb_strlen($bodyString),
-                ]
-            )
+            new SerializableBodyStream((string) $message->getBody())
         );
     }
 
@@ -317,7 +398,7 @@ class CacheEntry implements \Serializable
     private static function restoreStreamBody(MessageInterface $message): MessageInterface
     {
         return $message->withBody(
-            \GuzzleHttp\Psr7\Utils::streamFor((string) $message->getBody())
+            Utils::streamFor((string) $message->getBody())
         );
     }
 
@@ -328,6 +409,6 @@ class CacheEntry implements \Serializable
 
     public function unserialize($data)
     {
-        $this->__unserialize(unserialize($data));
+        $this->__unserialize(unserialize($data, ['allowed_classes' => self::$allowedClasses]));
     }
 }

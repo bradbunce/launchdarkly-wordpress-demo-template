@@ -7,12 +7,14 @@ namespace LaunchDarkly\Impl\Integrations;
 use LaunchDarkly\Impl\Model\FeatureFlag;
 use LaunchDarkly\Impl\Model\Segment;
 use LaunchDarkly\Subsystems\FeatureRequester;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
  * @ignore
  * @internal
+ * @psalm-api
  */
 class FeatureRequesterBase implements FeatureRequester
 {
@@ -71,6 +73,22 @@ class FeatureRequesterBase implements FeatureRequester
      */
     protected function createCache(array $options): ?FeatureRequesterCache
     {
+        // NOTE: The LDClient constructor accepts a cache parameter. This has
+        // historically been only for the GuzzleFeatureRequester.
+        //
+        // However, that property may be overwritten by the config options
+        // provided to things like the Redis implementation. In those
+        // situations, the config is expected to be PSR-6 compatible.
+        //
+        // If it is, we will use it here. If it isn't, we will fall back to the
+        // backwards-compatible behavior of using the 'apc_expiration' option
+        // to determine whether to use APCu caching.
+        $cache = $options['cache'] ?? null;
+        if ($cache instanceof CacheItemPoolInterface) {
+            $ttl = $options['cache_ttl'] ?? null;
+            return new Psr6FeatureRequesterCache($cache, $ttl);
+        }
+
         $expiration = (int)($options['apc_expiration'] ?? 0);
         return ($expiration > 0) ? new ApcuFeatureRequesterCache($expiration) : null;
     }
@@ -85,12 +103,14 @@ class FeatureRequesterBase implements FeatureRequester
     {
         $json = $this->getJsonItem(self::FEATURES_NAMESPACE, $key);
         if ($json) {
-            $flag = FeatureFlag::decode($json);
-            if ($flag->isDeleted()) {
+            // Check the deleted marker before decoding. Some store writers
+            // persist tombstones that omit most of the schema, and the model
+            // decoder requires the full schema.
+            if (($json['deleted'] ?? false) === true) {
                 $this->_logger->warning("FeatureRequester: Attempted to get deleted feature with key: " . $key);
                 return null;
             }
-            return $flag;
+            return FeatureFlag::decode($json);
         } else {
             $this->_logger->warning("FeatureRequester: Attempted to get missing feature with key: " . $key);
             return null;
@@ -107,12 +127,11 @@ class FeatureRequesterBase implements FeatureRequester
     {
         $json = $this->getJsonItem(self::SEGMENTS_NAMESPACE, $key);
         if ($json) {
-            $segment = Segment::decode($json);
-            if ($segment->isDeleted()) {
+            if (($json['deleted'] ?? false) === true) {
                 $this->_logger->warning("FeatureRequester: Attempted to get deleted segment with key: " . $key);
                 return null;
             }
-            return $segment;
+            return Segment::decode($json);
         } else {
             $this->_logger->warning("FeatureRequester: Attempted to get missing segment with key: " . $key);
             return null;
@@ -129,10 +148,11 @@ class FeatureRequesterBase implements FeatureRequester
         $jsonList = $this->getJsonItemList(self::FEATURES_NAMESPACE);
         $itemsOut = [];
         foreach ($jsonList as $json) {
-            $flag = FeatureFlag::decode($json);
-            if (!$flag->isDeleted()) {
-                $itemsOut[$flag->getKey()] = $flag;
+            if (($json['deleted'] ?? false) === true) {
+                continue;
             }
+            $flag = FeatureFlag::decode($json);
+            $itemsOut[$flag->getKey()] = $flag;
         }
         return $itemsOut;
     }

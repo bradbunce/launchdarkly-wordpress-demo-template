@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<files psalm-version="7.0.4@fa5b1f6e665cb743838ffd865b8fc96207f9409f">
+  <file src="src/LaunchDarkly/EvaluationReason.php">
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function jsonSerialize(): array]]></code>
+    </MissingOverrideAttribute>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$this->_errorKind]]></code>
+      <code><![CDATA[$this->_prerequisiteKey]]></code>
+      <code><![CDATA[$this->_ruleId]]></code>
+      <code><![CDATA[$this->_ruleIndex]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/FeatureFlagsState.php">
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function jsonSerialize(): array]]></code>
+    </MissingOverrideAttribute>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[!$flag->getDebugEventsUntilDate()]]></code>
+      <code><![CDATA[$flag->getDebugEventsUntilDate()]]></code>
+      <code><![CDATA[$prerequisites]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Hooks/Hook.php">
+    <PossiblyUnusedParam>
+      <code><![CDATA[$detail]]></code>
+      <code><![CDATA[$seriesContext]]></code>
+      <code><![CDATA[$seriesContext]]></code>
+      <code><![CDATA[$seriesContext]]></code>
+    </PossiblyUnusedParam>
+  </file>
+  <file src="src/LaunchDarkly/Impl/BigSegments/MembershipResult.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[MembershipResult]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/BigSegments/StoreManager.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[StoreManager]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/BigSegments/StoreStatusProvider.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[StoreStatusProvider]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function attach(Subsystems\BigSegmentStatusListener $listener): void]]></code>
+      <code><![CDATA[public function detach(Subsystems\BigSegmentStatusListener $listener): void]]></code>
+      <code><![CDATA[public function status(): Types\BigSegmentsStoreStatus]]></code>
+    </MissingOverrideAttribute>
+    <PossiblyUnusedMethod>
+      <code><![CDATA[lastStatus]]></code>
+    </PossiblyUnusedMethod>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/EvalResult.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EvalResult]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/Evaluator.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Evaluator]]></code>
+    </ClassMustBeFinal>
+    <InvalidOperand>
+      <code><![CDATA[$rule->getWeight() / 100000.0]]></code>
+    </InvalidOperand>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$rule->getBucketBy()]]></code>
+      <code><![CDATA[$t->getContextKind()]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/EvaluatorBucketing.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EvaluatorBucketing]]></code>
+    </ClassMustBeFinal>
+    <InvalidOperand>
+      <code><![CDATA[$wv->getWeight() / 100000.0]]></code>
+    </InvalidOperand>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$rollout->isExperiment() ? null : $rollout->getBucketBy()]]></code>
+      <code><![CDATA[$salt]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/EvaluatorHelpers.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EvaluatorHelpers]]></code>
+    </ClassMustBeFinal>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$contextKind]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/EvaluatorState.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EvaluatorState]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/InvalidAttributeReferenceException.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[InvalidAttributeReferenceException]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/Operators.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Operators]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Evaluation/PrerequisiteEvaluationRecord.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[PrerequisiteEvaluationRecord]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Events/EventFactory.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EventFactory]]></code>
+    </ClassMustBeFinal>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$flag->getDebugEventsUntilDate()]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Events/EventProcessor.php">
+    <PossiblyUnusedMethod>
+      <code><![CDATA[sendEvent]]></code>
+    </PossiblyUnusedMethod>
+    <PossiblyUnusedReturnValue>
+      <code><![CDATA[bool]]></code>
+    </PossiblyUnusedReturnValue>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Events/EventSerializer.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[EventSerializer]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Events/NullEventProcessor.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[NullEventProcessor]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function enqueue(array $event): bool]]></code>
+      <code><![CDATA[public function flush(): bool]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/ApcuFeatureRequesterCache.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[ApcuFeatureRequesterCache]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getCachedString(string $cacheKey): ?string]]></code>
+      <code><![CDATA[public function putCachedString(string $cacheKey, ?string $data): void]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/CurlEventPublisher.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[CurlEventPublisher]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function publish(string $payload): bool]]></code>
+    </MissingOverrideAttribute>
+    <PossiblyFalseArgument>
+      <code><![CDATA[iconv('ISO-8859-1', 'UTF-16LE', $args)]]></code>
+    </PossiblyFalseArgument>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/FeatureRequesterBase.php">
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getAllFeatures(): ?array]]></code>
+      <code><![CDATA[public function getFeature(string $key): ?FeatureFlag]]></code>
+      <code><![CDATA[public function getSegment(string $key): ?Segment]]></code>
+    </MissingOverrideAttribute>
+    <PossiblyFalseArgument>
+      <code><![CDATA[json_encode($values)]]></code>
+    </PossiblyFalseArgument>
+    <PossiblyUnusedParam>
+      <code><![CDATA[$key]]></code>
+      <code><![CDATA[$namespace]]></code>
+      <code><![CDATA[$namespace]]></code>
+    </PossiblyUnusedParam>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[!$values]]></code>
+      <code><![CDATA[$json]]></code>
+      <code><![CDATA[$json]]></code>
+      <code><![CDATA[$raw]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/FileDataFeatureRequester.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[FileDataFeatureRequester]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getAllFeatures(): ?array]]></code>
+      <code><![CDATA[public function getFeature(string $key): ?FeatureFlag]]></code>
+      <code><![CDATA[public function getSegment(string $key): ?Segment]]></code>
+    </MissingOverrideAttribute>
+    <PossiblyFalseArgument>
+      <code><![CDATA[$content]]></code>
+    </PossiblyFalseArgument>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/GuzzleEventPublisher.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[GuzzleEventPublisher]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function publish(string $payload): bool]]></code>
+    </MissingOverrideAttribute>
+    <UnusedProperty>
+      <code><![CDATA[$_sdkKey]]></code>
+    </UnusedProperty>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/GuzzleFeatureRequester.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[GuzzleFeatureRequester]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getAllFeatures(): ?array]]></code>
+      <code><![CDATA[public function getFeature(string $key): ?FeatureFlag]]></code>
+      <code><![CDATA[public function getSegment(string $key): ?Segment]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Integrations/Psr6FeatureRequesterCache.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Psr6FeatureRequesterCache]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getCachedString(string $cacheKey): ?string]]></code>
+      <code><![CDATA[public function putCachedString(string $cacheKey, ?string $data): void]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Migrations/Executor.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Executor]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Clause.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Clause]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/FeatureFlag.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[FeatureFlag]]></code>
+    </ClassMustBeFinal>
+    <PossiblyUnusedProperty>
+      <code><![CDATA[$_deleted]]></code>
+    </PossiblyUnusedProperty>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/MigrationSettings.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[MigrationSettings]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Prerequisite.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Prerequisite]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Rollout.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Rollout]]></code>
+    </ClassMustBeFinal>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$kind]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Rule.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Rule]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public static function getDecoder(): \Closure]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Segment.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Segment]]></code>
+    </ClassMustBeFinal>
+    <PossiblyUnusedMethod>
+      <code><![CDATA[getVersion]]></code>
+    </PossiblyUnusedMethod>
+    <PossiblyUnusedProperty>
+      <code><![CDATA[$_deleted]]></code>
+      <code><![CDATA[$_version]]></code>
+    </PossiblyUnusedProperty>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/SegmentRule.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[SegmentRule]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/SegmentTarget.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[SegmentTarget]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/Target.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Target]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Model/WeightedVariation.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[WeightedVariation]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Impl/PreloadedFeatureRequester.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[PreloadedFeatureRequester]]></code>
+    </ClassMustBeFinal>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getAllFeatures(): ?array]]></code>
+      <code><![CDATA[public function getFeature(string $key): ?FeatureFlag]]></code>
+      <code><![CDATA[public function getSegment(string $key): ?Segment]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Impl/SemanticVersion.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[SemanticVersion]]></code>
+    </ClassMustBeFinal>
+    <PossiblyUnusedProperty>
+      <code><![CDATA[$build]]></code>
+    </PossiblyUnusedProperty>
+  </file>
+  <file src="src/LaunchDarkly/Impl/UnrecoverableHTTPStatusException.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[UnrecoverableHTTPStatusException]]></code>
+    </ClassMustBeFinal>
+    <PossiblyUnusedProperty>
+      <code><![CDATA[$status]]></code>
+    </PossiblyUnusedProperty>
+  </file>
+  <file src="src/LaunchDarkly/Impl/Util.php">
+    <ClassMustBeFinal>
+      <code><![CDATA[Util]]></code>
+    </ClassMustBeFinal>
+  </file>
+  <file src="src/LaunchDarkly/Integrations/TestData.php">
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function getAllFeatures(): ?array]]></code>
+      <code><![CDATA[public function getFeature(string $key): ?FeatureFlag]]></code>
+      <code><![CDATA[public function getSegment(string $key): ?Segment]]></code>
+    </MissingOverrideAttribute>
+  </file>
+  <file src="src/LaunchDarkly/Integrations/TestData/FlagBuilder.php">
+    <PossiblyFalseArgument>
+      <code><![CDATA[json_encode($value)]]></code>
+    </PossiblyFalseArgument>
+    <UnusedForeachValue>
+      <code><![CDATA[$value]]></code>
+    </UnusedForeachValue>
+  </file>
+  <file src="src/LaunchDarkly/LDClient.php">
+    <UnusedClosureParam>
+      <code><![CDATA[$key]]></code>
+    </UnusedClosureParam>
+  </file>
+  <file src="src/LaunchDarkly/LDContext.php">
+    <FalsableReturnStatement>
+      <code><![CDATA[json_encode($this)]]></code>
+    </FalsableReturnStatement>
+    <InvalidToString>
+      <code><![CDATA[string]]></code>
+    </InvalidToString>
+    <MissingOverrideAttribute>
+      <code><![CDATA[public function jsonSerialize(): array]]></code>
+    </MissingOverrideAttribute>
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[!$this->_error]]></code>
+      <code><![CDATA[$error]]></code>
+      <code><![CDATA[$errors]]></code>
+      <code><![CDATA[$kindError]]></code>
+      <code><![CDATA[$this->_attributes]]></code>
+      <code><![CDATA[$this->_error]]></code>
+      <code><![CDATA[$this->_multiContexts]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/LDContextBuilder.php">
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$this->_kind]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+  <file src="src/LaunchDarkly/Types/AttributeReference.php">
+    <RiskyTruthyFalsyComparison>
+      <code><![CDATA[$this->_singleComponent]]></code>
+    </RiskyTruthyFalsyComparison>
+  </file>
+</files>

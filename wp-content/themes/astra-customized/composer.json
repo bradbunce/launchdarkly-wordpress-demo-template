@@ -1,7 +1,12 @@
 {
     "require": {
-        "launchdarkly/server-sdk": "^5.1",
-        "guzzlehttp/guzzle": "^7.8",
-        "kevinrob/guzzle-cache-middleware": "^4.1"
+        "launchdarkly/server-sdk": "^6.13",
+        "guzzlehttp/guzzle": "^7.12.1",
+        "kevinrob/guzzle-cache-middleware": "^8.0"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        }
     }
 }

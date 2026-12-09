@@ -21,6 +21,21 @@ use Psr\Log\LoggerInterface;
  */
 class Util
 {
+    public static function sample(int $ratio): bool
+    {
+        if ($ratio === 0) {
+            return false;
+        }
+
+        if ($ratio === 1) {
+            return true;
+        }
+
+        $rand = mt_rand() / mt_getrandmax();
+
+        return $rand < (1 / $ratio);
+    }
+
     public static function adjustBaseUri(string $uri): string
     {
         if (substr($uri, strlen($uri) - 1, 1) == '/') {
@@ -31,7 +46,7 @@ class Util
 
     public static function dateTimeToUnixMillis(DateTime $dateTime): int
     {
-        $timeStampSeconds = (int)$dateTime->getTimestamp();
+        $timeStampSeconds = $dateTime->getTimestamp();
         $timestampMicros = (int)$dateTime->format('u');
         return $timeStampSeconds * 1000 + (int)($timestampMicros / 1000);
     }
@@ -67,6 +82,27 @@ class Util
         );
     }
 
+    /**
+     * Reads the http_proxy option.
+     *
+     * A value that is not a non-empty string is ignored, so the proxy environment variables apply.
+     *
+     * @return ?string the proxy URL, or null if there is no valid value
+     */
+    public static function httpProxy(array $options): ?string
+    {
+        $proxy = $options['http_proxy'] ?? null;
+        if ($proxy === null || (is_string($proxy) && $proxy !== '')) {
+            return $proxy;
+        }
+
+        $logger = $options['logger'] ?? null;
+        if ($logger instanceof LoggerInterface) {
+            $logger->warning('The http_proxy option is not a non-empty string. The SDK ignores it.');
+        }
+        return null;
+    }
+
     public static function makeNullLogger(): LoggerInterface
     {
         return new Logger('', [new NullHandler()]);
@@ -77,10 +113,10 @@ class Util
      * made to LaunchDarkly servers.
      *
      * @param string $sdkKey
-     * @param ApplicationInfo|null $applicationInfo
+     * @params array<string, mixed> $options
      * @return array<string, string>
      */
-    public static function defaultHeaders(string $sdkKey, $applicationInfo): array
+    public static function defaultHeaders(string $sdkKey, array $options): array
     {
         $headers = [
             'Content-Type' => 'application/json',
@@ -89,11 +125,24 @@ class Util
             'User-Agent' => 'PHPClient/' . LDClient::VERSION,
         ];
 
+        $applicationInfo = $options['application_info'] ?? null;
         if ($applicationInfo instanceof ApplicationInfo) {
             $headerValue = (string) $applicationInfo;
             if ($headerValue) {
                 $headers['X-LaunchDarkly-Tags'] = $headerValue;
             }
+        }
+
+        if (!empty($options['wrapper_name'])) {
+            $headers['X-LaunchDarkly-Wrapper'] = $options['wrapper_name'];
+
+            if (!empty($options['wrapper_version'])) {
+                $headers['X-LaunchDarkly-Wrapper'] .= '/' . $options['wrapper_version'];
+            }
+        }
+
+        if (!empty($options['instance_id'])) {
+            $headers['X-LaunchDarkly-Instance-Id'] = $options['instance_id'];
         }
 
         return $headers;
@@ -104,13 +153,16 @@ class Util
      * made to the LaunchDarkly Events API.
      *
      * @param string $sdkKey
-     * @param ApplicationInfo|null $applicationInfo
+     * @param array<string, mixed> $options
      * @return array
      */
-    public static function eventHeaders(string $sdkKey, $applicationInfo): array
+    public static function eventHeaders(string $sdkKey, array $options): array
     {
-        $headers = Util::defaultHeaders($sdkKey, $applicationInfo);
-        $headers['X-LaunchDarkly-Event-Schema'] = EventPublisher::CURRENT_SCHEMA_VERSION;
+        $headers = Util::defaultHeaders($sdkKey, $options);
+        $headers['X-LaunchDarkly-Event-Schema'] = (string) EventPublisher::CURRENT_SCHEMA_VERSION;
+        // Only the presence of this header is important. We encode a string
+        // value of 'true' to ensure it isn't dropped along the way.
+        $headers['X-LaunchDarkly-Unsummarized'] = 'true';
 
         return $headers;
     }
