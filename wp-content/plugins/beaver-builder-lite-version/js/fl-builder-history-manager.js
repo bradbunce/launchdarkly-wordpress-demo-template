@@ -107,7 +107,7 @@
 
 			const actions = FL.Builder.data.getLayoutActions()
 			const callback = function( response ) {
-				var data = JSON.parse( response )
+				var data = FLBuilder._jsonParse( response )
 				if ( ! data.error ) {
 					self.position = parseInt( data.position )
 					FLBuilder.triggerHook( 'didRestoreHistoryComplete', data )
@@ -199,6 +199,7 @@
 		 */
 		getModuleName: function( type ) {
 			var modules = FLBuilderConfig.contentItems.module
+			var unlisted = FLBuilderConfig.unlistedModules || []
 			var i = 0
 
 			if ( 'widget' === type ) {
@@ -211,6 +212,12 @@
 				}
 				if ( type === modules[ i ].slug ) {
 					return modules[ i ].name
+				}
+			}
+
+			for ( i = 0; i < unlisted.length; i++ ) {
+				if ( type === unlisted[ i ].slug ) {
+					return unlisted[ i ].name
 				}
 			}
 

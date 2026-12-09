@@ -7,6 +7,7 @@ jQuery(function($) {
 			closeBtnInside: false,
 			tLoading: '',
 			preloader: true,
+			fixedContentPos: true,
 			image: {
 					titleSrc: function(item) {
 						<?php if ( 'below' == $settings->show_caption || 'hover' == $settings->show_caption ) : ?>
@@ -14,6 +15,11 @@ jQuery(function($) {
 						<?php endif; ?>
 					}
 			},
+			<?php if ( isset( $settings->lightbox_image_size ) && isset( $settings->data->sizes->{$settings->lightbox_image_size} ) ) : ?>
+			items: {
+				src: '<?php echo $settings->data->sizes->{$settings->lightbox_image_size}->url; ?>'
+			},
+			<?php endif; ?>
 			callbacks: {
 				open: function() {
 					$('.mfp-preloader').html('<i class="fas fa-spinner fa-spin fa-3x fa-fw"></i>');

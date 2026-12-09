@@ -3,8 +3,6 @@
  * Post Meta Box
  *
  * @package     Astra
- * @author      Astra
- * @copyright   Copyright (c) 2020, Astra
  * @link        https://wpastra.com/
  * @since       Astra 1.0.0
  */
@@ -22,7 +20,6 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 	 * Meta Boxes setup
 	 */
 	class Astra_Meta_Boxes {
-
 		/**
 		 * Instance
 		 *
@@ -39,6 +36,8 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 		/**
 		 * Initiator
+		 *
+		 * @return self Class instance.
 		 */
 		public static function get_instance() {
 			if ( ! isset( self::$instance ) ) {
@@ -71,6 +70,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 			if ( 'widgets.php' !== $pagenow && ! is_customize_preview() ) {
 				add_action( 'enqueue_block_editor_assets', array( $this, 'load_scripts' ) );
+				add_action( 'admin_enqueue_scripts', array( $this, 'load_classic_editor_styles' ) );
 			}
 		}
 
@@ -116,13 +116,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			$post_id   = get_the_ID();
 
 			if ( 'fl-theme-layout' === $post_type && $post_id ) {
-
-				$template_type = get_post_meta( $post_id, '_fl_theme_layout_type', true );
-
-				if ( ! ( 'archive' === $template_type || 'singular' === $template_type || '404' === $template_type ) ) {
-
 					remove_meta_box( 'astra_settings_meta_box', 'fl-theme-layout', 'side' );
-				}
 			}
 		}
 
@@ -149,6 +143,8 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 			$post_types['fl-theme-layout'] = 'fl-theme-layout';
 
+			$excluded_post_types = self::get_excluded_meta_post_types();
+
 			$metabox_name = sprintf(
 				// Translators: %s is the theme name.
 				__( '%s Settings', 'astra' ),
@@ -158,7 +154,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			// Enable for all posts.
 			foreach ( $post_types as $type ) {
 
-				if ( 'attachment' !== $type ) {
+				if ( 'attachment' !== $type && ! in_array( $type, $excluded_post_types, true ) ) {
 					add_meta_box(
 						'astra_settings_meta_box',              // Id.
 						$metabox_name,                          // Title.
@@ -196,7 +192,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 				// Set stored and override defaults.
 				foreach ( $stored as $key => $value ) {
-					self::$meta_option[ $key ]['default'] = ( isset( $stored[ $key ][0] ) ) ? $stored[ $key ][0] : '';
+					self::$meta_option[ $key ]['default'] = isset( $stored[ $key ][0] ) ? $stored[ $key ][0] : '';
 				}
 			}
 
@@ -206,20 +202,21 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			/**
 			 * Get options
 			 */
-			$site_sidebar            = ( isset( $meta['site-sidebar-layout']['default'] ) ) ? $meta['site-sidebar-layout']['default'] : 'default';
-			$site_content_style      = ( isset( $meta['site-content-style']['default'] ) ) ? $meta['site-content-style']['default'] : 'default';
-			$site_sidebar_style      = ( isset( $meta['site-sidebar-style']['default'] ) ) ? $meta['site-sidebar-style']['default'] : 'default';
-			$new_site_content_layout = ( isset( $meta['ast-site-content-layout']['default'] ) ) ? $meta['ast-site-content-layout']['default'] : '';
-			$site_post_title         = ( isset( $meta['site-post-title']['default'] ) ) ? $meta['site-post-title']['default'] : '';
-			$footer_bar              = ( isset( $meta['footer-sml-layout']['default'] ) ) ? $meta['footer-sml-layout']['default'] : '';
-			$footer_widgets          = ( isset( $meta['footer-adv-display']['default'] ) ) ? $meta['footer-adv-display']['default'] : '';
-			$above_header            = ( isset( $meta['ast-hfb-above-header-display']['default'] ) ) ? $meta['ast-hfb-above-header-display']['default'] : 'default';
-			$primary_header          = ( isset( $meta['ast-main-header-display']['default'] ) ) ? $meta['ast-main-header-display']['default'] : '';
-			$below_header            = ( isset( $meta['ast-hfb-below-header-display']['default'] ) ) ? $meta['ast-hfb-below-header-display']['default'] : 'default';
-			$mobile_header           = ( isset( $meta['ast-hfb-mobile-header-display']['default'] ) ) ? $meta['ast-hfb-mobile-header-display']['default'] : 'default';
-			$ast_featured_img        = ( isset( $meta['ast-featured-img']['default'] ) ) ? $meta['ast-featured-img']['default'] : '';
-			$breadcrumbs_content     = ( isset( $meta['ast-breadcrumbs-content']['default'] ) ) ? $meta['ast-breadcrumbs-content']['default'] : '';
-			$ast_banner_visibility   = ( isset( $meta['ast-banner-title-visibility']['default'] ) ) ? $meta['ast-banner-title-visibility']['default'] : '';
+			$site_sidebar            = isset( $meta['site-sidebar-layout']['default'] ) ? $meta['site-sidebar-layout']['default'] : 'default';
+			$site_content_style      = isset( $meta['site-content-style']['default'] ) ? $meta['site-content-style']['default'] : 'default';
+			$site_sidebar_style      = isset( $meta['site-sidebar-style']['default'] ) ? $meta['site-sidebar-style']['default'] : 'default';
+			$new_site_content_layout = isset( $meta['ast-site-content-layout']['default'] ) ? $meta['ast-site-content-layout']['default'] : '';
+			$site_post_title         = isset( $meta['site-post-title']['default'] ) ? $meta['site-post-title']['default'] : '';
+			$footer_bar              = isset( $meta['footer-sml-layout']['default'] ) ? $meta['footer-sml-layout']['default'] : '';
+			$footer_widgets          = isset( $meta['footer-adv-display']['default'] ) ? $meta['footer-adv-display']['default'] : '';
+			$above_header            = isset( $meta['ast-hfb-above-header-display']['default'] ) ? $meta['ast-hfb-above-header-display']['default'] : 'default';
+			$primary_header          = isset( $meta['ast-main-header-display']['default'] ) ? $meta['ast-main-header-display']['default'] : '';
+			$below_header            = isset( $meta['ast-hfb-below-header-display']['default'] ) ? $meta['ast-hfb-below-header-display']['default'] : 'default';
+			$mobile_header           = isset( $meta['ast-hfb-mobile-header-display']['default'] ) ? $meta['ast-hfb-mobile-header-display']['default'] : 'default';
+			$ast_featured_img        = isset( $meta['ast-featured-img']['default'] ) ? $meta['ast-featured-img']['default'] : '';
+			$breadcrumbs_content     = isset( $meta['ast-breadcrumbs-content']['default'] ) ? $meta['ast-breadcrumbs-content']['default'] : '';
+			$ast_banner_visibility   = isset( $meta['ast-banner-title-visibility']['default'] ) ? $meta['ast-banner-title-visibility']['default'] : '';
+			$disable_related_posts   = isset( $meta['ast-disable-related-posts']['default'] ) ? $meta['ast-disable-related-posts']['default'] : '';
 			$exclude_cpt             = isset( $post->post_type ) ? in_array(
 				$post->post_type,
 				array(
@@ -238,12 +235,12 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					'sfwd-lessons',
 					'sfwd-topic',
 					'groups',
-				) 
+				)
 			) : '';
 			$show_meta_field         = ! self::is_bb_themer_layout();
 			$old_meta_layout         = isset( $meta['site-content-layout']['default'] ) ? $meta['site-content-layout']['default'] : '';
-			$meta_key                = ( isset( $meta['astra-migrate-meta-layouts']['default'] ) ) ? $meta['astra-migrate-meta-layouts']['default'] : '';
-			$migrated_user           = ( ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support() );
+			$meta_key                = isset( $meta['astra-migrate-meta-layouts']['default'] ) ? $meta['astra-migrate-meta-layouts']['default'] : '';
+			$migrated_user           = ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support();
 			do_action( 'astra_meta_box_markup_before', $meta );
 
 			// Migrate old user existing container layout option to new layout options.
@@ -282,7 +279,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						break;
 				}
 			}
-				
+
 			/**
 			 * Option: Content Layout.
 			 */
@@ -296,7 +293,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					<option value="normal-width-container" <?php selected( $new_site_content_layout, 'normal-width-container' ); ?> > <?php esc_html_e( 'Normal', 'astra' ); ?></option>
 					<?php if ( ! $exclude_cpt ) { ?>
 						<option value="narrow-width-container" <?php selected( $new_site_content_layout, 'narrow-width-container' ); ?> > <?php esc_html_e( 'Narrow', 'astra' ); ?></option>
-						<?php } ?>
+					<?php } ?>
 						<option value="full-width-container" <?php selected( $new_site_content_layout, 'full-width-container' ); ?> > <?php esc_html_e( 'Full Width', 'astra' ); ?></option>
 					</select>
 			</div>
@@ -359,19 +356,19 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					<?php do_action( 'astra_meta_box_markup_disable_sections_before', $meta ); ?>
 
 					<?php
-						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && Astra_Builder_Helper::is_row_empty( 'above', 'header', 'desktop' ) ) :
+					/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && Astra_Builder_Helper::is_row_empty( 'above', 'header', 'desktop' ) ) {
 						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 						?>
 					<div class="ast-hfb-above-header-display-option-wrap">
 						<input type="checkbox" id="ast-hfb-above-header-display" name="ast-hfb-above-header-display" value="disabled" <?php checked( $above_header, 'disabled' ); ?> />
 						<label for="ast-hfb-above-header-display"><?php esc_html_e( 'Disable Above Header', 'astra' ); ?></label> <br />
 					</div>
-					<?php endif; ?>
+					<?php } ?>
 
 					<?php
-						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-					if ( $show_meta_field && Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'desktop' ) ) :
+					/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+					if ( $show_meta_field && Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'desktop' ) ) {
 						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 						?>
 					<div class="ast-main-header-display-option-wrap">
@@ -380,21 +377,21 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						<?php esc_html_e( 'Disable Primary Header', 'astra' ); ?>
 						</label>
 					</div>
-					<?php endif; ?>
+					<?php } ?>
 
 					<?php
-						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && Astra_Builder_Helper::is_row_empty( 'below', 'header', 'desktop' ) ) :
+					/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && Astra_Builder_Helper::is_row_empty( 'below', 'header', 'desktop' ) ) {
 						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 						?>
 					<div class="ast-hfb-below-header-display-option-wrap">
 						<input type="checkbox" id="ast-hfb-below-header-display" name="ast-hfb-below-header-display" value="disabled" <?php checked( $below_header, 'disabled' ); ?> />
 						<label for="ast-hfb-below-header-display"><?php esc_html_e( 'Disable Below Header', 'astra' ); ?></label> <br />
 					</div>
-					<?php endif; ?>
+					<?php } ?>
 					<?php
-						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && ( Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'mobile' ) || Astra_Builder_Helper::is_row_empty( 'above', 'header', 'mobile' ) || Astra_Builder_Helper::is_row_empty( 'below', 'header', 'mobile' ) ) ) :
+					/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+					if ( $show_meta_field && true === Astra_Builder_Helper::$is_header_footer_builder_active && ( Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'mobile' ) || Astra_Builder_Helper::is_row_empty( 'above', 'header', 'mobile' ) || Astra_Builder_Helper::is_row_empty( 'below', 'header', 'mobile' ) ) ) {
 						/** @psalm-suppress DocblockTypeContradiction */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 						?>
 
@@ -402,7 +399,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						<input type="checkbox" id="ast-hfb-mobile-header-display" name="ast-hfb-mobile-header-display" value="disabled" <?php checked( $mobile_header, 'disabled' ); ?> />
 						<label for="ast-hfb-mobile-header-display"><?php esc_html_e( 'Disable Mobile Header', 'astra' ); ?></label> <br />
 					</div>
-					<?php endif; ?>
+					<?php } ?>
 
 					<?php do_action( 'astra_meta_box_markup_disable_sections_after_primary_header', $meta ); ?>
 					<?php if ( $show_meta_field ) { ?>
@@ -414,7 +411,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						</div>
 						<?php
 						$ast_breadcrumbs_content = astra_get_option( 'ast-breadcrumbs-content' );
-						if ( 'disabled' != $ast_breadcrumbs_content && 'none' !== astra_get_option( 'breadcrumb-position' ) ) {
+						if ( 'disabled' !== $ast_breadcrumbs_content && 'none' !== astra_get_option( 'breadcrumb-position' ) ) {
 							?>
 					<div class="ast-breadcrumbs-content-option-wrap">
 						<label for="ast-breadcrumbs-content">
@@ -434,7 +431,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						<?php
 							$post_type            = $post->post_type;
 							$supported_post_types = Astra_Posts_Structure_Loader::get_supported_post_types();
-						if ( ( in_array( $post_type, $supported_post_types ) && true === astra_get_option( 'ast-single-' . $post_type . '-title', ( class_exists( 'WooCommerce' ) && 'product' === $post_type ) ? false : true ) ) ) {
+						if ( ( in_array( $post_type, $supported_post_types ) && true === astra_get_option( 'ast-single-' . $post_type . '-title', class_exists( 'WooCommerce' ) && 'product' === $post_type ? false : true ) ) ) {
 							if ( ! ( class_exists( 'WooCommerce' ) && absint( astra_get_post_id() ) === wc_get_page_id( 'shop' ) ) ) {
 								?>
 							<div class="ast-banner-title-visibility-option-wrap">
@@ -448,12 +445,26 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						}
 						?>
 
+						<?php
+						/** @psalm-suppress RedundantCondition */
+						if ( $show_meta_field && true === astra_get_option( 'enable-related-posts' ) ) {
+							?>
+					<div class="ast-disable-related-posts-option-wrap">
+						<label for="ast-disable-related-posts">
+							<input type="checkbox" id="ast-disable-related-posts" name="ast-disable-related-posts" value="disabled" <?php checked( $disable_related_posts, 'disabled' ); ?> />
+							<?php esc_html_e( 'Disable Related Posts', 'astra' ); ?>
+						</label>
+					</div>
+							<?php
+						}
+						?>
+
 					<?php } ?>
 
 					<?php
 					$footer_adv_layout = astra_get_option( 'footer-adv' );
 
-					if ( $show_meta_field && ( 'disabled' != $footer_adv_layout && ! Astra_Builder_Helper::$is_header_footer_builder_active ) ) {
+					if ( $show_meta_field && ( 'disabled' !== $footer_adv_layout && ! Astra_Builder_Helper::$is_header_footer_builder_active ) ) {
 						?>
 					<div class="footer-adv-display-option-wrap">
 						<label for="footer-adv-display">
@@ -465,7 +476,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						<?php
 					}
 					$footer_sml_layout = astra_get_option( 'footer-sml-layout' );
-					if ( 'disabled' != $footer_sml_layout || Astra_Builder_Helper::$is_header_footer_builder_active ) {
+					if ( 'disabled' !== $footer_sml_layout || Astra_Builder_Helper::$is_header_footer_builder_active ) {
 						?>
 					<div class="footer-sml-layout-option-wrap">
 						<label for="footer-sml-layout">
@@ -482,12 +493,33 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			<?php
 
 			do_action( 'astra_meta_box_markup_after', $meta );
+
+			if ( astra_showcase_upgrade_notices() ) {
+				$nudge_copy        = array(
+					'product' => __( 'Launch high-converting product pages faster - get 300+ templates and powerful design tools.', 'astra' ),
+					'default' => __( 'Go from blank page to live website faster - get 300+ templates and powerful design tools.', 'astra' ),
+				);
+				$nudge_description = isset( $nudge_copy[ $post->post_type ] ) ? $nudge_copy[ $post->post_type ] : $nudge_copy['default'];
+
+				printf(
+					'<div class="ast-pro-upgrade-cta-wrapper">
+						<img src="%1$s" alt="%5$s">
+						<p class="ast-upgrade-description">%2$s</p>
+						<a href="%3$s" class="ast-pro-upgrade-link" target="_blank" rel="noopener noreferrer">%4$s</a>
+					</div>',
+					esc_url( ASTRA_THEME_URI . 'inc/assets/images/astra-logo.svg' ),
+					esc_html( $nudge_description ),
+					esc_url( astra_get_pro_url( '/pricing/', 'free-theme', 'post-metabox', 'upgrade' ) ),
+					esc_html__( 'Upgrade Now', 'astra' ),
+					esc_attr__( 'Astra Logo', 'astra' )
+				);
+			}
 		}
 
 		/**
 		 * Metabox Save
 		 *
-		 * @param  number $post_id Post ID.
+		 * @param  int $post_id Post ID.
 		 * @return void
 		 */
 		public function save_meta_box( $post_id ) {
@@ -496,10 +528,22 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			$is_autosave = wp_is_post_autosave( $post_id );
 			$is_revision = wp_is_post_revision( $post_id );
 
-			$is_valid_nonce = ( isset( $_POST['astra_settings_meta_box'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['astra_settings_meta_box'] ) ), basename( __FILE__ ) ) ) ? true : false;
+			$is_valid_nonce = isset( $_POST['astra_settings_meta_box'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['astra_settings_meta_box'] ) ), basename( __FILE__ ) ) ? true : false;
 
 			// Exits script depending on save status.
 			if ( $is_autosave || $is_revision || ! $is_valid_nonce ) {
+				return;
+			}
+
+			// Verify current user has permission to edit the post.
+			if ( ! current_user_can( 'edit_post', $post_id ) ) {
+				return;
+			}
+
+			// Added Check if current post type is excluded from Astra meta settings.
+			$post_type           = get_post_type( $post_id );
+			$excluded_post_types = self::get_excluded_meta_post_types();
+			if ( $post_type && in_array( $post_type, $excluded_post_types, true ) ) {
 				return;
 			}
 
@@ -511,7 +555,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			foreach ( $post_meta as $key => $data ) {
 
 				// Sanitize values.
-				$sanitize_filter = ( isset( $data['sanitize'] ) ) ? $data['sanitize'] : 'FILTER_SANITIZE_STRING';
+				$sanitize_filter = isset( $data['sanitize'] ) ? $data['sanitize'] : 'FILTER_SANITIZE_STRING';
 
 				switch ( $sanitize_filter ) {
 
@@ -531,26 +575,30 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						break;
 
 					case 'FILTER_DEFAULT':
-							$meta_value = filter_input( INPUT_POST, $key, FILTER_DEFAULT ); // phpcs:ignore WordPressVIPMinimum.Security.PHPFilterFunctions.RestrictedFilter -- Default filter after all other cases, keeping this filter for backward compatibility of PRO options.
+						/**
+						 * @psalm-suppress PossiblyInvalidArgument
+						 */
+						$meta_value = apply_filters( 'astra_php_default_filter_input', ! empty( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : '', $key );
+						/** @psalm-suppress PossiblyInvalidArgument */
 						break;
+
 				}
 
 				// Store values.
 				if ( $meta_value ) {
+					/** @psalm-suppress InvalidArgument */
 					update_post_meta( $post_id, $key, $meta_value );
 
-					// Update meta key (flag) as old user migration is already completed at this point. 
+					// Update meta key (flag) as old user migration is already completed at this point.
+					/** @psalm-suppress InvalidArgument */
 					update_post_meta( $post_id, 'astra-migrate-meta-layouts', 'set' );
 				} else {
 
 					/** @psalm-suppress InvalidArgument */
 					delete_post_meta( $post_id, $key );
-				}           
+				}
 			}
-
 		}
-
-
 
 		/**
 		 * Register Script for Meta options
@@ -567,6 +615,31 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 		}
 
 		/**
+		 * Enqueue metabox CSS for classic editor pages (non-block-editor).
+		 *
+		 * @return void
+		 */
+		public function load_classic_editor_styles() {
+			if ( ! is_admin() ) {
+				return;
+			}
+			$screen = get_current_screen();
+			if ( ! $screen || $screen->is_block_editor() ) {
+				return;
+			}
+			$post_type           = get_post_type();
+			$excluded_post_types = self::get_excluded_meta_post_types();
+			if ( $post_type && in_array( $post_type, $excluded_post_types, true ) ) {
+				return;
+			}
+			$file_prefix  = is_rtl() ? '-rtl' : '';
+			$file_prefix .= true === SCRIPT_DEBUG ? '' : '.min';
+			$dir_name     = true === SCRIPT_DEBUG ? 'unminified' : 'minified';
+			$css_uri      = ASTRA_THEME_URI . '/inc/metabox/extend-metabox/css/' . $dir_name;
+			wp_enqueue_style( 'astra-meta-box', $css_uri . '/metabox' . $file_prefix . '.css', array(), ASTRA_THEME_VERSION );
+		}
+
+		/**
 		 * Enqueue Script for Meta settings.
 		 *
 		 * @return void
@@ -579,6 +652,11 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				return;
 			}
 
+			$excluded_post_types = self::get_excluded_meta_post_types();
+			if ( $post_type && in_array( $post_type, $excluded_post_types, true ) ) {
+				return;
+			}
+
 			$metabox_name = sprintf(
 				// Translators: %s is the theme name.
 				__( '%s Settings', 'astra' ),
@@ -588,14 +666,15 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 			$settings_title = $metabox_name;
 
 			/* Directory and Extension */
-			$file_prefix  = ( is_rtl() ) ? '-rtl' : '';
-			$file_prefix .= ( true === SCRIPT_DEBUG ) ? '' : '.min';
-			$dir_name     = ( true === SCRIPT_DEBUG ) ? 'unminified' : 'minified';
+			$file_prefix  = is_rtl() ? '-rtl' : '';
+			$file_prefix .= true === SCRIPT_DEBUG ? '' : '.min';
+			$dir_name     = true === SCRIPT_DEBUG ? 'unminified' : 'minified';
 			$css_uri      = ASTRA_THEME_URI . '/inc/metabox/extend-metabox/css/' . $dir_name;
 
 			wp_enqueue_style( 'astra-meta-box', $css_uri . '/metabox' . $file_prefix . '.css', array(), ASTRA_THEME_VERSION );
 
 			wp_enqueue_script( 'astra-meta-settings' );
+			wp_set_script_translations( 'astra-meta-settings', 'astra' );
 			$astra_ext_extension_class_exists = class_exists( 'Astra_Ext_Extension' ) ? true : false;
 
 			$ast_content_layout_sidebar = false;
@@ -605,6 +684,21 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					$ast_content_layout_sidebar = true;
 				}
 			}
+
+			$palette_css_var_prefix   = Astra_Global_Palette::get_css_variable_prefix();
+			$apply_new_default_values = astra_button_default_padding_updated();
+			$bg_updated_title         = sprintf(
+				/* translators: 1: Post type, 2: Background string */
+				'%1$s %2$s',
+				ucfirst( strval( $post_type ) ),
+				__( 'Background', 'astra' )
+			);
+			$page_bg_dynamic_title = ( $post_type ? $bg_updated_title : __( 'Page Background', 'astra' ) );
+			$global_palette        = astra_get_option( 'global-color-palette' );
+			$reorder_color_seq     = Astra_Dynamic_CSS::astra_4_8_9_compatibility();
+
+			/* Created a new array specifically designed for storing post types that don't require Astra's meta settings.*/
+			$register_astra_metabox = ! in_array( $post_type, array( 'wp_block' ), true );
 
 			wp_localize_script(
 				'astra-meta-settings',
@@ -632,13 +726,112 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					'page_header_availability'       => $this->check_page_header_availability(),
 					'is_bb_themer_layout'            => ! astra_check_is_bb_themer_layout(), // Show page header option only when bb is not activated.
 					'is_addon_activated'             => defined( 'ASTRA_EXT_VER' ) ? true : false,
-					'sticky_addon_enabled'           => ( $astra_ext_extension_class_exists && Astra_Ext_Extension::is_active( 'sticky-header' ) ) ? true : false,
-					'register_astra_metabox'         => apply_filters( 'astra_settings_metabox_register', true ),
-					'is_hide_contnet_layout_sidebar' => $ast_content_layout_sidebar,
-					'upgrade_pro_link'               => ASTRA_PRO_CUSTOMIZER_UPGRADE_URL,
+					'sticky_addon_enabled'           => $astra_ext_extension_class_exists && Astra_Ext_Extension::is_active( 'sticky-header' ) ? true : false,
+					'register_astra_metabox'         => apply_filters( 'astra_settings_metabox_register', $register_astra_metabox ),
+					'is_hide_content_layout_sidebar' => $ast_content_layout_sidebar,
+					'upgrade_pro_link'               => esc_url_raw( astra_get_pro_url( '/pricing/', 'free-theme', 'post-metabox', 'upgrade' ) ),
 					'show_upgrade_notice'            => astra_showcase_upgrade_notices(),
+					'sale'                           => astra_get_bfcm_sale_data(),
+					'logo_url'                       => esc_url( ASTRA_THEME_URI . 'inc/assets/images/astra-logo.svg' ),
 					// Flag needed to check whether user is old or new, true for old user, false for new.
-					'v4_1_6_migration'               => ( ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support() ),
+					'v4_1_6_migration'               => ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support(),
+					'color_addon_enabled'            => $astra_ext_extension_class_exists && Astra_Ext_Extension::is_active( 'colors-and-background' ) ? true : false,
+					'site_page_bg_meta_default'      => array(
+						'desktop' => array(
+							'background-color'      => $apply_new_default_values ? ( $reorder_color_seq ? 'var(--ast-global-color-5)' : 'var(--ast-global-color-4)' ) : '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'tablet'  => array(
+							'background-color'      => '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'mobile'  => array(
+							'background-color'      => '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+					),
+					'content_page_bg_meta_default'   => array(
+						'desktop' => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'tablet'  => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'mobile'  => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+					),
+					'isWP_5_9'                       => astra_wp_version_compare( '5.8.99', '>=' ),
+					'ast_page_bg_title'              => __( 'Surface Colors', 'astra' ),
+					'page_bg_toggle_options'         => $this->get_page_bg_toggle_options(),
+					'surface_color_help_text'        => __( 'Enabling this option will override global > colors > surface color options', 'astra' ),
+					'page_bg_dynamic_title'          => $page_bg_dynamic_title,
+					'global_color_palette'           => $global_palette,
+					'color_palette_labels'           => Astra_Global_Palette::get_palette_labels(),
+					'custom_global_colors'           => Astra_Global_Palette::get_custom_colors(),
 				)
 			);
 
@@ -684,7 +877,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					'sfwd-lessons',
 					'sfwd-topic',
 					'groups',
-				) 
+				)
 			);
 			if ( astra_with_third_party() || $exclude_cpt ) {
 				return array(
@@ -788,7 +981,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 			$post_type            = strval( get_post_type() );
 			$supported_post_types = Astra_Posts_Structure_Loader::get_supported_post_types();
-			if ( ( in_array( $post_type, $supported_post_types ) && true === astra_get_option( 'ast-single-' . $post_type . '-title', ( class_exists( 'WooCommerce' ) && 'product' === $post_type ) ? false : true ) ) ) {
+			if ( ( in_array( $post_type, $supported_post_types ) && true === astra_get_option( 'ast-single-' . $post_type . '-title', class_exists( 'WooCommerce' ) && 'product' === $post_type ? false : true ) ) ) {
 				if ( ! ( class_exists( 'WooCommerce' ) && absint( astra_get_post_id() ) === wc_get_page_id( 'shop' ) ) ) {
 					$astra_page_meta_elements[] = array(
 						'key'   => 'ast-banner-title-visibility',
@@ -801,6 +994,13 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				$astra_page_meta_elements[] = array(
 					'key'   => 'ast-breadcrumbs-content',
 					'label' => __( 'Disable Breadcrumb', 'astra' ),
+				);
+			}
+
+			if ( true === astra_get_option( 'enable-related-posts' ) ) {
+				$astra_page_meta_elements[] = array(
+					'key'   => 'ast-disable-related-posts',
+					'label' => __( 'Disable Related Posts', 'astra' ),
 				);
 			}
 
@@ -832,9 +1032,9 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						$sticky_below_header_condition   = Astra_Builder_Helper::is_row_empty( 'below', 'header', 'mobile' );
 						break;
 					default:
-						$sticky_above_header_condition   = ( Astra_Builder_Helper::is_row_empty( 'above', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'above', 'header', 'mobile' ) ) ? true : false;
-						$sticky_primary_header_condition = ( Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'mobile' ) ) ? true : false;
-						$sticky_below_header_condition   = ( Astra_Builder_Helper::is_row_empty( 'below', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'below', 'header', 'mobile' ) ) ? true : false;
+						$sticky_above_header_condition   = Astra_Builder_Helper::is_row_empty( 'above', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'above', 'header', 'mobile' ) ? true : false;
+						$sticky_primary_header_condition = Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'primary', 'header', 'mobile' ) ? true : false;
+						$sticky_below_header_condition   = Astra_Builder_Helper::is_row_empty( 'below', 'header', 'desktop' ) || Astra_Builder_Helper::is_row_empty( 'below', 'header', 'mobile' ) ? true : false;
 						break;
 				}
 			}
@@ -865,12 +1065,26 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 
 		/**
 		 * Get all transparet and sticky header options.
+		 *
+		 * @return array<string>
 		 */
 		public function get_header_enabled_options() {
 			return array(
 				'default'  => __( 'Inherit', 'astra' ),
 				'enabled'  => __( 'Enabled', 'astra' ),
 				'disabled' => __( 'Disabled', 'astra' ),
+			);
+		}
+
+		/**
+		 * Get Page Background Toggle Options.
+		 *
+		 * @since 4.4.0
+		 */
+		public function get_page_bg_toggle_options() {
+			return array(
+				'default' => __( 'Inherit', 'astra' ),
+				'enabled' => __( 'Enabled', 'astra' ),
 			);
 		}
 
@@ -928,199 +1142,223 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 		public function register_meta_settings() {
 			$meta = self::get_meta_option();
 
+			// Get current post type in a way that works for both REST and admin.
+			$post_type = null;
+			if ( isset( $_REQUEST['post_type'] ) && is_string( $_REQUEST['post_type'] ) ) {
+				$post_type = sanitize_key( $_REQUEST['post_type'] );
+			} elseif ( isset( $_REQUEST['post'] ) ) {
+				$post_id   = absint( $_REQUEST['post'] );
+				$post_type = get_post_type( $post_id );
+			} elseif ( function_exists( 'get_current_screen' ) ) {
+				$screen = get_current_screen();
+				/** @psalm-suppress RedundantConditionGivenDocblockType */
+				if ( $screen && isset( $screen->post_type ) ) {
+					$post_type = $screen->post_type;
+				}
+			}
+
+			$excluded_post_types = self::get_excluded_meta_post_types();
+			if ( $post_type && in_array( $post_type, $excluded_post_types, true ) ) {
+				return;
+			}
+
+			// Fallback: during REST API requests, $_REQUEST['post_type'] / $_REQUEST['post'] may not be set
+			// and get_current_screen() is unavailable, so $post_type can stay null and the exclusion above
+			// never fires. Detect the post type from the REST URL and bail early for excluded post types.
+			if ( ! $post_type && defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+				$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+				foreach ( $excluded_post_types as $excluded_type ) {
+					if ( false !== strpos( $request_uri, '/wp/v2/' . $excluded_type ) ) {
+						return;
+					}
+				}
+			}
+
 			register_post_meta(
 				'',
 				'site-sidebar-layout',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['site-sidebar-layout']['default'] ) ? $meta['site-sidebar-layout']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['site-sidebar-layout']['default'] ) ? $meta['site-sidebar-layout']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'site-content-layout',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['site-content-layout']['default'] ) ? $meta['site-content-layout']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['site-content-layout']['default'] ) ? $meta['site-content-layout']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-site-content-layout',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-site-content-layout']['default'] ) ? $meta['ast-site-content-layout']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-site-content-layout']['default'] ) ? $meta['ast-site-content-layout']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'site-content-style',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['site-content-style']['default'] ) ? $meta['site-content-style']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['site-content-style']['default'] ) ? $meta['site-content-style']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'site-sidebar-style',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['site-sidebar-style']['default'] ) ? $meta['site-sidebar-style']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['site-sidebar-style']['default'] ) ? $meta['site-sidebar-style']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-global-header-display',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-global-header-display']['default'] ) ? $meta['ast-global-header-display']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-global-header-display']['default'] ) ? $meta['ast-global-header-display']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-banner-title-visibility',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-banner-title-visibility']['default'] ) ? $meta['ast-banner-title-visibility']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-banner-title-visibility']['default'] ) ? $meta['ast-banner-title-visibility']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-main-header-display',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-main-header-display']['default'] ) ? $meta['ast-main-header-display']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-main-header-display']['default'] ) ? $meta['ast-main-header-display']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-hfb-above-header-display',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-hfb-above-header-display']['default'] ) ? $meta['ast-hfb-above-header-display']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-hfb-above-header-display']['default'] ) ? $meta['ast-hfb-above-header-display']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-hfb-below-header-display',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-hfb-below-header-display']['default'] ) ? $meta['ast-hfb-below-header-display']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-hfb-below-header-display']['default'] ) ? $meta['ast-hfb-below-header-display']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-hfb-mobile-header-display',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-hfb-mobile-header-display']['default'] ) ? $meta['ast-hfb-mobile-header-display']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-hfb-mobile-header-display']['default'] ) ? $meta['ast-hfb-mobile-header-display']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'site-post-title',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['site-post-title']['default'] ) ? $meta['site-post-title']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['site-post-title']['default'] ) ? $meta['site-post-title']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-breadcrumbs-content',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-breadcrumbs-content']['default'] ) ? $meta['ast-breadcrumbs-content']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-breadcrumbs-content']['default'] ) ? $meta['ast-breadcrumbs-content']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'ast-featured-img',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['ast-featured-img']['default'] ) ? $meta['ast-featured-img']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-featured-img']['default'] ) ? $meta['ast-featured-img']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'footer-sml-layout',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['footer-sml-layout']['default'] ) ? $meta['footer-sml-layout']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['footer-sml-layout']['default'] ) ? $meta['footer-sml-layout']['default'] : '',
+					'type'         => 'string',
+				)
+			);
+			register_post_meta(
+				'',
+				'ast-disable-related-posts',
+				array(
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['ast-disable-related-posts']['default'] ) ? $meta['ast-disable-related-posts']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'theme-transparent-header-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'adv-header-id-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'type'         => 'string',
 				)
 			);
 			register_post_meta(
 				'',
 				'stick-header-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'type'         => 'string',
 				)
 			);
 
@@ -1128,11 +1366,10 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				'',
 				'header-above-stick-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['header-above-stick-meta']['default'] ) ? $meta['header-above-stick-meta']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['header-above-stick-meta']['default'] ) ? $meta['header-above-stick-meta']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 
@@ -1140,11 +1377,10 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				'',
 				'header-main-stick-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['header-main-stick-meta']['default'] ) ? $meta['header-main-stick-meta']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['header-main-stick-meta']['default'] ) ? $meta['header-main-stick-meta']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 
@@ -1152,11 +1388,10 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				'',
 				'header-below-stick-meta',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'default'       => isset( $meta['header-below-stick-meta']['default'] ) ? $meta['header-below-stick-meta']['default'] : '',
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['header-below-stick-meta']['default'] ) ? $meta['header-below-stick-meta']['default'] : '',
+					'type'         => 'string',
 				)
 			);
 
@@ -1164,10 +1399,392 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 				'',
 				'astra-migrate-meta-layouts',
 				array(
-					'show_in_rest'  => true,
-					'single'        => true,
-					'type'          => 'string',
-					'auth_callback' => '__return_true',
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => isset( $meta['astra-migrate-meta-layouts']['default'] ) ? $meta['astra-migrate-meta-layouts']['default'] : '',
+					'type'         => 'string',
+				)
+			);
+
+			register_post_meta(
+				'',
+				'ast-page-background-enabled',
+				array(
+					'show_in_rest' => true,
+					'single'       => true,
+					'default'      => 'default',
+					'type'         => 'string',
+				)
+			);
+
+			$apply_new_default_values = astra_button_default_padding_updated();
+			$reorder_color_seq        = Astra_Dynamic_CSS::astra_4_8_9_compatibility();
+			register_post_meta(
+				'',
+				'ast-page-background-meta',
+				array(
+					'single'            => true,
+					'type'              => 'object',
+					'sanitize_callback' => 'astra_sanitize_background_meta',
+					'show_in_rest'      => array(
+						'schema' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'desktop' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+								'tablet'  => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+								'mobile'  => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+							),
+						),
+					),
+					'default'           => array(
+						'desktop' => array(
+							'background-color'      => $apply_new_default_values ? ( $reorder_color_seq ? 'var(--ast-global-color-5)' : 'var(--ast-global-color-4)' ) : '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'tablet'  => array(
+							'background-color'      => '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'mobile'  => array(
+							'background-color'      => '',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+					),
+				)
+			);
+
+			$palette_css_var_prefix = Astra_Global_Palette::get_css_variable_prefix();
+			register_post_meta(
+				'',
+				'ast-content-background-meta',
+				array(
+					'single'            => true,
+					'type'              => 'object',
+					'sanitize_callback' => 'astra_sanitize_background_meta',
+					'show_in_rest'      => array(
+						'schema' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'desktop' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+								'tablet'  => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+								'mobile'  => array(
+									'type'       => 'object',
+									'properties' => array(
+										'background-color' => array(
+											'type' => 'string',
+										),
+										'background-image' => array(
+											'type' => 'string',
+										),
+										'background-repeat' => array(
+											'type' => 'string',
+										),
+										'background-position' => array(
+											'type' => 'string',
+										),
+										'background-size'  => array(
+											'type' => 'string',
+										),
+										'background-attachment' => array(
+											'type' => 'string',
+										),
+										'background-type'  => array(
+											'type' => 'string',
+										),
+										'background-media' => array(
+											'type' => 'string',
+										),
+										'overlay-type'     => array(
+											'type' => 'string',
+										),
+										'overlay-color'    => array(
+											'type' => 'string',
+										),
+										'overlay-opacity'  => array(
+											'type' => 'string',
+										),
+										'overlay-gradient' => array(
+											'type' => 'string',
+										),
+									),
+								),
+							),
+						),
+					),
+					'default'           => array(
+						'desktop' => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'tablet'  => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+						'mobile'  => array(
+							'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+							'background-image'      => '',
+							'background-repeat'     => 'repeat',
+							'background-position'   => 'center center',
+							'background-size'       => 'auto',
+							'background-attachment' => 'scroll',
+							'background-type'       => '',
+							'background-media'      => '',
+							'overlay-type'          => '',
+							'overlay-color'         => '',
+							'overlay-opacity'       => '',
+							'overlay-gradient'      => '',
+						),
+					),
 				)
 			);
 		}
@@ -1178,7 +1795,10 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 		 * @since 3.7.8
 		 */
 		public static function post_meta_options() {
-			self::$meta_option = apply_filters(
+			$palette_css_var_prefix   = Astra_Global_Palette::get_css_variable_prefix();
+			$apply_new_default_values = astra_button_default_padding_updated();
+			$reorder_color_seq        = Astra_Dynamic_CSS::astra_4_8_9_compatibility();
+			self::$meta_option        = apply_filters(
 				'astra_meta_box_options',
 				array(
 					'ast-global-header-display'     => array(
@@ -1202,6 +1822,9 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					'footer-sml-layout'             => array(
 						'sanitize' => 'FILTER_SANITIZE_STRING',
 					),
+					'ast-disable-related-posts'     => array(
+						'sanitize' => 'FILTER_SANITIZE_STRING',
+					),
 					'footer-adv-display'            => array(
 						'sanitize' => 'FILTER_SANITIZE_STRING',
 					),
@@ -1213,7 +1836,7 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 						'sanitize' => 'FILTER_SANITIZE_STRING',
 					),
 					'ast-site-content-layout'       => array(
-						'default'  => '',
+						'default'  => 'default',
 						'sanitize' => 'FILTER_DEFAULT',
 					),
 					'site-content-style'            => array(
@@ -1234,8 +1857,121 @@ if ( ! class_exists( 'Astra_Meta_Boxes' ) ) {
 					'ast-breadcrumbs-content'       => array(
 						'sanitize' => 'FILTER_SANITIZE_STRING',
 					),
+					'ast-page-background-enabled'   => array(
+						'default'  => 'default',
+						'sanitize' => 'FILTER_DEFAULT',
+					),
+					'ast-page-background-meta'      => array(
+						'default'  => array(
+							'desktop' => array(
+								'background-color'      => $apply_new_default_values ? ( $reorder_color_seq ? 'var(--ast-global-color-5)' : 'var(--ast-global-color-4)' ) : '',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+							'tablet'  => array(
+								'background-color'      => '',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+							'mobile'  => array(
+								'background-color'      => '',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+						),
+						'sanitize' => 'FILTER_DEFAULT',
+					),
+					'ast-content-background-meta'   => array(
+						'default'  => array(
+							'desktop' => array(
+								'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+							'tablet'  => array(
+								'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+							'mobile'  => array(
+								'background-color'      => $reorder_color_seq ? 'var(' . $palette_css_var_prefix . '4)' : 'var(' . $palette_css_var_prefix . '5)',
+								'background-image'      => '',
+								'background-repeat'     => 'repeat',
+								'background-position'   => 'center center',
+								'background-size'       => 'auto',
+								'background-attachment' => 'scroll',
+								'background-type'       => '',
+								'background-media'      => '',
+								'overlay-type'          => '',
+								'overlay-color'         => '',
+								'overlay-opacity'       => '',
+								'overlay-gradient'      => '',
+							),
+						),
+						'sanitize' => 'FILTER_DEFAULT',
+					),
 				)
 			);
+		}
+
+		/**
+		 * Get post types excluded from Astra meta registration.
+		 *
+		 * @since 4.11.6
+		 * @return array
+		 */
+		public static function get_excluded_meta_post_types() {
+			/**
+			 * Filter to exclude post types from Astra meta registration.
+			 *
+			 * @param array $excluded_post_types Array of post types to exclude.
+			 */
+			return apply_filters( 'astra_excluded_meta_post_types', array( 'sureforms_form' ) );
 		}
 	}
 }

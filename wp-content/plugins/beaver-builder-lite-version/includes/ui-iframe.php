@@ -1,10 +1,20 @@
+<?php
+$settings     = FLBuilderUserSettings::get()['pinned'];
+$style        = '';
+$body_classes = '';
+if ( isset( $settings['position'] ) && '' !== $settings['position'] ) {
+	$style        .= "margin-{$settings['position']}:{$settings['width']}px;";
+	$style        .= " --fl-builder-panel-width:{$settings['width']}px;";
+	$body_classes .= ' fl-builder-ui-is-pinned fl-builder-ui-is-pinned-' . $settings['position'];
+}
+?>
 <!DOCTYPE html>
-<html>
+<html class="fl-builder-edit fl-builder-is-showing-toolbar">
 	<head>
 		<meta name='viewport' content='width=device-width, initial-scale=1.0' />
 		<?php wp_head(); ?>
 	</head>
-	<body <?php body_class(); ?>>
+	<body <?php body_class( $body_classes ); ?> <?php echo "style='{$style}'"; ?>>
 		<div class="fl-builder-ui-iframe-toolbar">
 			<div class="fl-builder-ui-iframe-breakpoint-text">
 				<?php _e( 'Breakpoint', 'fl-builder' ); ?>
@@ -39,7 +49,7 @@
 				<iframe
 					id="fl-builder-ui-iframe"
 					class="fl-builder-ui-iframe"
-					src="<?php echo FLBuilderModel::get_edit_url( false, false ); ?>"
+					src="<?php echo esc_url( FLBuilderModel::get_edit_url( false, false ) ); ?>"
 					frameborder="0"
 				></iframe>
 			</div>

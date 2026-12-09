@@ -22,7 +22,7 @@ class FlipBoxModule extends FLBuilderModule {
 				'name'          => __( 'Flip Box', 'uabb' ),
 				'description'   => __( 'Flip Box', 'uabb' ),
 				'category'      => BB_Ultimate_Addon_Helper::module_cat( BB_Ultimate_Addon_Helper::$basic_modules ),
-				'group'         => UABB_CAT,
+				'group'         => defined( 'UABB_CAT' ) ? UABB_CAT : '',
 				'dir'           => BB_ULTIMATE_ADDON_DIR . 'modules/flip-box/',
 				'url'           => BB_ULTIMATE_ADDON_URL . 'modules/flip-box/',
 				'editor_export' => true, // Defaults to true and can be omitted.
@@ -38,19 +38,22 @@ class FlipBoxModule extends FLBuilderModule {
 	 *
 	 * @method get_icons
 	 * @param string $icon gets an string to check if $icon is referencing an included icon.
+	 * @return string Icon path or empty string if not found
 	 */
 	public function get_icon( $icon = '' ) {
+		$path = ''; // Default Initialization.
 
 		// check if $icon is referencing an included icon.
-		if ( '' != $icon && file_exists( BB_ULTIMATE_ADDON_DIR . 'modules/flip-box/icon/' . $icon ) ) {
+		if ( '' !== $icon && file_exists( BB_ULTIMATE_ADDON_DIR . 'modules/flip-box/icon/' . $icon ) ) {
 			$path = BB_ULTIMATE_ADDON_DIR . 'modules/flip-box/icon/' . $icon;
 		}
 
 		if ( file_exists( $path ) ) {
-			return file_get_contents( $path );
-		} else {
-			return '';
+			$icon_content = file_get_contents( $path );
+			return false !== $icon_content ? $icon_content : '';
 		}
+
+		return ''; // Return an empty string if no icon found.
 	}
 
 
@@ -58,10 +61,11 @@ class FlipBoxModule extends FLBuilderModule {
 	 * Function that renders the button for the button
 	 *
 	 * @method render_button
+	 * @return void
 	 */
 	public function render_button() {
-		if ( 'yes' == $this->settings->show_button ) {
-			if ( '' != $this->settings->button ) {
+		if ( 'yes' === $this->settings->show_button ) {
+			if ( '' !== $this->settings->button ) {
 				FLBuilder::render_module_html( 'uabb-button', $this->settings->button );
 			}
 		}
@@ -71,9 +75,10 @@ class FlipBoxModule extends FLBuilderModule {
 	 * Function that renders the Icon or Photo for the Flip Box
 	 *
 	 * @method render_icon
+	 * @return void
 	 */
 	public function render_icon() {
-		if ( '' != $this->settings->smile_icon && '' != $this->settings->smile_icon->icon ) {
+		if ( '' !== $this->settings->smile_icon && '' !== $this->settings->smile_icon->icon ) {
 			$this->settings->smile_icon->image_type = 'icon';
 			FLBuilder::render_module_html( 'image-icon', $this->settings->smile_icon );
 		}
@@ -92,7 +97,7 @@ class FlipBoxModule extends FLBuilderModule {
 		$page_migrated           = UABB_Lite_Compatibility::check_old_page_migration();
 		$stable_version_new_page = UABB_Lite_Compatibility::check_stable_version_new_page();
 
-		if ( $version_bb_check && ( 'yes' == $page_migrated || 'yes' == $stable_version_new_page ) ) {
+		if ( $version_bb_check && ( 'yes' === $page_migrated || 'yes' === $stable_version_new_page ) ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'back_background_color_opc', 'back_background_color' );
@@ -172,7 +177,7 @@ class FlipBoxModule extends FLBuilderModule {
 			if ( isset( $settings->front_title_typography_font_family ) ) {
 				if ( isset( $settings->front_title_typography_font_family['weight'] ) ) {
 
-					if ( 'regular' == $settings->front_title_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->front_title_typography_font_family['weight'] ) {
 						$settings->front_title_font_typo['font_weight'] = 'normal';
 					} else {
 						$settings->front_title_font_typo['font_weight'] = $settings->front_title_typography_font_family['weight'];
@@ -239,7 +244,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->front_desc_typography_font_family ) ) {
 				if ( isset( $settings->front_desc_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->front_desc_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->front_desc_typography_font_family['weight'] ) {
 						$settings->front_desk_font_typo['font_weight'] = 'normal';
 					} else {
 						$settings->front_desk_font_typo['font_weight'] = $settings->front_desc_typography_font_family['weight'];
@@ -307,7 +312,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->back_title_typography_font_family ) ) {
 				if ( isset( $settings->back_title_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->back_title_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->back_title_typography_font_family['weight'] ) {
 						$settings->back_title_font_typo['font_weight'] = 'normal';
 					} else {
 
@@ -377,7 +382,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->back_desc_typography_font_family ) ) {
 				if ( isset( $settings->back_desc_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->back_desc_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->back_desc_typography_font_family['weight'] ) {
 						$settings->back_desc_font_typo['font_weight'] = 'normal';
 					} else {
 
@@ -440,11 +445,11 @@ class FlipBoxModule extends FLBuilderModule {
 			if ( ! isset( $settings->button->button_typo ) || ! is_object( $settings->button->button_typo ) ) {
 				$settings->button->button_typo            = new stdClass();
 				$settings->button->button_typo_medium     = new stdClass();
-				$settings->button->button_typo_responsive = new stdClass;
+				$settings->button->button_typo_responsive = new stdClass();
 			}
 			if ( isset( $settings->button->font_family ) ) {
 				if ( isset( $settings->button->font_family->weight ) ) {
-					if ( 'regular' == $settings->button->font_family->weight ) {
+					if ( 'regular' === $settings->button->font_family->weight ) {
 						$settings->button->button_typo->font_weight = 'normal';
 					} else {
 
@@ -513,11 +518,11 @@ class FlipBoxModule extends FLBuilderModule {
 				unset( $settings->button->letter_spacing );
 			}
 			if ( isset( $settings->button->link_nofollow ) ) {
-				if ( '1' == $settings->button->link_nofollow || 'yes' == $settings->button->link_nofollow ) {
+				if ( '1' === $settings->button->link_nofollow || 'yes' === $settings->button->link_nofollow ) {
 					$settings->button->link_nofollow = 'yes';
 				}
 			}
-		} elseif ( $version_bb_check && 'yes' != $page_migrated ) {
+		} elseif ( $version_bb_check && 'yes' !== $page_migrated ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'back_background_color_opc', 'back_background_color' );
@@ -640,7 +645,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->front_title_typography_font_family ) && '' !== $settings->front_title_typography_font_family ) {
 				if ( isset( $settings->front_title_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->front_title_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->front_title_typography_font_family['weight'] ) {
 						$settings->front_title_font_typo['font_weight'] = 'normal';
 					} else {
 						$settings->front_title_font_typo['font_weight'] = $settings->front_title_typography_font_family['weight'];
@@ -671,7 +676,7 @@ class FlipBoxModule extends FLBuilderModule {
 					'unit'   => 'px',
 				);
 			}
-			if ( isset( $settings->front_title_typography_line_height['desktop'] ) && isset( $settings->front_title_typography_font_size['desktop'] ) && 0 != $settings->front_title_typography_font_size['desktop'] && ! isset( $settings->front_title_typography_line_height_unit ) ) {
+			if ( isset( $settings->front_title_typography_line_height['desktop'] ) && isset( $settings->front_title_typography_font_size['desktop'] ) && 0 !== $settings->front_title_typography_font_size['desktop'] && ! isset( $settings->front_title_typography_line_height_unit ) ) {
 				if ( is_numeric( $settings->front_title_typography_line_height['desktop'] ) && is_numeric( $settings->front_title_typography_font_size['desktop'] ) ) {
 					$settings->front_title_font_typo['line_height'] = array(
 						'length' => round( $settings->front_title_typography_line_height['desktop'] / $settings->front_title_typography_font_size['desktop'], 2 ),
@@ -679,7 +684,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->front_title_typography_line_height['medium'] ) && isset( $settings->front_title_typography_font_size['medium'] ) && 0 != $settings->front_title_typography_font_size['medium'] && ! isset( $settings->front_title_typography_line_height_unit_medium ) ) {
+			if ( isset( $settings->front_title_typography_line_height['medium'] ) && isset( $settings->front_title_typography_font_size['medium'] ) && 0 !== $settings->front_title_typography_font_size['medium'] && ! isset( $settings->front_title_typography_line_height_unit_medium ) ) {
 				if ( is_numeric( $settings->front_title_typography_line_height['medium'] ) && is_numeric( $settings->front_title_typography_font_size['medium'] ) ) {
 					$settings->front_title_font_typo_medium['line_height'] = array(
 						'length' => round( $settings->front_title_typography_line_height['medium'] / $settings->front_title_typography_font_size['medium'], 2 ),
@@ -687,7 +692,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->front_title_typography_line_height['small'] ) && isset( $settings->front_title_typography_font_size['small'] ) && 0 != $settings->front_title_typography_font_size['small'] && ! isset( $settings->front_title_typography_line_height_unit_responsive ) ) {
+			if ( isset( $settings->front_title_typography_line_height['small'] ) && isset( $settings->front_title_typography_font_size['small'] ) && 0 !== $settings->front_title_typography_font_size['small'] && ! isset( $settings->front_title_typography_line_height_unit_responsive ) ) {
 				if ( is_numeric( $settings->front_title_typography_line_height['small'] ) && is_numeric( $settings->front_title_typography_font_size['small'] ) ) {
 					$settings->front_title_font_typo_responsive['line_height'] = array(
 						'length' => round( $settings->front_title_typography_line_height['small'] / $settings->front_title_typography_font_size['small'], 2 ),
@@ -722,7 +727,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->front_desc_typography_font_family ) && '' !== $settings->front_desc_typography_font_family ) {
 				if ( isset( $settings->front_desc_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->front_desc_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->front_desc_typography_font_family['weight'] ) {
 						$settings->front_desk_font_typo['font_weight'] = 'normal';
 					} else {
 						$settings->front_desk_font_typo['font_weight'] = $settings->front_desc_typography_font_family['weight'];
@@ -753,7 +758,7 @@ class FlipBoxModule extends FLBuilderModule {
 					'unit'   => 'px',
 				);
 			}
-			if ( isset( $settings->front_desc_typography_line_height['desktop'] ) && isset( $settings->front_desc_typography_font_size['desktop'] ) && 0 != $settings->front_desc_typography_font_size['desktop'] && ! isset( $settings->front_desc_typography_line_height_unit ) ) {
+			if ( isset( $settings->front_desc_typography_line_height['desktop'] ) && isset( $settings->front_desc_typography_font_size['desktop'] ) && 0 !== $settings->front_desc_typography_font_size['desktop'] && ! isset( $settings->front_desc_typography_line_height_unit ) ) {
 				if ( is_numeric( $settings->front_desc_typography_line_height['desktop'] ) && is_numeric( $settings->front_desc_typography_font_size['desktop'] ) ) {
 
 					$settings->front_desk_font_typo['line_height'] = array(
@@ -762,7 +767,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->front_desc_typography_line_height['medium'] ) && isset( $settings->front_desc_typography_font_size['medium'] ) && 0 != $settings->front_desc_typography_font_size['medium'] && ! isset( $settings->front_desc_typography_line_height_unit_medium ) ) {
+			if ( isset( $settings->front_desc_typography_line_height['medium'] ) && isset( $settings->front_desc_typography_font_size['medium'] ) && 0 !== $settings->front_desc_typography_font_size['medium'] && ! isset( $settings->front_desc_typography_line_height_unit_medium ) ) {
 				if ( is_numeric( $settings->front_desc_typography_line_height['medium'] ) && is_numeric( $settings->front_desc_typography_font_size['medium'] ) ) {
 					$settings->front_desk_font_typo_medium['line_height'] = array(
 						'length' => round( $settings->front_desc_typography_line_height['medium'] / $settings->front_desc_typography_font_size['medium'], 2 ),
@@ -770,7 +775,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->front_desc_typography_line_height['small'] ) && isset( $settings->front_desc_typography_font_size['small'] ) && 0 != $settings->front_desc_typography_font_size['small'] && ! isset( $settings->front_desc_typography_line_height_unit_responsive ) ) {
+			if ( isset( $settings->front_desc_typography_line_height['small'] ) && isset( $settings->front_desc_typography_font_size['small'] ) && 0 !== $settings->front_desc_typography_font_size['small'] && ! isset( $settings->front_desc_typography_line_height_unit_responsive ) ) {
 				if ( is_numeric( $settings->front_desc_typography_line_height['small'] ) && is_numeric( $settings->front_desc_typography_font_size['small'] ) ) {
 					$settings->front_desk_font_typo_responsive['line_height'] = array(
 						'length' => round( $settings->front_desc_typography_line_height['small'] / $settings->front_desc_typography_font_size['small'], 2 ),
@@ -807,7 +812,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->back_title_typography_font_family ) ) {
 				if ( isset( $settings->back_title_typography_font_family['weight'] ) ) {
-					if ( 'regular' == $settings->back_title_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->back_title_typography_font_family['weight'] ) {
 						$settings->back_title_font_typo['font_weight'] = 'normal';
 					} else {
 
@@ -840,7 +845,7 @@ class FlipBoxModule extends FLBuilderModule {
 					'unit'   => 'px',
 				);
 			}
-			if ( isset( $settings->back_title_typography_line_height['desktop'] ) && isset( $settings->back_title_typography_font_size['desktop'] ) && 0 != $settings->back_title_typography_font_size['desktop'] && ! isset( $settings->back_title_typography_line_height_unit ) ) {
+			if ( isset( $settings->back_title_typography_line_height['desktop'] ) && isset( $settings->back_title_typography_font_size['desktop'] ) && 0 !== $settings->back_title_typography_font_size['desktop'] && ! isset( $settings->back_title_typography_line_height_unit ) ) {
 				if ( is_numeric( $settings->back_title_typography_line_height['desktop'] ) && is_numeric( $settings->back_title_typography_font_size['desktop'] ) ) {
 					$settings->back_title_font_typo['line_height'] = array(
 						'length' => round( $settings->back_title_typography_line_height['desktop'] / $settings->back_title_typography_font_size['desktop'], 2 ),
@@ -848,7 +853,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->back_title_typography_line_height['medium'] ) && isset( $settings->back_title_typography_font_size['medium'] ) && 0 != $settings->back_title_typography_font_size['medium'] && ! isset( $settings->back_title_typography_line_height_unit_medium ) ) {
+			if ( isset( $settings->back_title_typography_line_height['medium'] ) && isset( $settings->back_title_typography_font_size['medium'] ) && 0 !== $settings->back_title_typography_font_size['medium'] && ! isset( $settings->back_title_typography_line_height_unit_medium ) ) {
 				if ( is_numeric( $settings->back_title_typography_line_height['medium'] ) && is_numeric( $settings->back_title_typography_font_size['medium'] ) ) {
 					$settings->back_title_font_typo_medium['line_height'] = array(
 						'length' => round( $settings->back_title_typography_line_height['medium'] / $settings->back_title_typography_font_size['medium'], 2 ),
@@ -856,7 +861,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->back_title_typography_line_height['small'] ) && isset( $settings->back_title_typography_font_size['small'] ) && 0 != $settings->back_title_typography_font_size['small'] && ! isset( $settings->back_title_typography_line_height_unit_responsive ) ) {
+			if ( isset( $settings->back_title_typography_line_height['small'] ) && isset( $settings->back_title_typography_font_size['small'] ) && 0 !== $settings->back_title_typography_font_size['small'] && ! isset( $settings->back_title_typography_line_height_unit_responsive ) ) {
 				if ( is_numeric( $settings->back_title_typography_line_height['small'] ) && is_numeric( $settings->back_title_typography_font_size['small'] ) ) {
 					$settings->back_title_font_typo_responsive['line_height'] = array(
 						'length' => round( $settings->back_title_typography_line_height['small'] / $settings->back_title_typography_font_size['small'], 2 ),
@@ -894,7 +899,7 @@ class FlipBoxModule extends FLBuilderModule {
 			if ( isset( $settings->back_desc_typography_font_family ) ) {
 				if ( isset( $settings->back_desc_typography_font_family['weight'] ) ) {
 
-					if ( 'regular' == $settings->back_desc_typography_font_family['weight'] ) {
+					if ( 'regular' === $settings->back_desc_typography_font_family['weight'] ) {
 						$settings->back_desc_font_typo['font_weight'] = 'normal';
 					} else {
 
@@ -926,7 +931,7 @@ class FlipBoxModule extends FLBuilderModule {
 					'unit'   => 'px',
 				);
 			}
-			if ( isset( $settings->back_desc_typography_line_height['desktop'] ) && isset( $settings->back_desc_typography_font_size['desktop'] ) && 0 != $settings->back_desc_typography_font_size['desktop'] && ! isset( $settings->back_desc_typography_line_height_unit ) ) {
+			if ( isset( $settings->back_desc_typography_line_height['desktop'] ) && isset( $settings->back_desc_typography_font_size['desktop'] ) && 0 !== $settings->back_desc_typography_font_size['desktop'] && ! isset( $settings->back_desc_typography_line_height_unit ) ) {
 				if ( is_numeric( $settings->back_desc_typography_line_height['desktop'] ) && is_numeric( $settings->back_desc_typography_font_size['desktop'] ) ) {
 					$settings->back_desc_font_typo['line_height'] = array(
 						'length' => round( $settings->back_desc_typography_line_height['desktop'] / $settings->back_desc_typography_font_size['desktop'], 2 ),
@@ -934,7 +939,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->back_desc_typography_line_height['medium'] ) && isset( $settings->back_desc_typography_font_size['medium'] ) && 0 != $settings->back_desc_typography_font_size['medium'] && ! isset( $settings->back_desc_typography_line_height_unit_medium ) ) {
+			if ( isset( $settings->back_desc_typography_line_height['medium'] ) && isset( $settings->back_desc_typography_font_size['medium'] ) && 0 !== $settings->back_desc_typography_font_size['medium'] && ! isset( $settings->back_desc_typography_line_height_unit_medium ) ) {
 				if ( is_numeric( $settings->back_desc_typography_line_height['medium'] ) && is_numeric( $settings->back_desc_typography_font_size['medium'] ) ) {
 					$settings->back_desc_font_typo_medium['line_height'] = array(
 						'length' => round( $settings->back_desc_typography_line_height['medium'] / $settings->back_desc_typography_font_size['medium'], 2 ),
@@ -942,7 +947,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->back_desc_typography_line_height['small'] ) && isset( $settings->back_desc_typography_font_size['small'] ) && 0 != $settings->back_desc_typography_font_size['small'] && ! isset( $settings->back_desc_typography_line_height_unit_responsive ) ) {
+			if ( isset( $settings->back_desc_typography_line_height['small'] ) && isset( $settings->back_desc_typography_font_size['small'] ) && 0 !== $settings->back_desc_typography_font_size['small'] && ! isset( $settings->back_desc_typography_line_height_unit_responsive ) ) {
 				if ( is_numeric( $settings->back_desc_typography_line_height['small'] ) && is_numeric( $settings->back_desc_typography_font_size['small'] ) ) {
 
 					$settings->back_desc_font_typo_responsive['line_height'] = array(
@@ -958,7 +963,7 @@ class FlipBoxModule extends FLBuilderModule {
 			}
 			if ( isset( $settings->button->font_family ) ) {
 				if ( isset( $settings->button->font_family->weight ) ) {
-					if ( 'regular' == $settings->button->font_family->weight ) {
+					if ( 'regular' === $settings->button->font_family->weight ) {
 						$settings->button->button_typo->font_weight = 'normal';
 					} else {
 
@@ -988,7 +993,7 @@ class FlipBoxModule extends FLBuilderModule {
 					'unit'   => 'px',
 				);
 			}
-			if ( isset( $settings->button->line_height->desktop ) && isset( $settings->button->font_size->desktop ) && 0 != $settings->button->font_size->desktop ) {
+			if ( isset( $settings->button->line_height->desktop ) && isset( $settings->button->font_size->desktop ) && 0 !== $settings->button->font_size->desktop ) {
 				if ( is_numeric( $settings->button->line_height->desktop ) && is_numeric( $settings->button->font_size->desktop ) ) {
 					$settings->button->button_typo->line_height = (object) array(
 						'length' => round( $settings->button->line_height->desktop / $settings->button->font_size->desktop, 2 ),
@@ -996,7 +1001,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->button->line_height->medium ) && isset( $settings->button->font_size->medium ) && 0 != $settings->button->font_size->medium ) {
+			if ( isset( $settings->button->line_height->medium ) && isset( $settings->button->font_size->medium ) && 0 !== $settings->button->font_size->medium ) {
 				if ( is_numeric( $settings->button->line_height->medium ) && is_numeric( $settings->button->font_size->medium ) ) {
 					$settings->button->button_typo_medium->line_height = (object) array(
 						'length' => round( $settings->button->line_height->medium / $settings->button->font_size->medium, 2 ),
@@ -1004,7 +1009,7 @@ class FlipBoxModule extends FLBuilderModule {
 					);
 				}
 			}
-			if ( isset( $settings->button->line_height->small ) && isset( $settings->button->font_size->small ) && 0 != $settings->button->font_size->small ) {
+			if ( isset( $settings->button->line_height->small ) && isset( $settings->button->font_size->small ) && 0 !== $settings->button->font_size->small ) {
 				if ( is_numeric( $settings->button->line_height->small ) && is_numeric( $settings->button->font_size->small ) ) {
 					$settings->button->button_typo_responsive->line_height = (object) array(
 						'length' => round( $settings->button->line_height->small / $settings->button->font_size->small, 2 ),
@@ -1013,7 +1018,7 @@ class FlipBoxModule extends FLBuilderModule {
 				}
 			}
 			if ( isset( $settings->button->link_nofollow ) ) {
-				if ( '1' == $settings->button->link_nofollow || 'yes' == $settings->button->link_nofollow ) {
+				if ( '1' === $settings->button->link_nofollow || 'yes' === $settings->button->link_nofollow ) {
 					$settings->button->link_nofollow = 'yes';
 				}
 			}
@@ -1060,4 +1065,3 @@ if ( UABB_Lite_Compatibility::check_bb_version() ) {
 } else {
 	require_once BB_ULTIMATE_ADDON_DIR . 'modules/flip-box/flip-box-bb-less-than-2-2-compatibility.php';
 }
-

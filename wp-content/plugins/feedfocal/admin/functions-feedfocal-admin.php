@@ -75,17 +75,17 @@ function feedfocal_template_projects() {
 <?php // 					<div class="block-card block-card-link block-style2 xC6426E"> ?>
  					<div class="block-card block-card-link block-style2 x426BC6">
 
-						<a href="https://justfeedback.com/blog/grow-your-business-justfeedback/" target="_blank">
+						<a href="https://justfeedback.com/" target="_blank">
 
 							<div class="block-header">
-								<h3 class="block-title"><span class="dashicons dashicons-megaphone"></span>Tip 1</h3>
+								<h3 class="block-title"><span class="dashicons dashicons-megaphone"></span>Why use JustFeedback?</h3>
 							</div>
 
 							<div class="block-body">
 								<div class="block-text">
-									<p>Grow Your Business With JustFeedback.<br />The Starter How To Guide!</p>
+									<p>Adding a JustFeedback survey to your site is <strong>100% FREE</strong><br />Plus... Feedback helps improve user experience, so you can get more sales and positive reviews!</p>
 <?php /*									<p>How to get more sales with<br />better feedback</p> */ ?>
-									<p>Read now -&gt;</p>
+									<p>Join For Free -&gt;</p>
 								</div>
 							</div>
 
@@ -191,8 +191,8 @@ function feedfocal_template_projects() {
 							<img src="<?php echo plugin_dir_url( FEEDFOCAL_PLUGIN_FILE ) . 'assets/register-1.png'; ?>" /></p>
 						</div>
 
-						<div class="block-text">
-							<p><?php _e( 'Need less than 10 results / mo? Create a free acount <a href="https://app.justfeedback.com/register?pid=free101m" target="_blank">here</a>.', 'feedfocal' ); ?></p>
+						<div class="block-text hidden">
+							<p><?php _e( 'Need less than 10 results / mo? Create a free acount <a href="https://app.justfeedback.com/register?pid=free101m0" target="_blank">here</a>.', 'feedfocal' ); ?></p>
 <?php /*							<p><?php _e( 'Running a small site? You can create a free acount <a href="https://app.feedfocal.com/register?pp=free&pt=10" target="_blank">here</a>.', 'feedfocal' ); ?></p> */ ?>
 <?php /*							<p><?php _e( 'Once registered, create a survey and add survey code to this site.', 'feedfocal' ); ?></p> */ ?>
 						</div>

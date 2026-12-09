@@ -115,6 +115,34 @@ class FLBuilderModule {
 	public $partial_refresh = false;
 
 	/**
+	 * Whether this module renders its own editor for a dynamic-editing
+	 * (component) instance instead of using BB's standard component form.
+	 *
+	 * Only has an effect on a module used as a dynamic-editing component. Set it
+	 * when the module's editable surface is not expressed as BB dynamic fields —
+	 * BB then skips the "no editable settings" notice for this module type and
+	 * asks the server, so the module's `fl_builder_dynamic_node_tabs_config`
+	 * filter gets a chance to mount its own editor. A module that sets this but
+	 * does not filter that hook gets a form with neither tabs nor a notice, so
+	 * the two go together.
+	 *
+	 * @since 2.11
+	 * @var boolean $owns_instance_editor
+	 */
+	public $owns_instance_editor = false;
+
+	/**
+	 * Whether shortcodes in this module's rendered output should be processed
+	 * by the layout's do_shortcode pass. Modules that render third-party content
+	 * (widgets, blocks) can echo untrusted user data and set this to false so
+	 * that data cannot inject shortcodes.
+	 *
+	 * @since 2.11
+	 * @var boolean $renders_shortcodes
+	 */
+	public $renders_shortcodes = true;
+
+	/**
 	 * The module settings object.
 	 *
 	 * @since 1.0
@@ -139,6 +167,101 @@ class FLBuilderModule {
 	public $js = array();
 
 	/**
+	 * Whether to include the module wrapper divs or not. If excluded,
+	 * output MUST include a single root node with the required attributes.
+	 *
+	 * @var boolean $include_wrapper
+	 */
+	public $include_wrapper = true;
+
+	/**
+	 * Whether this module supports the Container Element setting
+	 * in the Advanced tab or not. If set to false, that setting
+	 * will not be displayed in the UI.
+	 *
+	 * @var boolean $element_setting
+	 */
+	public $element_setting = true;
+
+	/**
+	 * An array of module keys this module accepts as children.
+	 * Set to 'all' for all children. Leave empty for none.
+	 *
+	 * @var array|string $accepts
+	 */
+	public $accepts = [];
+
+	/**
+	 * An array of container module keys this module accepts as parents.
+	 * Set to 'all' for all parents.
+	 *
+	 * @var array|string $parents
+	 */
+	public $parents = 'all';
+
+	/**
+	 * Whether this module can be placed at the top level of the
+	 * layout (alongside rows) without being wrapped in a row/column.
+	 * This is additive — top-level modules still work inside columns too.
+	 *
+	 * @var bool $top_level
+	 */
+	public $top_level = false;
+
+	/**
+	 * An array of module keys and settings to use as a template
+	 * for modules that accept children.
+	 *
+	 * @var array $template
+	 */
+	public $template = [];
+
+	/**
+	 * Optional namespace for module types registered via FLBuilderModuleType.
+	 * Used to group and identify modules from different sources (e.g., 'ds').
+	 *
+	 * @var string|null $namespace
+	 */
+	public $namespace = null;
+
+	/**
+	 * Whether this module instance was created via clone (FLBuilderModuleType).
+	 *
+	 * @var bool $clone_instance
+	 */
+	public $clone_instance = false;
+
+	/**
+	 * Optional HTML render callback for module types registered via FLBuilderModuleType.
+	 *
+	 * @var callable|null $render
+	 */
+	public $render = null;
+
+	/**
+	 * Optional CSS render callback for module types registered via FLBuilderModuleType.
+	 *
+	 * @var callable|null $css_callback
+	 */
+	public $css_callback = null;
+
+	/**
+	 * Optional JS render callback for module types registered via FLBuilderModuleType.
+	 *
+	 * @var callable|null $js_callback
+	 */
+	public $js_callback = null;
+
+	/**
+	 * The version for this module instance. Used internally to
+	 * deprecate config, files, and defaults.
+	 *
+	 * @since 2.9
+	 * @var int $version
+	 */
+	public $version = null;
+
+	/**
 	 * The class of the font icon for this module.
 	 *
 	 * @since 2.0
@@ -160,6 +283,42 @@ class FLBuilderModule {
 	public $template_node_id;
 
 	public $template_id;
+
+	public $template_title = '';
+	public $template_url   = '';
+	public $global         = false;
+	public $dynamic        = false;
+
+	/**
+	 * Whether this module is acting as a block or not.
+	 *
+	 * @var boolean $is_block
+	 */
+	public $is_block = false;
+
+	/**
+	 * Whether to include this module as a block in the
+	 * WordPress block editor.
+	 *
+	 * @var boolean $block_editor
+	 */
+	public $block_editor = false;
+
+	/**
+	 * Inner blocks to render for this module if it accepts children
+	 * and is acting as a block in the block editor.
+	 *
+	 * @var string $block_editor_children
+	 */
+	public $block_editor_children = null;
+
+	/**
+	 * Does the module support the auto_style tab?
+	 *
+	 * @var Boolean $auto_style
+	 */
+	public $auto_style = false;
+
 	/**
 	 * Module constructor.
 	 *
@@ -169,10 +328,22 @@ class FLBuilderModule {
 		$class_info            = new ReflectionClass( $this );
 		$class_path            = $class_info->getFileName();
 		$dir_path              = dirname( $class_path );
-		$this->slug            = basename( $class_path, '.php' );
+		$this->slug            = isset( $params['slug'] ) ? $params['slug'] : basename( $class_path, '.php' );
 		$this->enabled         = isset( $params['enabled'] ) ? $params['enabled'] : true;
 		$this->editor_export   = isset( $params['editor_export'] ) ? $params['editor_export'] : true;
 		$this->partial_refresh = isset( $params['partial_refresh'] ) ? $params['partial_refresh'] : false;
+
+		$this->owns_instance_editor = isset( $params['owns_instance_editor'] ) ? $params['owns_instance_editor'] : false;
+
+		$this->renders_shortcodes = isset( $params['renders_shortcodes'] ) ? $params['renders_shortcodes'] : true;
+		$this->include_wrapper    = isset( $params['include_wrapper'] ) ? $params['include_wrapper'] : true;
+		$this->element_setting    = isset( $params['element_setting'] ) ? $params['element_setting'] : true;
+		$this->accepts            = isset( $params['accepts'] ) ? $params['accepts'] : [];
+		$this->parents            = isset( $params['parents'] ) ? $params['parents'] : 'all';
+		$this->top_level          = isset( $params['top_level'] ) ? $params['top_level'] : false;
+		$this->template           = isset( $params['template'] ) ? $params['template'] : [];
+		$this->block_editor       = isset( $params['block_editor'] ) ? $params['block_editor'] : false;
+		$this->auto_style         = isset( $params['auto_style'] ) ? $params['auto_style'] : false;
 
 		// We need to normalize the paths here since path comparisons
 		// break on Windows because they use backslashes.
@@ -204,9 +375,12 @@ class FLBuilderModule {
 		// Icon requires dir be defined before calling get_icon()
 		$this->icon = isset( $params['icon'] ) ? $this->get_icon( $params['icon'] ) : $this->get_icon();
 
+		/**
+		 * Display details for a module including its name, description, category, and icon.
+		 */
 		$details = apply_filters( 'fl_builder_module_details', array(
 			'name'        => $params['name'],
-			'description' => $params['description'],
+			'description' => $params['description'] ?? '',
 			'category'    => $this->normalize_category_name( $params['category'] ),
 			'group'       => isset( $params['group'] ) ? $params['group'] : false,
 			'icon'        => $this->icon,
@@ -217,6 +391,47 @@ class FLBuilderModule {
 		$this->category    = $details['category'];
 		$this->group       = $details['group'];
 		$this->icon        = $details['icon'];
+	}
+
+	/**
+	 * Returns the path for a module file taking deprecations
+	 * into account. Since 2.9, this is the only way you should
+	 * be accessing module paths.
+	 *
+	 * @since 2.9
+	 * @param string $base
+	 * @return string
+	 */
+	public function path( $base ) {
+		return FLBuilderModuleDeprecations::get_module_path( $this, $base );
+	}
+
+	/**
+	 * Returns the url for a module file taking deprecations
+	 * into account. Since 2.9, this is the only way you should
+	 * be accessing module urls.
+	 *
+	 * @since 2.9
+	 * @param string $base
+	 * @return string
+	 */
+	public function url( $base ) {
+		$path = $this->path( $base );
+
+		return str_replace( $this->dir, $this->url, $path );
+	}
+
+	/**
+	 * Returns a single config value for a module taking deprecations
+	 * into account. Since 2.9, this is the only way you should
+	 * be accessing module config that can be deprecated.
+	 *
+	 * @since 2.9
+	 * @param string $key
+	 * @return mixed
+	 */
+	public function config( $key ) {
+		return FLBuilderModuleDeprecations::get_module_config( $this, $key );
 	}
 
 	/**
@@ -284,8 +499,16 @@ class FLBuilderModule {
 	 * @return void
 	 */
 	public function enqueue_scripts() {
-
 	}
+
+	/**
+	 * Should be overridden by subclasses to enqueue
+	 * css/js for the parent document in the iframe UI.
+	 *
+	 * @since 2.9
+	 * @return void
+	 */
+	public function enqueue_ui_scripts() {}
 
 	/**
 	 * Should be overridden by subclasses to
@@ -306,9 +529,25 @@ class FLBuilderModule {
 	 *
 	 * @since 2.6.0.1
 	 * @param object $settings A raw settings object.
+	 * @deprecated 2.9
 	 * @return object
 	 */
 	public function filter_raw_settings( $settings ) {
+		_deprecated_function( __METHOD__, '2.9', 'filter_raw_settings_defaults( $settings, $defaults )' );
+		return $settings;
+	}
+
+	/**
+	 * Should be overridden by subclasses to work with raw settings data
+	 * _before defaults are merged in_. This is mainly used to ensure
+	 * backwards compatibility with old module settings.
+	 *
+	 * @since 2.9
+	 * @param object $settings A raw settings object.
+	 * @param object $defaults The default settings for this module.
+	 * @return object
+	 */
+	public function filter_raw_settings_defaults( $settings, $defaults ) {
 		return $settings;
 	}
 
@@ -337,7 +576,6 @@ class FLBuilderModule {
 	 * @return void
 	 */
 	public function delete() {
-
 	}
 
 	/**
@@ -348,7 +586,6 @@ class FLBuilderModule {
 	 * @return void
 	 */
 	public function remove() {
-
 	}
 
 	/**
@@ -420,5 +657,119 @@ class FLBuilderModule {
 	static public function get_widget_icon() {
 		$path = FL_BUILDER_DIR . 'img/svg/wordpress-alt.svg';
 		return file_get_contents( $path );
+	}
+
+	/**
+	 * Filter root element classes before render.
+	 *
+	 * @param array $classes
+	 * @return array
+	 */
+	public function filter_classes( $classes = [] ) {
+		return $classes;
+	}
+
+	/**
+	 * Filter root element attributes before render.
+	 *
+	 * @param array $attrs
+	 * @return array
+	 */
+	public function filter_attributes( $attrs = [] ) {
+		return $attrs;
+	}
+
+	/**
+	 * Renders the root element attributes for this module.
+	 *
+	 * @param array $attrs
+	 * @param bool $echo
+	 * @return void|array
+	 */
+	public function render_attributes( $attrs = [], $echo = true ) {
+		return FLBuilder::render_module_attributes( $this, $attrs, $echo );
+	}
+
+	/**
+	 * Check if this module accepts child nodes.
+	 *
+	 * @return bool
+	 */
+	public function accepts_children() {
+		return ! empty( $this->accepts );
+	}
+
+	/**
+	 * Check if this module can be placed at the top level of the
+	 * layout (alongside rows). Container modules can always be
+	 * top-level; non-container modules need `top_level = true`.
+	 *
+	 * @return bool
+	 */
+	public function can_be_top_level() {
+		return $this->top_level || $this->accepts_children();
+	}
+
+	/**
+	 * Checks if this module has child nodes.
+	 *
+	 * @return bool
+	 */
+	public function has_children() {
+		$children = FLBuilderModel::get_nodes( null, $this );
+
+		return count( $children ) ? true : false;
+	}
+
+	/**
+	 * Renders the child nodes for this module.
+	 *
+	 * @return void
+	 */
+	public function render_children() {
+		if ( null !== $this->block_editor_children ) {
+			echo $this->block_editor_children;
+		} else {
+
+			$children = FLBuilderModel::get_nodes( null, $this );
+			foreach ( $children as $child ) {
+				if ( 'module' === $child->type ) {
+					FLBuilder::render_module( $child );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Renders the child nodes for this module with a wrapper. It must
+	 * be done this way so we know what element to sort in. This also
+	 * allows child nodes to be added when other static elements are
+	 * present in the module.
+	 *
+	 *
+	 * @param string $tag
+	 * @param array $attrs
+	 * @return void
+	 */
+	public function render_children_with_wrapper( $tag = 'div', $attrs = [] ) {
+		if ( FLBuilderModel::is_builder_active() ) {
+			$attrs['data-children-wrapper'] = 'true';
+		}
+
+		echo "<$tag ";
+		FLBuilder::render_node_attributes( $attrs );
+		echo '>';
+		$this->render_children();
+		echo "</$tag>";
+	}
+
+	/**
+	 * Whether a module has a block.js template for instant
+	 * rendering in the builder or block editor.
+	 *
+	 * @return bool
+	 */
+	public function is_js_block() {
+		return fl_builder_filesystem()->file_exists( $this->dir . 'js/block.js' );
 	}
 }

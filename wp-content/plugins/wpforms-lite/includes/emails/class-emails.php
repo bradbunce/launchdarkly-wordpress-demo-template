@@ -1,5 +1,6 @@
 <?php
 
+use WPForms\Emails\AllFieldsTag;
 use WPForms\Helpers\Templates;
 use WPForms\Tasks\Actions\EntryEmailsTask;
 
@@ -10,6 +11,11 @@ use WPForms\Tasks\Actions\EntryEmailsTask;
  *
  * Heavily influenced by the great AffiliateWP plugin by Pippin Williamson.
  * https://github.com/AffiliateWP/AffiliateWP/blob/master/includes/emails/class-affwp-emails.php
+ *
+ * Note that this mailer class is no longer in active use and has been replaced with the "WPForms\Emails\Notifications" class.
+ * Please refer to the new mailer wrapper extension to extend or add further customizations.
+ *
+ * @deprecated 1.8.5
  *
  * @since 1.1.3
  */
@@ -133,6 +139,15 @@ class WPForms_WP_Emails {
 	public $notification_id = '';
 
 	/**
+	 * Context data to be passed to the tag.
+	 *
+	 * @since 1.9.9.2
+	 *
+	 * @var array|array[]
+	 */
+	private $context_data = [];
+
+	/**
 	 * Get things going.
 	 *
 	 * @since 1.1.3
@@ -182,14 +197,18 @@ class WPForms_WP_Emails {
 	 * Get the email from address.
 	 *
 	 * @since 1.1.3
+	 * @since 2.0.5 Smart tags are processed in the `notification-from` context, so an invalid resolved address falls back to the admin email.
 	 *
 	 * @return string The email from address.
 	 */
 	public function get_from_address() {
 
 		if ( ! empty( $this->from_address ) ) {
-			$this->from_address = $this->process_tag( $this->from_address );
-		} else {
+			$this->from_address = $this->process_tag( $this->from_address, 'notification-from' );
+		}
+
+		// A From header needs a valid address, and the `notification-from` context blanks each invalid smart tag on its own, so literal text around it can remain.
+		if ( ! wpforms_is_email( $this->from_address, false ) ) {
 			$this->from_address = get_option( 'admin_email' );
 		}
 
@@ -241,6 +260,10 @@ class WPForms_WP_Emails {
 	 */
 	public function get_cc() {
 
+		if ( is_array( $this->cc ) ) {
+			$this->cc = implode( ',', $this->cc );
+		}
+
 		if ( ! empty( $this->cc ) ) {
 
 			$this->cc = $this->process_tag( $this->cc );
@@ -287,22 +310,75 @@ class WPForms_WP_Emails {
 	public function get_headers() {
 
 		if ( ! $this->headers ) {
-			$this->headers = "From: {$this->get_from_name()} <{$this->get_from_address()}>\r\n";
+			$from_name    = $this->sanitize_email_header_name( (string) $this->get_from_name() );
+			$from_address = $this->sanitize_email_header( (string) $this->get_from_address() );
+			$reply_to     = $this->sanitize_email_header( (string) $this->get_reply_to() );
+			$cc           = $this->sanitize_email_header( (string) $this->get_cc() );
 
-			if ( $this->get_reply_to() ) {
-				$this->headers .= $this->reply_to_name ?
-					"Reply-To: {$this->reply_to_name} <{$this->get_reply_to()}>\r\n" :
-					"Reply-To: {$this->get_reply_to()}\r\n";
+			$this->headers = "From: {$from_name} <{$from_address}>\r\n";
+
+			if ( $reply_to ) {
+				$reply_to_name = $this->sanitize_email_header_name( (string) $this->reply_to_name );
+
+				$this->headers .= $reply_to_name ?
+					"Reply-To: {$reply_to_name} <{$reply_to}>\r\n" :
+					"Reply-To: {$reply_to}\r\n";
 			}
 
-			if ( $this->get_cc() ) {
-				$this->headers .= "Cc: {$this->get_cc()}\r\n";
+			if ( $cc ) {
+				$this->headers .= "Cc: {$cc}\r\n";
 			}
 
 			$this->headers .= "Content-Type: {$this->get_content_type()}; charset=utf-8\r\n";
 		}
 
-		return apply_filters( 'wpforms_email_headers', $this->headers, $this );
+		/**
+		 * Filter the email headers.
+		 *
+		 * @since 1.1.3
+		 *
+		 * @param string            $headers Email headers.
+		 * @param WPForms_WP_Emails $this    Emails instance.
+		 */
+		return (string) apply_filters( 'wpforms_email_headers', $this->headers, $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+	}
+
+	/**
+	 * Sanitize a value for safe use as an email header.
+	 *
+	 * Replaces line breaks with a space to prevent email header (CRLF) injection,
+	 * using the same strategy as the email subject. Address and CC slots use this
+	 * method so their commas (recipient separators) are preserved.
+	 *
+	 * @since 1.10.2.1
+	 *
+	 * @param string $value Header value to sanitize.
+	 *
+	 * @return string Header value with line breaks replaced by spaces.
+	 */
+	private function sanitize_email_header( string $value ): string {
+
+		return trim( str_replace( [ "\r\n", "\r", "\n" ], ' ', $value ) );
+	}
+
+	/**
+	 * Sanitize a value for safe use as an email header display name.
+	 *
+	 * On top of neutralizing line breaks, this strips the characters wp_mail()
+	 * treats as address-list delimiters when it re-parses the assembled header:
+	 * commas (it splits Reply-To/Cc/Bcc on them) and angle brackets (address
+	 * delimiters). RFC quoting is not enough because wp_mail() ignores it, so a
+	 * comma left in a display name would inject an extra recipient.
+	 *
+	 * @since 1.10.2.1
+	 *
+	 * @param string $name Display name to sanitize.
+	 *
+	 * @return string Display name safe to embed in a From/Reply-To header.
+	 */
+	private function sanitize_email_header_name( string $name ): string {
+
+		return trim( str_replace( [ ',', '<', '>' ], '', $this->sanitize_email_header( $name ) ) );
 	}
 
 	/**
@@ -319,7 +395,7 @@ class WPForms_WP_Emails {
 		// Plain text email shortcut.
 		if ( false === $this->html ) {
 			$message = $this->process_tag( $message );
-			$message = str_replace( '{all_fields}', $this->wpforms_html_field_value( false ), $message );
+			$message = $this->replace_all_fields_tag( $message, false );
 
 			return apply_filters( 'wpforms_email_message', wpforms_decode_string( $message ), $this );
 		}
@@ -351,10 +427,30 @@ class WPForms_WP_Emails {
 		$body = ob_get_clean();
 
 		$message = str_replace( '{email}', $message, $body );
-		$message = str_replace( '{all_fields}', $this->wpforms_html_field_value( true ), $message );
+		$message = $this->replace_all_fields_tag( $message, true );
 		$message = make_clickable( $message );
 
 		return apply_filters( 'wpforms_email_message', $message, $this );
+	}
+
+	/**
+	 * Replace every {all_fields} tag, honoring its exclusion parameters.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param string $message       Message.
+	 * @param bool   $is_html_email Toggle to use HTML or plaintext.
+	 *
+	 * @return string
+	 */
+	private function replace_all_fields_tag( string $message, bool $is_html_email ): string {
+
+		return AllFieldsTag::replace(
+			$message,
+			function ( array $options ) use ( $is_html_email ) {
+				return $this->wpforms_html_field_value( $is_html_email, $options );
+			}
+		);
 	}
 
 	/**
@@ -387,6 +483,8 @@ class WPForms_WP_Emails {
 			return false;
 		}
 
+		$this->context_data = [ 'to_email' => (array) $to ];
+
 		// Hooks before email is sent.
 		do_action( 'wpforms_email_send_before', $this );
 
@@ -415,11 +513,17 @@ class WPForms_WP_Emails {
 			$this
 		);
 
+		// Update context data, as 'to' email address could be changed by the filter above.
+		$this->context_data = [ 'to_email' => (array) $data['to'] ];
+
+		$entry_obj = wpforms()->obj( 'entry' );
+
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		$send_same_process = apply_filters(
 			'wpforms_tasks_entry_emails_trigger_send_same_process',
 			false,
 			$this->fields,
-			! empty( wpforms()->entry ) ? wpforms()->entry->get( $this->entry_id ) : [],
+			$entry_obj ? $entry_obj->get( $this->entry_id ) : [],
 			$this->form_data,
 			$this->entry_id,
 			'entry'
@@ -509,34 +613,40 @@ class WPForms_WP_Emails {
 	 * Process a smart tag.
 	 * Decodes entities and sanitized (keeping line breaks) by default.
 	 *
-	 * @uses wpforms_decode_string()
+	 * @uses  wpforms_decode_string()
 	 *
 	 * @since 1.1.3
 	 * @since 1.6.0 Deprecated 2 params: $sanitize, $linebreaks.
+	 * @since 2.0.5 Added the `$context` parameter.
 	 *
-	 * @param string $string String that may contain tags.
+	 * @param string $content String that may contain tags.
+	 * @param string $context Smart tag processing context.
 	 *
-	 * @return string
+	 * @return string|mixed
 	 */
-	public function process_tag( $string = '' ) {
+	public function process_tag( $content = '', $context = 'email' ) {
 
-		return wpforms_process_smart_tags( $string, $this->form_data, $this->fields, $this->entry_id );
+		return wpforms_process_smart_tags( $content, $this->form_data, $this->fields, $this->entry_id, $context, $this->context_data );
 	}
 
 	/**
 	 * Process the all fields smart tag if present.
 	 *
 	 * @since 1.1.3
+	 * @since 2.0.2 The `$exclude` parameter was added.
 	 *
-	 * @param bool $is_html_email Toggle to use HTML or plaintext.
+	 * @param bool  $is_html_email Toggle to use HTML or plaintext.
+	 * @param array $exclude       Exclusion options as returned by AllFieldsTag::parse().
 	 *
 	 * @return string
 	 */
-	public function wpforms_html_field_value( $is_html_email = true ) { // phpcs:ignore
+	public function wpforms_html_field_value( $is_html_email = true, array $exclude = [] ) { // phpcs:ignore
 
 		if ( empty( $this->fields ) ) {
 			return '';
 		}
+
+		$exclude = AllFieldsTag::expand( (array) $exclude, (array) $this->form_data );
 
 		if ( empty( $this->form_data['fields'] ) ) {
 			$is_html_email = false;
@@ -564,6 +674,10 @@ class WPForms_WP_Emails {
 
 			foreach ( $this->form_data['fields'] as $field_id => $field ) {
 
+				if ( AllFieldsTag::is_excluded( $field, $exclude ) ) {
+					continue;
+				}
+
 				$field_name = '';
 				$field_val  = '';
 
@@ -571,7 +685,16 @@ class WPForms_WP_Emails {
 				// field data, then it's a non-input based field, "other fields".
 				if ( empty( $this->fields[ $field_id ] ) ) {
 
-					if ( empty( $other_fields ) || ! in_array( $field['type'], $other_fields, true ) ) {
+					// Check if the field type is in $other_fields, otherwise skip.
+					// Skip if the field is conditionally hidden.
+					if (
+						empty( $other_fields ) ||
+						! in_array( $field['type'], $other_fields, true ) ||
+						(
+							wpforms()->is_pro() &&
+							wpforms_conditional_logic_fields()->field_is_hidden( $this->form_data, $field_id )
+						)
+					) {
 						continue;
 					}
 
@@ -586,17 +709,9 @@ class WPForms_WP_Emails {
 						$field_name = str_repeat( '&mdash;', 6 ) . ' ' . $title . ' ' . str_repeat( '&mdash;', 6 );
 					} elseif ( $field['type'] === 'html' ) {
 
-						if ( $this->is_field_conditionally_hidden( $field['id'] ) ) {
-							continue;
-						}
-
 						$field_name = ! empty( $field['name'] ) ? $field['name'] : esc_html__( 'HTML / Code Block', 'wpforms-lite' );
 						$field_val  = $field['code'];
 					} elseif ( $field['type'] === 'content' ) {
-
-						if ( $this->is_field_conditionally_hidden( $field['id'] ) ) {
-							continue;
-						}
 
 						$field_name = esc_html__( 'Content', 'wpforms-lite' );
 						$field_val  = $field['content'];
@@ -605,19 +720,36 @@ class WPForms_WP_Emails {
 
 					if (
 						! apply_filters( 'wpforms_email_display_empty_fields', false ) &&
-						( ! isset( $this->fields[ $field_id ]['value'] ) || (string) $this->fields[ $field_id ]['value'] === '' )
+						( ! isset( $this->fields[ $field_id ]['value'] ) || (string) $this->fields[ $field_id ]['value'] === '' || wpforms_payment_is_zero_quantity( $this->fields[ $field_id ] ) )
 					) {
+						/** This filter is documented in wpforms/includes/emails/class-emails.php */
+						$message .= apply_filters( 'wpforms_wp_emails_html_field_value_message_html', '' , $field, $this->form_data );
+
 						continue;
 					}
 
-					$field_name = isset( $this->fields[ $field_id ]['name'] ) ? $this->fields[ $field_id ]['name'] : '';
-					$field_val  = empty( $this->fields[ $field_id ]['value'] ) && ! is_numeric( $this->fields[ $field_id ]['value'] ) ? '<em>' . esc_html__( '(empty)', 'wpforms-lite' ) . '</em>' : $this->fields[ $field_id ]['value'];
+					if ( $field['type'] === 'payment-total' ) {
+
+						$field_name = isset( $this->fields[ $field_id ]['name'] ) ? $this->fields[ $field_id ]['name'] : '';
+
+						// Replace the payment total value if an order summary is enabled.
+						// Ideally, it could be done through the `wpforms_html_field_value` filter,
+						// but needed data is missed there, e.g. entry data ($this->fields).
+						if ( ! empty( $field['summary'] ) ) {
+							$field_val = $this->process_tag( '{order_summary}' );
+						} else {
+							$field_val = $this->fields[ $field_id ]['value'];
+						}
+					} else {
+						$field_name = isset( $this->fields[ $field_id ]['name'] ) ? $this->fields[ $field_id ]['name'] : '';
+						$field_val  = empty( $this->fields[ $field_id ]['value'] ) && ! is_numeric( $this->fields[ $field_id ]['value'] ) ? '<em>' . esc_html__( '(empty)', 'wpforms-lite' ) . '</em>' : $this->fields[ $field_id ]['value'];
+					}
 				}
 
 				if ( empty( $field_name ) && null !== $field_name ) {
 					$field_name = sprintf( /* translators: %d - field ID. */
-						esc_html__( 'Field ID #%d', 'wpforms-lite' ),
-						absint( $field['id'] )
+						esc_html__( 'Field ID #%s', 'wpforms-lite' ),
+						wpforms_validate_field_id( $field['id'] )
 					);
 				}
 
@@ -626,22 +758,54 @@ class WPForms_WP_Emails {
 				if ( 1 === $x ) {
 					$field_item = str_replace( 'border-top:1px solid #dddddd;', '', $field_item );
 				}
+
+				/**
+				 * Filter the field name before it is added to the email message.
+				 *
+				 * @since 1.9.1
+				 *
+				 * @param string $field_name Field name.
+				 * @param array  $field      Field data.
+				 * @param array  $form_data  Form data and settings.
+				 * @param string $context    Context of the field name.
+				 */
+				$field_name = apply_filters( // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+					'wpforms_html_field_name',
+					$field_name,
+					$this->fields[ $field_id ] ?? $field,
+					$this->form_data,
+					'email-html'
+				);
+
 				$field_item = str_replace( '{field_name}', $field_name, $field_item );
+
+				// The filtered value may contain markup built from stored submission data, so sanitize it before it enters the email body.
 				$field_item = str_replace(
 					'{field_value}',
-					apply_filters(
-						'wpforms_html_field_value',
-						$field_val,
-						isset( $this->fields[ $field_id ] ) ? $this->fields[ $field_id ] : $field,
-						$this->form_data,
-						'email-html'
+					wp_kses_post(
+						apply_filters( // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName, WPForms.Comments.PHPDocHooks.RequiredHookDocumentation
+							'wpforms_html_field_value',
+							$field_val,
+							isset( $this->fields[ $field_id ] ) ? $this->fields[ $field_id ] : $field,
+							$this->form_data,
+							'email-html'
+						)
 					),
 					$field_item
 				);
 
-				$message .= wpautop( $field_item );
+				/**
+				 * Filter the field item before it is added to the email message.
+				 *
+				 * @since 1.9.3
+				 *
+				 * @param string $field_message Field message.
+				 * @param array  $field         Field data.
+				 * @param array  $form_data     Form data and settings.
+				 */
+				$message .= apply_filters( 'wpforms_wp_emails_html_field_value_message_html', wpautop( $field_item ), $field, $this->form_data );
 
-				$x ++;
+				++$x;
 			}
 		} else {
 			/*
@@ -649,9 +813,13 @@ class WPForms_WP_Emails {
 			 */
 			foreach ( $this->fields as $field ) {
 
+				if ( AllFieldsTag::is_excluded( $field, $exclude ) ) {
+					continue;
+				}
+
 				if (
 					! apply_filters( 'wpforms_email_display_empty_fields', false ) &&
-					( ! isset( $field['value'] ) || (string) $field['value'] === '' )
+					( ! isset( $field['value'] ) || (string) $field['value'] === '' || wpforms_payment_is_zero_quantity( $field ) )
 				) {
 					continue;
 				}
@@ -661,8 +829,8 @@ class WPForms_WP_Emails {
 
 				if ( empty( $field_name ) ) {
 					$field_name = sprintf( /* translators: %d - field ID. */
-						esc_html__( 'Field ID #%d', 'wpforms-lite' ),
-						absint( $field['id'] )
+						esc_html__( 'Field ID #%s', 'wpforms-lite' ),
+						wpforms_validate_field_id( $field['id'] )
 					);
 				}
 
@@ -831,19 +999,5 @@ class WPForms_WP_Emails {
 		$subject = trim( str_replace( [ "\r\n", "\r", "\n" ], ' ', $subject ) );
 
 		return wpforms_decode_string( $subject );
-	}
-
-	/**
-	 * If CL is enabled and the field is conditionally hidden, hide it from message.
-	 *
-	 * @since 1.7.9
-	 *
-	 * @param int $field_id Field ID.
-	 *
-	 * @return bool
-	 */
-	private function is_field_conditionally_hidden( $field_id ) {
-
-		return ! empty( $this->form_data['fields'][ $field_id ]['conditionals'] ) && ! wpforms_conditional_logic_fields()->field_is_visible( $this->form_data, $field_id );
 	}
 }

@@ -9,7 +9,7 @@ use function FortAwesome\fa;
 
 final class FLBuilderFontAwesome {
 
-	static $cache_slug = '_fl_builder_font_awesome_data';
+	public static $cache_slug = '_fl_builder_font_awesome_data';
 	/**
 	 * @since 2.4
 	 * @return void
@@ -143,6 +143,9 @@ final class FLBuilderFontAwesome {
 	 * Register this plugin for official FA support.
 	 */
 	public static function register_plugin() {
+		/**
+		 * Arguments passed when registering the plugin with the Font Awesome official API.
+		 */
 		$args = apply_filters( 'fl_builder_font_awesome_register_args', array(
 			'name'       => __( 'Beaver Builder', 'fl-builder' ),
 			'technology' => 'webfont',
@@ -226,7 +229,7 @@ final class FLBuilderFontAwesome {
 	 * Latest supported version.
 	 */
 	public static function latest_supported() {
-		return '5.15.4';
+		return '7.2.0';
 	}
 
 	public static function get_kit_icons() {
@@ -257,14 +260,18 @@ final class FLBuilderFontAwesome {
 		$result = get_transient( self::$cache_slug );
 		if ( false === $result ) {
 			// It wasn't there, so regenerate the data and save the transient
-			$query  = sprintf( '{ me { kit(token:"%s") { name token iconUploads { name } } } }', $token );
-			$result = json_decode( fa()->query( $query ) );
-			set_transient( self::$cache_slug, $result );
+			$query = sprintf( '{ me { kit(token:"%s") { name token iconUploads { name } } } }', $token );
+			try {
+				$result = json_decode( fa()->query( $query ) );
+				set_transient( self::$cache_slug, $result );
+			} catch ( \Exception $e ) {
+				return false;
+			}
 		}
 		return $result;
 	}
 
-	static function get_fa_data() {
+	public static function get_fa_data() {
 
 		if ( ! self::is_installed() ) {
 			return false;
@@ -330,14 +337,14 @@ final class FLBuilderFontAwesome {
 		return $data;
 	}
 
-	static function clear_cache() {
+	public static function clear_cache() {
 		delete_transient( self::$cache_slug );
 	}
 }
 /**
  * Needs to be on wp_loaded as that is where FA plugin is started.
  */
-add_action( 'wp_loaded', function() {
+add_action( 'wp_loaded', function () {
 	FLBuilderFontAwesome::init();
 });
 add_action( 'update_option_font-awesome', array( 'FLBuilderFontAwesome', 'clear_cache' ) );

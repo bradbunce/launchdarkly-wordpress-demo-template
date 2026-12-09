@@ -51,28 +51,13 @@ final class FLBuilderRevisions {
 		global $wp_version;
 
 		$revisions = wp_get_post_revisions( $post_id, array(
+			/**
+			 * Number of post revisions to show in the builder revisions panel.
+			 */
 			'numberposts' => apply_filters( 'fl_builder_revisions_number', 25 ),
 		) );
 
-		if ( version_compare( $wp_version, '5.3.0', '<' ) ) {
-			$tz = get_option( 'timezone_string' );
-
-			if ( empty( $tz ) ) {
-				$offset  = (float) get_option( 'gmt_offset' );
-				$hours   = (int) $offset;
-				$minutes = ( $offset - $hours );
-
-				$sign     = ( $offset < 0 ) ? '-' : '+';
-				$abs_hour = abs( $hours );
-				$abs_mins = abs( $minutes * 60 );
-				$tz       = sprintf( '%s%02d:%02d', $sign, $abs_hour, $abs_mins );
-			}
-
-			$local_time = new DateTimeImmutable( 'now', new DateTimeZone( $tz ) );
-		} else {
-			$local_time = current_datetime();
-		}
-
+		$local_time   = current_datetime();
 		$current_time = $local_time->getTimestamp() + $local_time->getOffset();
 
 		$config = array(
@@ -154,6 +139,12 @@ final class FLBuilderRevisions {
 	 * @return array
 	 */
 	static public function render_preview( $revision_id ) {
+		$revision_id = absint( $revision_id );
+
+		if ( ! self::is_revision_of_current_post( $revision_id ) ) {
+			return self::refused();
+		}
+
 		FLBuilderModel::set_post_id( $revision_id );
 
 		return FLBuilderAJAXLayout::render();
@@ -167,6 +158,12 @@ final class FLBuilderRevisions {
 	 * @return array
 	 */
 	static public function restore( $revision_id ) {
+		$revision_id = absint( $revision_id );
+
+		if ( ! self::is_revision_of_current_post( $revision_id ) ) {
+			return self::refused();
+		}
+
 		$data = FLBuilderModel::get_layout_data( 'published', $revision_id );
 
 		FLBuilderModel::update_layout_data( $data );
@@ -176,6 +173,39 @@ final class FLBuilderRevisions {
 			'layout'   => FLBuilderAJAXLayout::render(),
 			'config'   => FLBuilderUISettingsForms::get_node_js_config(),
 			'settings' => $settings,
+		);
+	}
+
+	/**
+	 * Checks that an ID is a non-autosave revision of the post being edited
+	 * that the current user can read, the same set get_config() lists.
+	 *
+	 * @since 2.11.2.1
+	 * @param int $revision_id
+	 * @return bool
+	 */
+	static private function is_revision_of_current_post( int $revision_id ): bool {
+		$post_id = (int) FLBuilderModel::get_post_id();
+
+		if ( ! $revision_id || ! $post_id ) {
+			return false;
+		}
+
+		$parent_id   = (int) wp_is_post_revision( $revision_id );
+		$is_autosave = (bool) wp_is_post_autosave( $revision_id );
+
+		return $parent_id === $post_id && ! $is_autosave && current_user_can( 'read_post', $revision_id );
+	}
+
+	/**
+	 * Builds the response for a revision request that was refused.
+	 *
+	 * @since 2.11.2.1
+	 * @return array
+	 */
+	static private function refused(): array {
+		return array(
+			'error' => __( 'That revision could not be loaded.', 'fl-builder' ),
 		);
 	}
 

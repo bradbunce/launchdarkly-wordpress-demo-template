@@ -1,27 +1,27 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var $testResult int // DUPX_Validation_abstract_item::[LV_FAIL|LV_HARD_WARNING|...] */
-/* @var $invalidCharsets string[] */
-/* @var $invalidCollations string[] */
-/* @var $charsetsList string[] */
-/* @var $collationsList string[] */
-/* @var $usedCharset string */
-/* @var $usedCollate string */
-/* @var $errorMessage string */
+/**
+ * Variables
+ *
+ * @var int $testResult DUPX_Validation_abstract_item::[LV_FAIL|LV_HARD_WARNING|...]
+ * @var string[] $invalidCharsets
+ * @var string[] $invalidCollations
+ * @var string[] $charsetsList
+ * @var string[] $collationsList
+ * @var string $usedCharset
+ * @var string $usedCollate
+ * @var string $errorMessage
+ */
 
 
 
 $statusClass = $testResult > DUPX_Validation_abstract_item::LV_SOFT_WARNING ? 'green' : 'red';
 
-$dupDatabase          = basename(DUPX_Package::getSqlFilePath());
+$dupDatabase          = basename(DUPX_Package::getSqlDumpDirPath());
 $dupDatabaseDupFolder = basename(DUPX_INIT) . '/' . $dupDatabase;
 $invalidCheckboxTitle = '';
 $subTitle             = '';
@@ -68,8 +68,8 @@ $subTitle             = '';
 
 <div class="sub-title">DETAILS</div>
 <p>
-    This test checks to make sure this database can support the character set and collations found in the 
-    <b><?php echo htmlentities($dupDatabaseDupFolder); ?></b> script.
+    This test checks to make sure this database can support the character set and collations found in the SQL files in
+    <b><?php echo htmlentities($dupDatabaseDupFolder); ?></b>.
 </p>
 
 <table class="validation-charset-list margin-bottom-1">

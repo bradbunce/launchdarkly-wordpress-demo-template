@@ -99,8 +99,11 @@ class FeedFocal_Admin {
 
 		// Register custom API endpoints
 		register_rest_route( 'feedfocal/v1', '/setup', array(
-			'methods'  => 'POST',
-			'callback' => 'feedfocal_api_setup',
+			'methods'             => 'POST',
+			'callback'            => 'feedfocal_api_setup',
+			'permission_callback' => function( $request ) {
+				return current_user_can( 'manage_options' );
+			}
 		) );
 
 	}
@@ -163,8 +166,8 @@ class FeedFocal_Admin {
 
 		wp_localize_script( $this->plugin_name, 'WPURLS',
 			array(
-				'siteurl'    => get_option('siteurl'),
-				'siteurlapi' => get_option('siteurl') . '/?rest_route='
+				'api_root'  => esc_url_raw( rest_url() ),
+				'api_nonce' => wp_create_nonce( 'wp_rest' )
 			)
 		);
 

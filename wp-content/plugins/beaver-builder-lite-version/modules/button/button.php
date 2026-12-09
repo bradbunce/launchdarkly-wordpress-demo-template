@@ -13,8 +13,10 @@ class FLButtonModule extends FLBuilderModule {
 			'name'            => __( 'Button', 'fl-builder' ),
 			'description'     => __( 'A simple call to action button.', 'fl-builder' ),
 			'category'        => __( 'Basic', 'fl-builder' ),
-			'partial_refresh' => true,
 			'icon'            => 'button.svg',
+			'partial_refresh' => true,
+			'include_wrapper' => false,
+			'element_setting' => false,
 		));
 	}
 
@@ -139,47 +141,294 @@ class FLButtonModule extends FLBuilderModule {
 	}
 
 	/**
-	 * @method get_classname
+	 * Gets the version flag according to the version.
+	 *
+	 * @since 2.11
+	 * @method get_version_flag
+	 * @param string $flag The version flag key to check.
+	 * @return bool
 	 */
-	public function get_classname() {
-		$classname = 'fl-button-wrap';
-
-		if ( ! empty( $this->settings->width ) ) {
-			$classname .= ' fl-button-width-' . $this->settings->width;
-		}
-		if ( ! empty( $this->settings->align ) ) {
-			$classname .= ' fl-button-' . $this->settings->align;
-		}
-		if ( ! empty( $this->settings->icon ) ) {
-			$classname .= ' fl-button-has-icon';
-		}
-
-		return $classname;
+	public function get_version_flag( $flag ) {
+		$flags  = array( 'unwrapped', 'semantics' );
+		$modern = array_fill_keys( $flags, true );
+		$legacy = array(
+			1 => array_fill_keys( $flags, false ),
+			2 => array( 'semantics' => false ),
+		);
+		$result = array_merge( $modern, $legacy[ $this->version ] ?? array() );
+		return $result[ $flag ] ?? false;
 	}
 
 	/**
-	 * Returns button link rel based on settings
-	 * @since 1.10.9
+	 * Gets the wrapper element attributes.
+	 *
+	 * @since 2.11
+	 * @method get_wrapper_attributes
+	 * @return string
 	 */
-	public function get_rel() {
-		$rel = array();
-		if ( '_blank' == $this->settings->link_target ) {
-			$rel[] = 'noopener';
+	public function get_wrapper_attributes() {
+		$classes = array( 'fl-button-wrap' );
+		if ( ! empty( $this->settings->width ) ) {
+			$classes[] = 'fl-button-width-' . $this->settings->width;
 		}
-		if ( isset( $this->settings->link_nofollow ) && 'yes' == $this->settings->link_nofollow ) {
-			$rel[] = 'nofollow';
+		if ( ! empty( $this->settings->align ) ) {
+			$classes[] = 'fl-button-' . $this->settings->align;
 		}
-		$rel = implode( ' ', $rel );
-		if ( $rel ) {
-			$rel = ' rel="' . $rel . '" ';
+		if ( ! empty( $this->settings->icon ) ) {
+			$classes[] = 'fl-button-has-icon';
 		}
-		return $rel;
+		if ( $this->get_version_flag( 'unwrapped' ) ) {
+			$attributes          = $this->render_attributes( [], false );
+			$attributes['class'] = join( ' ', array_merge( $attributes['class'], $classes ) );
+		} else {
+			$attributes['class'] = FLBuilderUtils::sanitize_html_class( join( ' ', $classes ) );
+		}
+		return FLBuilderModuleUtils::join_html_attributes( $attributes );
 	}
 
-	public function get_role() {
-		if ( isset( $this->settings->click_action ) && 'lightbox' === $this->settings->click_action ) {
-			return ' role="button"';
+	/**
+	 * Gets the tag to use for the button based on the click action
+	 *
+	 * @since 2.10
+	 * @method get_button_tag
+	 * @return string
+	 */
+	public function get_button_tag() {
+		$modern = $this->get_version_flag( 'semantics' );
+		$linked = 'link' === $this->settings->click_action;
+		return $modern && ! $linked ? 'button' : 'a';
+	}
+
+	/**
+	 * Gets the class attribute for the button element.
+	 *
+	 * @since 2.11
+	 * @method get_button_class
+	 * @return string
+	 */
+	public function get_button_class() {
+		$classes   = array( 'fl-button' );
+		$animation = 'enable' === $this->settings->icon_animation;
+		$lightbox  = 'lightbox' === $this->settings->click_action;
+		if ( $animation ) {
+			$classes[] = 'fl-button-icon-animation';
 		}
+		if ( $lightbox ) {
+			$classes[] = 'fl-button-lightbox';
+			$classes[] = ! empty( $this->settings->id ) ? $this->settings->id : 'fl-node-' . $this->node;
+		}
+		return join( ' ', $classes );
+	}
+
+	/**
+	 * Gets the button aria label attribute for accessibility.
+	 *
+	 * @since 2.10
+	 * @method get_button_label
+	 * @return string
+	 */
+	public function get_button_label() {
+		if ( ! empty( $this->settings->text ) ) {
+			return '';
+		}
+		return $this->settings->label_text ?? '';
+	}
+
+	/**
+	 * Gets the button element fallback attributes for non-link buttons to ensure accessibility and proper semantics.
+	 *
+	 * @since 2.11
+	 * @method get_button_semantics
+	 * @param array $attributes Array of existing attributes to append to.
+	 * @return array
+	 */
+	public function get_button_semantics( $attributes ) {
+		$type   = $this->settings->button_type ?? 'button';
+		$linked = 'link' === $this->settings->click_action;
+		$modern = $this->get_version_flag( 'semantics' );
+		if ( ! $linked ) {
+			if ( $modern ) {
+				$attributes['type'] = $type;
+			} else {
+				$attributes['role']     = 'button';
+				$attributes['tabindex'] = '0';
+			}
+		}
+		return $attributes;
+	}
+
+	/**
+	 * Gets the button element attributes for the popup action.
+	 *
+	 * @since 2.11
+	 * @method get_button_popup
+	 * @param array $attributes Array of existing attributes to append to.
+	 * @return array
+	 */
+	public function get_button_popup( $attributes ) {
+		$attributes['commandfor'] = do_shortcode( $this->settings->popup );
+		return $attributes;
+	}
+
+	/**
+	 * Gets the button element attributes for the lightbox action.
+	 *
+	 * @since 2.11
+	 * @method get_button_lightbox
+	 * @param array $attributes Array of existing attributes to append to.
+	 * @return array
+	 */
+	public function get_button_lightbox( $attributes ) {
+		$video = 'video' === $this->settings->lightbox_content_type;
+		$link  = $this->settings->lightbox_video_link;
+		if ( $video && ! empty( $link ) ) {
+			$attributes['data-mfp-src'] = esc_url( $link );
+		}
+		$attributes['aria-haspopup'] = 'dialog';
+		return $attributes;
+	}
+
+	/**
+	 * Gets the button element attributes for the copy text action.
+	 *
+	 * @since 2.11
+	 * @method get_button_copy
+	 * @param array $attributes Array of existing attributes to append to.
+	 * @return array
+	 */
+	public function get_button_copy( $attributes ) {
+		$mapping = array(
+			'data-copy-text'            => $this->settings->copy_text,
+			'data-copy-success-message' => $this->settings->copy_success_message,
+		);
+		foreach ( $mapping as $key => $value ) {
+			if ( ! empty( $value ) ) {
+				$attributes[ $key ] = $value;
+			}
+		}
+		$attributes['aria-live'] = 'polite';
+		return $attributes;
+	}
+
+	/**
+	 * Gets the button action attributes for the button element.
+	 *
+	 * @since 2.11
+	 * @method get_button_actions
+	 * @param array $attributes Array of existing attributes to append to.
+	 * @return array
+	 */
+	public function get_button_actions( $attributes ) {
+		switch ( $this->settings->click_action ) {
+			case 'link':
+				return FLBuilderModuleUtils::get_link_attributes( $this->settings, 'link', $attributes, false );
+			case 'popup':
+				return $this->get_button_popup( $attributes );
+			case 'lightbox':
+				return $this->get_button_lightbox( $attributes );
+			case 'copy_text':
+				return $this->get_button_copy( $attributes );
+			case 'button':
+			default:
+				return $attributes;
+		}
+	}
+
+	/**
+	 * Gets all the button element attributes
+	 *
+	 * @since 2.11
+	 * @method get_button_attributes
+	 * @return string
+	 */
+	public function get_button_attributes() {
+		$attributes = array(
+			'class'      => $this->get_button_class(),
+			'aria-label' => $this->get_button_label(),
+		);
+		$attributes = $this->get_button_semantics( $attributes );
+		$attributes = $this->get_button_actions( $attributes );
+		return FLBuilderModuleUtils::join_html_attributes( $attributes );
+	}
+
+	/**
+	 * Gets the icon attribute for the button element.
+	 *
+	 * @since 2.11
+	 * @method get_icon_attributes
+	 * @return string
+	 */
+	public function get_icon_attributes() {
+		$classes    = array(
+			'fl-button-icon',
+			'fl-button-icon-' . $this->settings->icon_position,
+			esc_attr( FLBuilderModuleUtils::get_icon_classes( $this->settings ) ),
+		);
+		$attributes = array(
+			'class'       => join( ' ', $classes ),
+			'aria-hidden' => 'true',
+		);
+		return FLBuilderModuleUtils::join_html_attributes( $attributes );
+	}
+
+	/**
+	 * Builds the lightbox html output.
+	 *
+	 * @since 2.11
+	 * @method build_lightbox_output
+	 * @return string
+	 */
+	public function build_lightbox_output() {
+		$lightbox = 'lightbox' === $this->settings->click_action;
+		$html     = 'html' === $this->settings->lightbox_content_type;
+		$content  = $this->settings->lightbox_content_html ?? '';
+		if ( $lightbox && $html && $content ) {
+			$selector = ! empty( $this->settings->id ) ? esc_attr( $this->settings->id ) : 'fl-node-' . $this->node;
+			return sprintf( '<div class="%s fl-button-lightbox-content mfp-hide">%s</div>', $selector, $content );
+		}
+		return '';
+	}
+
+	/**
+	 * Builds content output for the button element.
+	 *
+	 * @since 2.11
+	 * @method build_content_output
+	 * @return string
+	 */
+	public function build_content_output() {
+		$icon    = ! empty( $this->settings->icon ) ? sprintf( '<i %s></i>', $this->get_icon_attributes() ) : '';
+		$text    = ! empty( $this->settings->text ) ? sprintf( '<span class="fl-button-text">%s</span>', $this->settings->text ) : '';
+		$content = 'after' === $this->settings->icon_position ? $text . $icon : $icon . $text;
+		return $content;
+	}
+
+	/**
+	 * Builds the button element output.
+	 *
+	 * @since 2.11
+	 * @method build_button_output
+	 * @return string
+	 */
+	public function build_button_output() {
+		$tag        = $this->get_button_tag();
+		$content    = $this->build_content_output();
+		$attributes = $this->get_button_attributes();
+		return sprintf( '<%1$s %2$s>%3$s</%1$s>', $tag, $attributes, $content );
+	}
+
+	public function use_default_border() {
+		if ( ! class_exists( 'FLBuilderGlobalStyles' ) ) {
+			return true;
+		}
+		return empty( ( FLBuilderGlobalStyles::get_settings() )->button_border['style'] ) && empty( FLBuilderUtils::get_bb_theme_option( 'fl-button-border-color' ) );
+	}
+
+	public function use_default_border_hover() {
+		if ( ! class_exists( 'FLBuilderGlobalStyles' ) ) {
+			return true;
+		}
+		return empty( ( FLBuilderGlobalStyles::get_settings() )->button_border_hover_color ) && empty( FLBuilderUtils::get_bb_theme_option( 'fl-button-border-hover-color' ) );
 	}
 }
 
@@ -193,7 +442,7 @@ FLBuilder::register_module('FLButtonModule', array(
 			'general'  => array(
 				'title'  => '',
 				'fields' => array(
-					'text'           => array(
+					'text'                 => array(
 						'type'        => 'text',
 						'label'       => __( 'Text', 'fl-builder' ),
 						'default'     => __( 'Click Here', 'fl-builder' ),
@@ -203,18 +452,18 @@ FLBuilder::register_module('FLButtonModule', array(
 						),
 						'connections' => array( 'string' ),
 					),
-					'icon'           => array(
-						'type'        => 'icon',
-						'label'       => __( 'Icon', 'fl-builder' ),
-						'show_remove' => true,
-						'show'        => array(
+					'icon'                 => array(
+						'type'               => 'icon',
+						'label'              => __( 'Icon', 'fl-builder' ),
+						'show_remove'        => true,
+						'connections'        => array( 'icon' ),
+						'show_extra_classes' => true,
+						'show'               => array(
 							'fields' => array( 'icon_position', 'icon_animation' ),
 						),
-						'preview'     => array(
-							'type' => 'none',
-						),
+						'preview'            => array( 'type' => 'none' ),
 					),
-					'icon_position'  => array(
+					'icon_position'        => array(
 						'type'    => 'select',
 						'label'   => __( 'Icon Position', 'fl-builder' ),
 						'default' => 'before',
@@ -222,11 +471,9 @@ FLBuilder::register_module('FLButtonModule', array(
 							'before' => __( 'Before Text', 'fl-builder' ),
 							'after'  => __( 'After Text', 'fl-builder' ),
 						),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'preview' => array( 'type' => 'none' ),
 					),
-					'icon_animation' => array(
+					'icon_animation'       => array(
 						'type'    => 'select',
 						'label'   => __( 'Icon Visibility', 'fl-builder' ),
 						'default' => 'disable',
@@ -234,41 +481,67 @@ FLBuilder::register_module('FLButtonModule', array(
 							'disable' => __( 'Always Visible', 'fl-builder' ),
 							'enable'  => __( 'Fade In On Hover', 'fl-builder' ),
 						),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'preview' => array( 'type' => 'none' ),
 					),
-					'click_action'   => array(
+					'click_action'         => array(
 						'type'    => 'select',
 						'label'   => __( 'Click Action', 'fl-builder' ),
 						'default' => 'link',
 						'options' => array(
-							'link'     => __( 'Link', 'fl-builder' ),
-							'lightbox' => __( 'Lightbox', 'fl-builder' ),
+							'link'      => __( 'Link', 'fl-builder' ),
+							'popup'     => __( 'Popup', 'fl-builder' ),
+							'button'    => __( 'Button', 'fl-builder' ),
+							'lightbox'  => __( 'Lightbox', 'fl-builder' ),
+							'copy_text' => __( 'Copy Text', 'fl-builder' ),
 						),
 						'toggle'  => array(
-							'link'     => array(
-								'fields' => array( 'link' ),
-							),
-							'lightbox' => array(
-								'sections' => array( 'lightbox' ),
-							),
+							'link'      => array( 'fields' => array( 'link' ) ),
+							'popup'     => array( 'fields' => array( 'popup' ) ),
+							'button'    => array( 'fields' => array( 'button' ) ),
+							'lightbox'  => array( 'sections' => array( 'lightbox' ) ),
+							'copy_text' => array( 'fields' => array( 'copy_text', 'copy_success_message' ) ),
 						),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'preview' => array( 'type' => 'none' ),
 					),
-					'link'           => array(
+					'link'                 => array(
 						'type'          => 'link',
 						'label'         => __( 'Link', 'fl-builder' ),
-						'placeholder'   => __( 'http://www.example.com', 'fl-builder' ),
+						'placeholder'   => 'https://www.example.com',
 						'show_target'   => true,
 						'show_nofollow' => true,
 						'show_download' => true,
-						'preview'       => array(
-							'type' => 'none',
-						),
+						'preview'       => array( 'type' => 'none' ),
 						'connections'   => array( 'url' ),
+					),
+					'popup'                => array(
+						'type'        => 'text',
+						'label'       => __( 'Popup ID', 'fl-builder' ),
+						'help'        => __( 'Used to open the popup with Invoker Commands. Be sure the ID is unique and doesn’t contain spaces.', 'fl-builder' ),
+						'default'     => '',
+						'placeholder' => __( 'e.g. my-popup-id', 'fl-builder' ),
+						'preview'     => array( 'type' => 'none' ),
+					),
+					'button'               => array(
+						'type'    => 'code',
+						'editor'  => 'javascript',
+						'label'   => __( 'Button Code', 'fl-builder' ),
+						'rows'    => '18',
+						'help'    => __( 'Implement custom button functionality using JavaScript. Your logic will be available to the button\'s click event.', 'fl-builder' ),
+						'preview' => array( 'type' => 'none' ),
+					),
+					'copy_text'            => array(
+						'type'        => 'text',
+						'label'       => __( 'Text to Copy', 'fl-builder' ),
+						'default'     => '',
+						'min_version' => 3,
+						'preview'     => array( 'type' => 'none' ),
+					),
+					'copy_success_message' => array(
+						'type'        => 'text',
+						'label'       => __( 'Copy Success Message', 'fl-builder' ),
+						'default'     => __( 'Copied!', 'fl-builder' ),
+						'min_version' => 3,
+						'preview'     => array( 'type' => 'none' ),
 					),
 				),
 			),
@@ -283,16 +556,10 @@ FLBuilder::register_module('FLButtonModule', array(
 							'html'  => __( 'HTML', 'fl-builder' ),
 							'video' => __( 'Video', 'fl-builder' ),
 						),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'preview' => array( 'type' => 'none' ),
 						'toggle'  => array(
-							'html'  => array(
-								'fields' => array( 'lightbox_content_html' ),
-							),
-							'video' => array(
-								'fields' => array( 'lightbox_video_link' ),
-							),
+							'html'  => array( 'fields' => array( 'lightbox_content_html' ) ),
+							'video' => array( 'fields' => array( 'lightbox_video_link' ) ),
 						),
 					),
 					'lightbox_content_html' => array(
@@ -300,18 +567,14 @@ FLBuilder::register_module('FLButtonModule', array(
 						'editor'      => 'html',
 						'label'       => '',
 						'rows'        => '19',
-						'preview'     => array(
-							'type' => 'none',
-						),
+						'preview'     => array( 'type' => 'none' ),
 						'connections' => array( 'string' ),
 					),
 					'lightbox_video_link'   => array(
 						'type'        => 'text',
 						'label'       => __( 'Video Link', 'fl-builder' ),
 						'placeholder' => 'https://vimeo.com/122546221',
-						'preview'     => array(
-							'type' => 'none',
-						),
+						'preview'     => array( 'type' => 'none' ),
 						'connections' => array( 'custom_field' ),
 					),
 				),
@@ -334,34 +597,27 @@ FLBuilder::register_module('FLButtonModule', array(
 							'custom' => __( 'Custom', 'fl-builder' ),
 						),
 						'toggle'  => array(
-							'auto'   => array(
-								'fields' => array( 'align' ),
-							),
+							'auto'   => array( 'fields' => array( 'align' ) ),
 							'full'   => array(),
-							'custom' => array(
-								'fields' => array( 'align', 'custom_width' ),
-							),
+							'custom' => array( 'fields' => array( 'align', 'custom_width' ) ),
 						),
 					),
 					'custom_width' => array(
-						'type'    => 'unit',
-						'label'   => __( 'Custom Width', 'fl-builder' ),
-						'default' => '200',
-						'slider'  => array(
+						'type'       => 'unit',
+						'label'      => __( 'Custom Width', 'fl-builder' ),
+						'default'    => '200',
+						'responsive' => true,
+						'slider'     => array(
 							'px' => array(
 								'min'  => 0,
 								'max'  => 1000,
 								'step' => 10,
 							),
 						),
-						'units'   => array(
-							'px',
-							'vw',
-							'%',
-						),
-						'preview' => array(
+						'units'      => array( 'px', 'vw', '%' ),
+						'preview'    => array(
 							'type'     => 'css',
-							'selector' => 'a.fl-button',
+							'selector' => '.fl-button:is(a, button)',
 							'property' => 'width',
 						),
 					),
@@ -372,7 +628,7 @@ FLBuilder::register_module('FLButtonModule', array(
 						'responsive' => true,
 						'preview'    => array(
 							'type'     => 'css',
-							'selector' => '.fl-button-wrap',
+							'selector' => '{node}.fl-button-wrap, .fl-button-wrap',
 							'property' => 'text-align',
 						),
 					),
@@ -384,7 +640,7 @@ FLBuilder::register_module('FLButtonModule', array(
 						'units'      => array( 'px' ),
 						'preview'    => array(
 							'type'     => 'css',
-							'selector' => 'a.fl-button',
+							'selector' => '.fl-button:is(a, button)',
 							'property' => 'padding',
 						),
 					),
@@ -400,9 +656,10 @@ FLBuilder::register_module('FLButtonModule', array(
 						'default'     => '',
 						'show_reset'  => true,
 						'show_alpha'  => true,
+						'responsive'  => true,
 						'preview'     => array(
 							'type'      => 'css',
-							'selector'  => 'a.fl-button, a.fl-button *',
+							'selector'  => '.fl-button:is(a, button), .fl-button:is(a, button) *',
 							'property'  => 'color',
 							'important' => true,
 						),
@@ -414,9 +671,10 @@ FLBuilder::register_module('FLButtonModule', array(
 						'default'     => '',
 						'show_reset'  => true,
 						'show_alpha'  => true,
+						'responsive'  => true,
 						'preview'     => array(
 							'type'      => 'css',
-							'selector'  => 'a.fl-button:hover, a.fl-button:hover *',
+							'selector'  => '.fl-button:is(a, button):hover, .fl-button:is(a, button):hover *',
 							'property'  => 'color',
 							'important' => true,
 						),
@@ -426,8 +684,11 @@ FLBuilder::register_module('FLButtonModule', array(
 						'label'      => __( 'Typography', 'fl-builder' ),
 						'responsive' => true,
 						'preview'    => array(
-							'type'     => 'css',
-							'selector' => 'a.fl-button',
+							'type'      => 'css',
+							'selector'  => '.fl-button:is(a, button)',
+							// Saved typography CSS is qualified with `.fl-page .fl-builder-content`,
+							// out-specifying the preview rule; force important so live preview wins.
+							'important' => true,
 						),
 					),
 				),
@@ -436,12 +697,13 @@ FLBuilder::register_module('FLButtonModule', array(
 				'title'  => __( 'Icon', 'fl-builder' ),
 				'fields' => array(
 					'duo_color1' => array(
-						'label'      => __( 'DuoTone Icon Primary Color', 'fl-builder' ),
-						'type'       => 'color',
-						'default'    => '',
-						'show_reset' => true,
-						'show_alpha' => true,
-						'preview'    => array(
+						'label'       => __( 'DuoTone Icon Primary Color', 'fl-builder' ),
+						'type'        => 'color',
+						'connections' => array( 'color' ),
+						'default'     => '',
+						'show_reset'  => true,
+						'show_alpha'  => true,
+						'preview'     => array(
 							'type'      => 'css',
 							'selector'  => 'i.fl-button-icon.fad:before',
 							'property'  => 'color',
@@ -449,12 +711,13 @@ FLBuilder::register_module('FLButtonModule', array(
 						),
 					),
 					'duo_color2' => array(
-						'label'      => __( 'DuoTone Icon Secondary Color', 'fl-builder' ),
-						'type'       => 'color',
-						'default'    => '',
-						'show_reset' => true,
-						'show_alpha' => true,
-						'preview'    => array(
+						'label'       => __( 'DuoTone Icon Secondary Color', 'fl-builder' ),
+						'type'        => 'color',
+						'connections' => array( 'color' ),
+						'default'     => '',
+						'show_reset'  => true,
+						'show_alpha'  => true,
+						'preview'     => array(
 							'type'      => 'css',
 							'selector'  => 'i.fl-button-icon.fad:after',
 							'property'  => 'color',
@@ -476,17 +739,11 @@ FLBuilder::register_module('FLButtonModule', array(
 							'adv-gradient' => __( 'Advanced Gradient', 'fl-builder' ),
 						),
 						'toggle'  => array(
-							'flat'         => array(
-								'fields' => array( 'button_transition' ),
-							),
-							'adv-gradient' => array(
-								'fields' => array( 'bg_gradient', 'bg_gradient_hover' ),
-							),
+							'flat'         => array( 'fields' => array( 'button_transition' ) ),
+							'adv-gradient' => array( 'fields' => array( 'bg_gradient', 'bg_gradient_hover' ) ),
 						),
 						'hide'    => array(
-							'adv-gradient' => array(
-								'fields' => array( 'bg_color', 'bg_hover_color' ),
-							),
+							'adv-gradient' => array( 'fields' => array( 'bg_color', 'bg_hover_color' ) ),
 						),
 					),
 					'bg_color'          => array(
@@ -496,9 +753,8 @@ FLBuilder::register_module('FLButtonModule', array(
 						'default'     => '',
 						'show_reset'  => true,
 						'show_alpha'  => true,
-						'preview'     => array(
-							'type' => 'refresh',
-						),
+						'responsive'  => true,
+						'preview'     => array( 'type' => 'refresh' ),
 					),
 					'bg_hover_color'    => array(
 						'type'        => 'color',
@@ -507,35 +763,29 @@ FLBuilder::register_module('FLButtonModule', array(
 						'default'     => '',
 						'show_reset'  => true,
 						'show_alpha'  => true,
-						'preview'     => array(
-							'type' => 'none',
-						),
+						'responsive'  => true,
+						'preview'     => array( 'type' => 'none' ),
 					),
 					'button_transition' => array(
-						'type'    => 'select',
-						'label'   => __( 'Background Animation', 'fl-builder' ),
-						'default' => 'disable',
-						'options' => array(
+						'type'       => 'select',
+						'label'      => __( 'Background Animation', 'fl-builder' ),
+						'default'    => 'disable',
+						'options'    => array(
 							'disable' => __( 'Disabled', 'fl-builder' ),
 							'enable'  => __( 'Enabled', 'fl-builder' ),
 						),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'responsive' => true,
+						'preview'    => array( 'type' => 'none' ),
 					),
 					'bg_gradient'       => array(
 						'type'    => 'gradient',
 						'label'   => __( 'Background Gradient', 'fl-builder' ),
-						'preview' => array(
-							'type' => 'refresh',
-						),
+						'preview' => array( 'type' => 'refresh' ),
 					),
 					'bg_gradient_hover' => array(
 						'type'    => 'gradient',
 						'label'   => __( 'Background Hover Gradient', 'fl-builder' ),
-						'preview' => array(
-							'type' => 'none',
-						),
+						'preview' => array( 'type' => 'none' ),
 					),
 				),
 			),
@@ -548,7 +798,7 @@ FLBuilder::register_module('FLButtonModule', array(
 						'responsive' => true,
 						'preview'    => array(
 							'type'      => 'css',
-							'selector'  => 'a.fl-button',
+							'selector'  => '.fl-button:is(a, button)',
 							'important' => true,
 						),
 					),
@@ -559,9 +809,8 @@ FLBuilder::register_module('FLButtonModule', array(
 						'default'     => '',
 						'show_reset'  => true,
 						'show_alpha'  => true,
-						'preview'     => array(
-							'type' => 'none',
-						),
+						'responsive'  => true,
+						'preview'     => array( 'type' => 'none' ),
 					),
 				),
 			),

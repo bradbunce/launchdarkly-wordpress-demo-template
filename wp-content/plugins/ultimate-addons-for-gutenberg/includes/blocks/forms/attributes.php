@@ -12,8 +12,7 @@ $failed_message_border_attribute  = UAGB_Block_Helper::uag_generate_border_attri
 $input_border_attribute           = UAGB_Block_Helper::uag_generate_border_attribute( 'field' );
 $toggle_border_attribute          = UAGB_Block_Helper::uag_generate_border_attribute( 'checkBoxToggle' );
 $submit_border_attribute          = UAGB_Block_Helper::uag_generate_border_attribute( 'btn' );
-
-$inherit_from_theme = 'enabled' === UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme', 'disabled' );
+$inherit_from_theme               = 'enabled' === ( 'deleted' !== UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme_fallback', 'deleted' ) ? 'disabled' : UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme', 'disabled' ) );
 
 return array_merge(
 	array(
@@ -118,6 +117,11 @@ return array_merge(
 		'fieldGapMobile'                 => '',
 		'formStyle'                      => 'boxed',
 		'overallAlignment'               => 'left',
+		'overallAlignmentTablet'         => '',
+		'overallAlignmentMobile'         => '',
+		'labelAlignment'                 => null,
+		'labelAlignmentTablet'           => '',
+		'labelAlignmentMobile'           => '',
 		'successMessageTextColor'        => '',
 		'successMessageBGColor'          => '',
 		'failedMessage'                  => __( 'There has been some error while submitting the form. Please verify all form fields again.', 'ultimate-addons-for-gutenberg' ),
@@ -205,16 +209,28 @@ return array_merge(
 		'gradientColor2'                 => '#0063A1',
 		'gradientType'                   => 'linear',
 		'gradientLocation1'              => 0,
+		'gradientLocationTablet1'        => '',
+		'gradientLocationMobile1'        => '',
 		'gradientLocation2'              => 100,
+		'gradientLocationTablet2'        => '',
+		'gradientLocationMobile2'        => '',
 		'gradientAngle'                  => 0,
+		'gradientAngleTablet'            => '',
+		'gradientAngleMobile'            => '',
 		'selectGradient'                 => 'basic',
 		'gradientHValue'                 => 'linear-gradient(90deg, rgba(6, 147, 227, 0.5) 0%, rgba(155, 81, 224, 0.5) 100%)',
 		'gradientHColor1'                => '#06558a',
 		'gradientHColor2'                => '#0170b9',
 		'gradientHType'                  => 'linear',
 		'gradientHLocation1'             => 0,
+		'gradientHLocationTablet1'       => '',
+		'gradientHLocationMobile1'       => '',
 		'gradientHLocation2'             => 100,
+		'gradientHLocationTablet2'       => '',
+		'gradientHLocationMobile2'       => '',
 		'gradientHAngle'                 => 0,
+		'gradientHAngleTablet'           => '',
+		'gradientHAngleMobile'           => '',
 		'selectHGradient'                => 'default',
 		'inheritFromTheme'               => $inherit_from_theme,
 	),

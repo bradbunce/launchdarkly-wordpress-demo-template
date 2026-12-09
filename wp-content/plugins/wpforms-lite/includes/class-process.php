@@ -1,5 +1,15 @@
 <?php
 
+// phpcs:disable Generic.Commenting.DocComment.MissingShort
+/** @noinspection PhpIllegalPsrClassPathInspection */
+/** @noinspection AutoloadingIssuesInspection */
+// phpcs:enable Generic.Commenting.DocComment.MissingShort
+
+// phpcs:ignore WPForms.PHP.UseStatement.UnusedUseStatement
+use WPForms\Admin\Settings\Captcha\ConfigurationError;
+use WPForms\Emails\Mailer;
+use WPForms\Emails\Notifications;
+
 /**
  * Process and validate form entries.
  *
@@ -36,6 +46,8 @@ class WPForms_Process {
 
 	/**
 	 * Confirmation message.
+	 *
+	 * @since 1.5.3
 	 *
 	 * @var string
 	 */
@@ -78,13 +90,22 @@ class WPForms_Process {
 	public $form_data;
 
 	/**
-	 * If a valid return has was processed.
+	 * If a valid return has been processed.
 	 *
 	 * @since 1.4.5
 	 *
 	 * @var bool
 	 */
 	public $valid_hash = false;
+
+	/**
+	 * Email handler.
+	 *
+	 * @since 1.9.4
+	 *
+	 * @var mixed|Mailer|WPForms_WP_Emails|null
+	 */
+	private $email_handler;
 
 	/**
 	 * Primary class constructor.
@@ -104,9 +125,10 @@ class WPForms_Process {
 	private function hooks() {
 
 		add_action( 'wp', [ $this, 'listen' ] );
-
 		add_action( 'wp_ajax_wpforms_submit', [ $this, 'ajax_submit' ] );
 		add_action( 'wp_ajax_nopriv_wpforms_submit', [ $this, 'ajax_submit' ] );
+		add_filter( 'wpforms_ajax_submit_redirect', [ $this, 'maybe_open_in_new_tab' ] );
+		add_filter( 'wpforms_smarttags_process_value', [ Notifications::class, 'filter_smarttags_process_value' ], PHP_INT_MAX, 6 );
 	}
 
 	/**
@@ -127,6 +149,9 @@ class WPForms_Process {
 			$this->entry_confirmation_redirect( '', sanitize_text_field( wp_unslash( $_GET['wpforms_return'] ) ) );
 		}
 
+		// Runs before the form id is resolved: a submission that omits it still renders personalized markup.
+		$this->prevent_caching();
+
 		$form_id = ! empty( $_POST['wpforms']['id'] ) ? absint( $_POST['wpforms']['id'] ) : 0;
 
 		if ( ! $form_id ) {
@@ -137,12 +162,24 @@ class WPForms_Process {
 		$this->process( wp_unslash( $_POST['wpforms'] ) );
 		// phpcs:enable WordPress.Security.NonceVerification
 
+		/**
+		 * Runs right after the processing form entry.
+		 *
+		 * @since 1.9.0
+		 *
+		 * @param array  $fields    Entry fields data.
+		 * @param array  $entry_id  Entry ID.
+		 * @param array  $form_data Form data.
+		 */
+		do_action( 'wpforms_process_after', $this->fields, $this->entry_id, $this->form_data );
+
 		if ( ! wpforms_is_amp() ) {
 			return;
 		}
 
 		// Send 400 Bad Request when there are errors.
 		if ( empty( $this->errors[ $form_id ] ) ) {
+			$this->entry_confirmation_redirect( $this->form_data );
 			wp_send_json(
 				[
 					'message' => $this->get_confirmation_message( $this->form_data, $this->fields, $this->entry_id ),
@@ -153,15 +190,19 @@ class WPForms_Process {
 			return;
 		}
 
-		$message = $this->errors[ $form_id ]['header'];
+		$message_parts = [ $this->errors[ $form_id ]['header'] ];
+
+		if ( ! empty( $this->errors[ $form_id ]['recaptcha'] ) ) {
+			$message_parts[] = $this->errors[ $form_id ]['recaptcha'];
+		}
 
 		if ( ! empty( $this->errors[ $form_id ]['footer'] ) ) {
-			$message .= ' ' . $this->errors[ $form_id ]['footer'];
+			$message_parts[] = $this->errors[ $form_id ]['footer'];
 		}
 
 		wp_send_json(
 			[
-				'message' => $message,
+				'message' => implode( '<br>', $message_parts ),
 			],
 			400
 		);
@@ -174,15 +215,16 @@ class WPForms_Process {
 	 * @since 1.6.4 Added hCaptcha support.
 	 *
 	 * @param array $entry Form submission raw data ($_POST).
+	 *
+	 * @noinspection HtmlUnknownTarget
 	 */
-	public function process( $entry ) {
+	public function process( $entry ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.MaxExceeded, Generic.Metrics.NestingLevel.MaxExceeded
 
 		$this->errors = [];
 		$this->fields = [];
 
-		/* @var int $form_id Annotate the type explicitly. */
 		$form_id = absint( $entry['id'] );
-		$form    = wpforms()->get( 'form' )->get( $form_id );
+		$form    = wpforms()->obj( 'form' )->get( $form_id );
 
 		// Validate form is real and active (published).
 		if ( ! $form || $form->post_status !== 'publish' ) {
@@ -192,7 +234,7 @@ class WPForms_Process {
 		}
 
 		/**
-		 * Filter form data obtained during form process.
+		 * Filter form data obtained during the form process.
 		 *
 		 * @since 1.5.3
 		 *
@@ -200,6 +242,54 @@ class WPForms_Process {
 		 * @param array $entry     Form entry.
 		 */
 		$this->form_data = (array) apply_filters( 'wpforms_process_before_form_data', wpforms_decode( $form->post_content ), $entry );
+
+		if ( ! empty( $this->form_data['settings']['ajax_submit'] ) && ! $this->is_valid_ajax_submit_action() ) {
+			wpforms_log(
+				'Attempt to submit corrupted post data.',
+				wp_unslash( $_POST ),
+				[
+					'type'    => [ 'error', 'entry' ],
+					'form_id' => $this->form_data['id'],
+				]
+			);
+
+			$this->errors[ $form_id ]['header'] = esc_html__( 'Attempt to submit corrupted post data.', 'wpforms-lite' );
+
+			/*
+			 * The submission can never succeed while the AJAX handshake is broken, so there is no value
+			 * in echoing the submitted values back into the rendered form. Keeping them out of the markup
+			 * means a page cache that stores this response has no visitor data to replay to anyone else.
+			 */
+			// phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+			add_filter( 'wpforms_field_is_fallback_population_allowed', '__return_false' );
+
+			/**
+			 * Fires when corrupted form submission is detected.
+			 *
+			 * @since 1.9.8
+			 *
+			 * @param array $form_data Form data.
+			 */
+			do_action( 'wpforms_process_submission_corrupted', $this->form_data );
+
+			return;
+		}
+
+		$store_spam_entries = ! empty( $this->form_data['settings']['store_spam_entries'] );
+
+		/**
+		 * Check the modern Anti-Spam (v3) protection.
+		 *
+		 * Run as early as possible to remove the honeypot field from the entry to prevent unnecessary field processing.
+		 * Bail early if the form is marked as spam and storing spam entries is disabled.
+		 *
+		 * Important! We should check first on modern Anti-Spam because it is skipped in case $store_spam_entries === true.
+		 */
+		// phpcs:ignore Generic.Commenting.DocComment.MissingShort
+		/** @noinspection NotOptimalIfConditionsInspection */
+		if ( ! $this->modern_anti_spam_check( $entry ) && ! $store_spam_entries ) {
+			return;
+		}
 
 		if ( ! isset( $this->form_data['fields'], $this->form_data['id'] ) ) {
 			$error_id = uniqid( '', true );
@@ -246,7 +336,7 @@ class WPForms_Process {
 
 		/**
 		 * Filter form entry before processing.
-		 * Data is not validated or cleaned yet so use with caution.
+		 * Data are not validated or cleaned yet, so use them with caution.
 		 *
 		 * @since 1.4.0
 		 *
@@ -280,16 +370,16 @@ class WPForms_Process {
 
 			$field_id     = $field_properties['id'];
 			$field_type   = $field_properties['type'];
-			$field_submit = isset( $entry['fields'][ $field_id ] ) ? $entry['fields'][ $field_id ] : '';
+			$field_submit = $entry['fields'][ $field_id ] ?? '';
 
 			/**
 			 * Field type validation hook.
 			 *
 			 * @since 1.4.0
 			 *
-			 * @param int   $field_id     Field ID.
-			 * @param mixed $field_submit Field submitted value.
-			 * @param array $form_data    Form data.
+			 * @param string|int $field_id     Field ID as a numeric string.
+			 * @param mixed      $field_submit Submitted field value (raw data).
+			 * @param array      $form_data    Form data.
 			 */
 			do_action( "wpforms_process_validate_{$field_type}", $field_id, $field_submit, $this->form_data );
 		}
@@ -299,9 +389,8 @@ class WPForms_Process {
 
 		/**
 		 * Filter initial errors.
-		 * Don't proceed if there are any errors thus far. We provide a filter
-		 * so that other features, such as conditional logic, have the ability
-		 * to adjust blocking errors.
+		 * Don't proceed if there are any errors thus far.
+		 * We provide a filter so that other features, such as conditional logic, can adjust blocking errors.
 		 *
 		 * @since 1.4.0
 		 *
@@ -318,9 +407,10 @@ class WPForms_Process {
 
 				foreach ( $errors[ $form_id ] as $field_id => $error_fields ) {
 					$field            = $this->form_data['fields'][ $field_id ];
-					$field_properties = wpforms()->get( 'frontend' )->get_field_properties( $field, $this->form_data );
+					$field_properties = wpforms()->obj( 'frontend' )->get_field_properties( $field, $this->form_data );
 
 					if ( is_string( $error_fields ) ) {
+						$name = '';
 
 						if ( $field['type'] === 'checkbox' || $field['type'] === 'radio' || $field['type'] === 'select' ) {
 							$first = current( $field_properties['inputs'] );
@@ -335,10 +425,7 @@ class WPForms_Process {
 						];
 					} else {
 						foreach ( $error_fields as $error_field => $error_message ) {
-
-							if ( isset( $field_properties['inputs'][ $error_field ]['attr']['name'] ) ) {
-								$name = $field_properties['inputs'][ $error_field ]['attr']['name'];
-							}
+							$name = $field_properties['inputs'][ $error_field ]['attr']['name'] ?? '';
 
 							$verify_errors[] = [
 								'name'    => $name,
@@ -371,7 +458,7 @@ class WPForms_Process {
 		}
 
 		// If a logged-in user fails the nonce check, we want to log the entry, disable the errors and fail silently.
-		// Please note that logs may be disabled and in this case nothing will be logged or reported.
+		// Please note that logs may be disabled, and in this case, nothing will be logged or reported.
 		if (
 			is_user_logged_in() &&
 			( empty( $entry['nonce'] ) || ! wp_verify_nonce( $entry['nonce'], "wpforms::form_{$form_id}" ) )
@@ -386,43 +473,17 @@ class WPForms_Process {
 				]
 			);
 
-			// Fail silently.
-			return;
-		}
-
-		$honeypot = wpforms()->get( 'honeypot' )->validate( $this->form_data, $this->fields, $entry );
-
-		// If we trigger the honey pot, we want to log the entry, disable the errors, and fail silently.
-		if ( $honeypot ) {
-
-			$this->log_spam_entry( $entry, $honeypot );
-
-			// Fail silently.
-			return;
-		}
-
-		$token = wpforms()->get( 'token' )->validate( $this->form_data, $this->fields, $entry );
-
-		// If spam - return early.
-		// For antispam, we want to make sure that we have a value, we are not using AMP, and the value is an error string.
-		if ( $token && ! wpforms_is_amp() && is_string( $token ) ) {
-
-			$this->errors[ $this->form_data['id'] ]['header'] = $token;
-
-			$this->log_spam_entry( $entry, $token );
+			$this->errors[ $this->form_data['id'] ]['footer_styled'] = esc_html__( 'The form could not be submitted due to a security issue.', 'wpforms-lite' );
 
 			return;
 		}
-
-		// Pass the form created date into the form data.
-		$this->form_data['created'] = $form->post_date;
 
 		// Format fields.
 		foreach ( (array) $this->form_data['fields'] as $field_properties ) {
 
 			$field_id     = $field_properties['id'];
 			$field_type   = $field_properties['type'];
-			$field_submit = isset( $entry['fields'][ $field_id ] ) ? $entry['fields'][ $field_id ] : '';
+			$field_submit = $entry['fields'][ $field_id ] ?? '';
 
 			/**
 			 * Format field by type.
@@ -435,6 +496,61 @@ class WPForms_Process {
 			 */
 			do_action( "wpforms_process_format_{$field_type}", $field_id, $field_submit, $this->form_data );
 		}
+
+		$honeypot = wpforms()->obj( 'honeypot' )->validate( $this->form_data, $this->fields, $entry );
+
+		// If we trigger the honey pot, we want to log the entry, disable the errors, and fail silently.
+		if ( $honeypot ) {
+
+			$this->log_spam_entry( $entry, $honeypot );
+
+			// Fail silently.
+			return;
+		}
+
+		$token = wpforms()->obj( 'token' )->validate( $this->form_data, $this->fields, $entry );
+
+		// If spam - return early.
+		// For antispam, we want to make sure that we have a value, we are not using AMP, and the value is an error string.
+		if ( $token && is_string( $token ) && ! wpforms_is_amp() ) {
+			$this->errors[ $this->form_data['id'] ]['header'] = $token;
+
+			$this->log_spam_entry( $entry, $token );
+
+			return;
+		}
+
+		// Detect direct POST requests when the AJAX submission is enabled.
+		$this->direct_post_request_check( $entry );
+
+		$is_pro = wpforms()->is_pro();
+
+		if ( ! $this->is_bypass_spam_check( $entry ) ) {
+			// Store spam entries detected by filtering.
+			if ( $is_pro && ! empty( $this->form_data['settings']['anti_spam']['filtering_store_spam'] ) ) {
+				$this->country_filter_check( $entry, $form_id );
+				$this->keyword_filter_check( $entry, $form_id );
+			}
+
+			// Check if the form was submitted too quickly.
+			$this->time_limit_check( $entry );
+
+			// Check for spam.
+			$this->process_spam_check( $entry );
+		}
+
+		// Convert spam errors to form errors if spam entries are not stored.
+		if ( ! $store_spam_entries && ! empty( $this->spam_errors ) ) {
+			$this->errors = $this->spam_errors;
+		}
+
+		// Store spam reason.
+		if ( $this->spam_reason ) {
+			$this->form_data['spam_reason'] = $this->spam_reason;
+		}
+
+		// Pass the form creation date into the form data.
+		$this->form_data['created'] = $form->post_date;
 
 		/**
 		 * Format form data after all fields have been processed.
@@ -449,8 +565,7 @@ class WPForms_Process {
 		/**
 		 * Filter fields before processing.
 		 * Process hooks/filter - this is where most addons should hook
-		 * because at this point we have completed all field validation and
-		 * formatted the data.
+		 * because at this point we have completed all field validations and formatted the data.
 		 *
 		 * @since 1.4.0
 		 *
@@ -459,7 +574,6 @@ class WPForms_Process {
 		 * @param array $form_data Form data and settings.
 		 */
 		$this->fields = apply_filters( 'wpforms_process_filter', $this->fields, $entry, $this->form_data );
-
 		/**
 		 * Process form fields.
 		 *
@@ -493,29 +607,6 @@ class WPForms_Process {
 		 */
 		$this->fields = apply_filters( 'wpforms_process_after_filter', $this->fields, $entry, $this->form_data );
 
-		if ( ! $this->is_bypass_spam_check( $entry ) ) {
-			// Check if the form was submitted too quickly.
-			$this->time_limit_check();
-
-			// Check for spam.
-			$this->process_spam_check( $entry );
-		}
-
-		$store_spam_entries = ! empty( $this->form_data['settings']['store_spam_entries'] ) && $this->form_data['settings']['store_spam_entries'];
-
-		// Mark submission as spam if one of the spam checks failed and spam entries are stored.
-		$marked_as_spam = $this->spam_reason && $store_spam_entries;
-
-		// Store spam reason.
-		if ( $this->spam_reason ) {
-			$this->form_data['spam_reason'] = $this->spam_reason;
-		}
-
-		// Convert spam errors to form errors if spam entries are not stored.
-		if ( ! $store_spam_entries && ! empty( $this->spam_errors ) ) {
-			$this->errors = $this->spam_errors;
-		}
-
 		// One last error check - don't proceed if there are any errors.
 		if ( ! empty( $this->errors[ $form_id ] ) ) {
 
@@ -531,14 +622,34 @@ class WPForms_Process {
 			'page_url' => isset( $_POST['page_url'] ) ? esc_url_raw( wp_unslash( $_POST['page_url'] ) ) : '',
 		];
 
-		// Success - add entry to database.
+		// Success - add entry to a database.
 		$this->entry_id = $this->entry_save( $this->fields, $entry, $this->form_data['id'], $this->form_data );
 
-		// Add payment to database.
+		// Add payment to a database.
 		$payment_id = $this->payment_save( $entry );
 
+		$this->form_data['entry_meta'] = [
+			'page_url'    => isset( $_POST['page_url'] ) ? esc_url_raw( wp_unslash( $_POST['page_url'] ) ) : '',
+			'page_title'  => isset( $_POST['page_title'] ) ? sanitize_text_field( wp_unslash( $_POST['page_title'] ) ) : '',
+			'page_id'     => isset( $_POST['page_id'] ) ? absint( $_POST['page_id'] ) : '',
+			'url_referer' => isset( $_POST['url_referer'] ) ? esc_url_raw( wp_unslash( $_POST['url_referer'] ) ) : '',
+			'user_id'     => get_current_user_id(),
+		];
+
+		$language = wpforms_is_collecting_ip_allowed( $this->form_data ) ? wpforms_get_visitor_language() : '';
+
+		// The visitor's language is request telemetry like the IP and the User Agent, so it
+		// follows the same GDPR switch. Stored only when the request carries it, otherwise
+		// every entry would keep an empty row.
+		if ( $language !== '' ) {
+			$this->form_data['entry_meta']['language'] = $language;
+		}
+
+		// Save meta data.
+		$this->save_meta( $this->entry_id, $this->form_data['id'] );
+
 		/**
-		 * Runs right after adding entry to the database.
+		 * Runs right after adding an entry to the database.
 		 *
 		 * @since 1.7.7
 		 * @since 1.8.2 Added Payment ID param.
@@ -561,7 +672,7 @@ class WPForms_Process {
 		$_POST['wpforms']['entry_id'] = $this->entry_id;
 
 		// Logs entry depending on log levels set.
-		if ( wpforms()->is_pro() ) {
+		if ( $is_pro ) {
 			wpforms_log(
 				$this->entry_id ? "Entry {$this->entry_id}" : 'Entry',
 				$this->fields,
@@ -573,12 +684,253 @@ class WPForms_Process {
 			);
 		}
 
-		// Does not proceed if a form is marked as spam.
+		// Mark the submission as spam if one of the spam checks failed and spam entries are stored.
+		$marked_as_spam = $this->spam_reason && $store_spam_entries;
+
+		// Proceed if the entry is not marked as spam.
 		if ( ! $marked_as_spam ) {
 			$this->process_complete( $form_id, $this->form_data, $this->fields, $entry, $this->entry_id );
+		} else {
+			/**
+			 * Fires in the case the entry was marked as spam during the form submission.
+			 *
+			 * @since 1.9.8.1
+			 *
+			 * @param int $entry_id Entry ID.
+			 * @param int $form_id  Form ID.
+			 */
+			do_action( 'wpforms_process_anti_spam_entry_marked_as_spam', $this->entry_id, $form_id );
 		}
 
 		$this->entry_confirmation_redirect( $this->form_data );
+	}
+
+	/**
+	 * Run the modern Anti-Spam check.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @param array $entry Form submission raw data ($_POST).
+	 *
+	 * @return bool True if the modern Anti-Spam check was passed, false otherwise.
+	 */
+	private function modern_anti_spam_check( array &$entry ): bool {
+
+		// Skip if spam was already detected.
+		if ( $this->spam_reason ) {
+			return false;
+		}
+
+		/**
+		 * Allow bypassing the modern Anti-Spam check.
+		 *
+		 * @since 1.9.0
+		 *
+		 * @param bool  $bypass    Whether to bypass the modern Anti-Spam check, default false.
+		 * @param array $form_data Form data.
+		 * @param array $entry     Form submission raw data ($_POST).
+		 *
+		 * @return bool
+		 */
+		if ( apply_filters( 'wpforms_process_anti_spam_honeypot_bypass', false, $this->form_data, $entry ) ) {
+			return true;
+		}
+
+		// Skip if the modern Anti-Spam check was passed.
+		if ( wpforms()->obj( 'anti_spam' )->validate( $this->form_data, $this->fields, $entry ) ) {
+			return true;
+		}
+
+		$form_id = $this->form_data['id'] ?? 0;
+
+		$this->spam_errors[ $form_id ]['header'] = esc_html__( 'Anti-spam Honeypot V2 verification was failed, please try again later.', 'wpforms-lite' );
+
+		$this->spam_reason = 'Honeypot V2';
+
+		// Log the spam entry depending on log levels set.
+		$this->log_spam_entry(
+			$entry,
+			'Anti-spam Honeypot V2 verification was failed.'
+		);
+
+		return false;
+	}
+
+	/**
+	 * Detect direct POST requests when the AJAX submission is enabled.
+	 * For Anti-spam Modern (v3) enabled forms only.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @param array $entry Form submission raw data ($_POST).
+	 */
+	private function direct_post_request_check( array $entry ) {
+
+		if (
+			// Skip if spam was already detected.
+			$this->spam_reason ||
+
+			// Skip if the Anti-spam Modern (v3) is not enabled.
+			empty( $this->form_data['settings']['antispam_v3'] )
+		) {
+			return;
+		}
+
+		/**
+		 * Allow bypassing the direct POST request check.
+		 *
+		 * @since 1.9.0
+		 *
+		 * @param bool  $bypass    Whether to bypass the direct POST request check, default is false.
+		 * @param array $form_data Form data.
+		 * @param array $entry     Form entry.
+		 */
+		if ( apply_filters( 'wpforms_process_anti_spam_direct_post_bypass', false, $this->form_data, $entry ) ) {
+			return;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		$is_ajax_form   = ! empty( $this->form_data['settings']['ajax_submit'] );
+		$is_post        = ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) === 'POST';
+		$is_direct_post = ! wpforms_is_frontend_ajax() && $is_post;
+		// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+
+		if ( ! ( $is_ajax_form && $is_direct_post ) ) {
+			return;
+		}
+
+		$form_id = $this->form_data['id'] ?? 0;
+
+		$this->spam_errors[ $form_id ]['header'] = esc_html__( 'Direct POST requests are not allowed when the AJAX submission is enabled.', 'wpforms-lite' );
+
+		$this->spam_reason = esc_html__( 'Direct POST request', 'wpforms-lite' );
+
+		// Log the spam entry depending on log levels set.
+		$this->log_spam_entry(
+			$entry,
+			'Direct POST request form submission'
+		);
+	}
+
+	/**
+	 * Run Country filter check.
+	 *
+	 * @since 1.9.2
+	 *
+	 * @param array $entry   Form submission raw data ($_POST).
+	 * @param int   $form_id Form ID.
+	 */
+	private function country_filter_check( array $entry, int $form_id ) {
+
+		// Skip if spam was already detected.
+		if ( $this->spam_reason ) {
+			return;
+		}
+
+		$country_filter = wpforms()->obj( 'antispam_country_filter' );
+
+		// Skip if the Country check was passed.
+		if ( $country_filter->is_valid( $this->form_data ) ) {
+			return;
+		}
+
+		$error_message = $country_filter->get_error_message( $this->form_data );
+
+		if ( $this->is_block_submission_by_spam_filtering_enabled() ) {
+			$this->errors[ $form_id ]['footer'] = $error_message;
+
+			return;
+		}
+
+		$this->spam_errors[ $form_id ]['footer'] = $error_message;
+
+		$this->spam_reason = 'Country Filter';
+
+		// Log the spam entry depending on log levels set.
+		$this->log_spam_entry(
+			$entry,
+			'Country filter verification was failed.'
+		);
+	}
+
+	/**
+	 * Run Keyword filter check.
+	 *
+	 * @since 1.9.2
+	 *
+	 * @param array $entry   Form submission raw data ($_POST).
+	 * @param int   $form_id Form ID.
+	 */
+	private function keyword_filter_check( array $entry, int $form_id ) {
+
+		// Skip if spam was already detected.
+		if ( $this->spam_reason ) {
+			return;
+		}
+
+		$keyword_filter = wpforms()->obj( 'antispam_keyword_filter' );
+
+		// Skip if the Keyword check was passed.
+		if ( $keyword_filter->is_valid( $this->form_data, $this->fields ) ) {
+			return;
+		}
+
+		$error_message = $keyword_filter->get_error_message( $this->form_data );
+
+		if ( $this->is_block_submission_by_spam_filtering_enabled() ) {
+			$this->errors[ $form_id ]['footer'] = $error_message;
+
+			return;
+		}
+
+		$this->spam_errors[ $form_id ]['footer'] = $error_message;
+
+		$this->spam_reason = 'Keyword Filter';
+
+		// Log the spam entry depending on log levels set.
+		$this->log_spam_entry(
+			$entry,
+			'Keyword filter verification was failed.'
+		);
+	}
+
+	/**
+	 * Save entry meta data.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @param int $entry_id Entry ID.
+	 * @param int $form_id  Form ID.
+	 */
+	protected function save_meta( $entry_id, $form_id ) {
+
+		if ( ! wpforms()->is_pro() ) {
+			return;
+		}
+
+		// Entry meta rows require a parent entry. Skip when entry_save() did not
+		// create one (e.g. the form has the `disable_entries` setting enabled),
+		// otherwise we accumulate orphaned rows with entry_id = 0 that the purge
+		// pipeline cannot reach.
+		if ( empty( $entry_id ) ) {
+			return;
+		}
+
+		$meta_data  = $this->form_data['entry_meta'];
+		$entry_meta = wpforms()->obj( 'entry_meta' );
+
+		foreach ( $meta_data as $type => $value ) {
+			$entry_meta->add(
+				[
+					'entry_id' => $entry_id,
+					'form_id'  => $form_id,
+					'user_id'  => get_current_user_id(),
+					'type'     => $type,
+					'data'     => $value,
+				],
+				'entry_meta'
+			);
+		}
 	}
 
 	/**
@@ -589,15 +941,25 @@ class WPForms_Process {
 	 * @param array  $entry   Form submission raw data ($_POST).
 	 * @param string $message Spam message.
 	 */
-	private function log_spam_entry( $entry, $message ) {
+	private function log_spam_entry( $entry, $message ) { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
-		wpforms_log(
-			'Spam Entry ' . uniqid( '', true ),
-			[ $message, $entry ],
-			[
-				'type'    => [ 'spam' ],
-				'form_id' => $this->form_data['id'],
-			]
+		// Log the spam entry message after processing the entry when the entry ID is generated.
+		add_action(
+			'wpforms_process_after',
+			static function ( $fields, $entry_id, $form_data ) use ( $entry, $message ) {
+
+				wpforms_log(
+					'Spam Entry ' . uniqid( '', true ),
+					[ $message, $entry ],
+					[
+						'type'    => [ 'spam' ],
+						'form_id' => $form_data['id'] ?? 0,
+						'parent'  => $entry_id,
+					]
+				);
+			},
+			10,
+			3
 		);
 	}
 
@@ -605,8 +967,11 @@ class WPForms_Process {
 	 * Check if the form was submitted too quickly.
 	 *
 	 * @since 1.8.3
+	 * @since 2.0.2 Added the `$entry` argument, which carries the signed render time token.
+	 *
+	 * @param array $entry Submitted form data.
 	 */
-	private function time_limit_check() { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+	private function time_limit_check( array $entry ) {
 
 		/**
 		 * Allow bypassing the time limit check.
@@ -632,29 +997,20 @@ class WPForms_Process {
 			return;
 		}
 
-		// Convert seconds to milliseconds.
-		$duration *= 1000;
-
-		//phpcs:disable WordPress.Security.NonceVerification.Missing
-		$start = ! empty( $_POST['start_timestamp'] ) ? absint( $_POST['start_timestamp'] ) : 0;
-		$end   = ! empty( $_POST['end_timestamp'] ) ? absint( $_POST['end_timestamp'] ) : 0;
-		//phpcs:enable WordPress.Security.NonceVerification.Missing
-
-		// Filter out empty fields.
-		$fields = array_filter(
-			$this->fields,
-			function( $field ) {
-				return ! empty( $field['value'] );
-			}
-		);
-
-		// Skip time limit check if the form was submitted with prefilled values.
-		if ( $start === 0 && ! empty( $fields ) ) {
+		// AMP pages run no plugin JavaScript and an AMP cache can serve the same document for days,
+		// so the render time such a page carries can never be refreshed. The antispam token check
+		// skips AMP for the same reason.
+		if ( wpforms_is_amp() ) {
 			return;
 		}
 
-		// If the form was submitted too quickly, add an error.
-		if ( ( $end - $start ) < $duration || $start === 0 ) {
+		$time_token = sanitize_text_field( $entry['time_token'] ?? '' );
+
+		// The render time comes from the signed token, so it cannot be forged on the client.
+		$start = wpforms()->obj( 'token' )->verify_time_token( $time_token, absint( $this->form_data['id'] ) );
+
+		// If the render time is unknown or the form was submitted too quickly, add an error.
+		if ( $start === 0 || ( time() - $start ) < $duration ) {
 			$this->errors[ $this->form_data['id'] ]['header'] = esc_html__( 'Please wait a little longer before submitting. We’re running a quick security check.', 'wpforms-lite' );
 		}
 	}
@@ -707,14 +1063,17 @@ class WPForms_Process {
 	 */
 	public function process_spam_check( $entry ) {
 
-		// CAPTCHA check.
-		$this->process_captcha( $entry );
+		// CAPTCHA check. A CAPTCHA configuration error is a hard form error, and letting Akismet run after it
+		// would allow its spam error to overwrite that error once spam entries are not stored.
+		if ( $this->process_captcha( $entry ) ) {
+			return;
+		}
 
 		if ( $this->spam_reason ) {
 			return;
 		}
 
-		$akismet = wpforms()->get( 'akismet' )->validate( $this->form_data, $entry );
+		$akismet = wpforms()->obj( 'akismet' )->validate( $this->form_data, $entry );
 
 		// If Akismet marks the entry as spam, we want to log the entry and fail silently.
 		if ( $akismet ) {
@@ -756,17 +1115,23 @@ class WPForms_Process {
 	 *
 	 * @since 1.8.0
 	 * @since 1.8.3 Removed $captcha_settings parameter.
+	 * @since 2.0.2 Returns whether the CAPTCHA provider reported a configuration error.
 	 *
 	 * @param array $entry Form submission raw data ($_POST).
 	 *
-	 * @return void
+	 * @return bool True when the provider rejected the site's secret key or could not be reached.
 	 */
-	private function process_captcha( $entry ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh,Generic.Metrics.CyclomaticComplexity.MaxExceeded
+	private function process_captcha( $entry ): bool { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+
+		// Skip if spam was already detected.
+		if ( $this->spam_reason ) {
+			return false;
+		}
 
 		$captcha_settings = wpforms_get_captcha_settings();
 
 		if ( ! $this->allow_process_captcha( $entry, $captcha_settings ) ) {
-			return;
+			return false;
 		}
 
 		$provider = $captcha_settings['provider'];
@@ -774,7 +1139,7 @@ class WPForms_Process {
 		$current_captcha = $this->get_captcha( $provider );
 
 		if ( empty( $current_captcha ) ) {
-			return;
+			return false;
 		}
 
 		$verify_url_raw   = $current_captcha['verify_url_raw'];
@@ -803,13 +1168,14 @@ class WPForms_Process {
 		if ( ! $token ) {
 			$this->errors[ $this->form_data['id'] ]['recaptcha'] = $error;
 
-			return;
+			return false;
 		}
 
 		/*
 		 * hCaptcha uses user IP to better detect bots and their attacks on a form.
 		 * Majority of our users have GDPR disabled.
-		 * So we remove this data from the request only when it's not needed, depending on wpforms_is_collecting_ip_allowed($this->form_data) check.
+		 * So we remove this data from the request only when it's unnecessary,
+		 * depending on wpforms_is_collecting_ip_allowed($this->form_data) check.
 		 */
 		if ( ! wpforms_is_collecting_ip_allowed( $this->form_data ) ) {
 			unset( $verify_query_arg['remoteip'] );
@@ -831,34 +1197,136 @@ class WPForms_Process {
 		 * @since 1.6.4
 		 * @since 1.8.0 Added $form_data argument.
 		 *
-		 * @param string $verify_url       The full CAPTCHA verify URL.
-		 * @param string $verify_url_raw   The CAPTCHA verify URL without query.
+		 * @param string $verify_url       The full `CAPTCHA verify URL`.
+		 * @param string $verify_url_raw   The `CAPTCHA verify URL` without query.
 		 * @param array  $verify_query_arg The query arguments for verify URL.
 		 * @param array  $form_data        Form data and settings.
 		 */
 		$verify_url = apply_filters( 'wpforms_process_captcha_verify_url', $verify_url_raw, $verify_url_raw, $verify_query_arg, $this->form_data );
 
-		$response = wp_remote_post( $verify_url, [ 'body' => $verify_query_arg ] );
+		$response = wp_safe_remote_post( $verify_url, [ 'body' => $verify_query_arg ] );
 
 		$response_body = json_decode( wp_remote_retrieve_body( $response ), false );
+
+		$config_error = $this->get_captcha_config_error( $response, $response_body );
+
+		if ( $config_error !== '' ) {
+			// The visitor did nothing wrong here, so the submission is blocked with a regular form error
+			// and is never recorded as spam. The site owner is informed by the admin notice instead.
+			$this->errors[ $this->form_data['id'] ]['recaptcha'] = $error;
+
+			return $this->handle_captcha_config_error( $config_error, $response, $response_body, $captcha_settings );
+		}
+
+		// The provider accepted the secret key, so a stored configuration error is outdated.
+		// The call does not write anything when nothing is flagged.
+		if ( ! empty( $response_body->success ) ) {
+			ConfigurationError::clear();
+		}
 
 		if (
 			empty( $response_body->success ) ||
 			( $is_recaptcha_v3 && $response_body->score <= wpforms_setting( 'recaptcha-v3-threshold', '0.4' ) )
 		) {
-			if ( $is_recaptcha_v3 ) {
-				if ( isset( $response_body->score ) ) {
-					$error .= ' (' . esc_html( $response_body->score ) . ')';
-				}
-				$this->spam_errors[ $this->form_data['id'] ]['footer'] = $error;
-			} else {
-				$this->spam_errors[ $this->form_data['id'] ]['recaptcha'] = $error;
+			if ( $is_recaptcha_v3 && isset( $response_body->score ) ) {
+				$error .= ' (' . esc_html( $response_body->score ) . ')';
 			}
+
+			$this->spam_errors[ $this->form_data['id'] ]['recaptcha'] = $error;
 
 			$this->log_spam_entry( $entry, $error );
 
 			$this->spam_reason = $captcha_provider;
 		}
+
+		return false;
+	}
+
+	/**
+	 * Log a CAPTCHA site configuration problem and flag it for the site owner.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param string         $config_error     Configuration problem detected in the response.
+	 * @param array|WP_Error $response         Response of the CAPTCHA verification request.
+	 * @param mixed          $response_body    Decoded response body.
+	 * @param array          $captcha_settings CAPTCHA settings the verification request was made with.
+	 *
+	 * @return bool Always true, telling the caller a configuration error was handled.
+	 */
+	private function handle_captcha_config_error( string $config_error, $response, $response_body, array $captcha_settings ): bool {
+
+		$captcha_provider = $this->get_captcha( $captcha_settings['provider'] )['provider'] ?? '';
+		$error_codes      = $this->get_captcha_error_codes( $response_body );
+
+		if ( $error_codes ) {
+			// The provider's own codes are the whole diagnostic, so they are logged as they came.
+			$details = $error_codes;
+		} elseif ( is_wp_error( $response ) ) {
+			$details = $response->get_error_message();
+		} else {
+			// An unrecognized payload is logged as it is, minus the secret key the request echoes.
+			$details = str_replace( $captcha_settings['secret_key'], '[redacted]', wp_remote_retrieve_body( $response ) );
+		}
+
+		wpforms_log(
+			'CAPTCHA Configuration Error',
+			[
+				'provider' => $captcha_provider,
+				'reason'   => $config_error,
+				'response' => $details,
+			],
+			[
+				'type'    => [ 'error' ],
+				'form_id' => $this->form_data['id'],
+			]
+		);
+
+		ConfigurationError::flag( $config_error, $captcha_provider );
+
+		return true;
+	}
+
+	/**
+	 * Retrieve the error codes a CAPTCHA verification response reports.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param mixed $response_body Decoded response body.
+	 *
+	 * @return array Error codes as the provider sent them, empty when the optional field is absent.
+	 */
+	private function get_captcha_error_codes( $response_body ): array {
+
+		return isset( $response_body->{'error-codes'} ) ? (array) $response_body->{'error-codes'} : [];
+	}
+
+	/**
+	 * Detect whether a CAPTCHA verification response reports a site configuration problem.
+	 *
+	 * A provider rejecting the site's secret key, or not answering at all, tells nothing about the
+	 * visitor, so such a response must not end up as a spam verdict.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param array|WP_Error $response      Response of the CAPTCHA verification request.
+	 * @param mixed          $response_body Decoded response body.
+	 *
+	 * @return string One of 'invalid-secret', 'unreachable', or an empty string when the response
+	 *                carries no sign of a configuration problem.
+	 */
+	private function get_captcha_config_error( $response, $response_body ): string {
+
+		if ( is_wp_error( $response ) || ! is_object( $response_body ) ) {
+			return 'unreachable';
+		}
+
+		// None of the supported providers uses any of these codes for anything but a secret key problem,
+		// which is why a single provider-agnostic set is enough. The field itself is optional everywhere.
+		$secret_error_codes = [ 'invalid-input-secret', 'missing-input-secret', 'sitekey-secret-mismatch' ];
+		$error_codes        = array_filter( $this->get_captcha_error_codes( $response_body ), 'is_string' );
+
+		return array_intersect( $secret_error_codes, $error_codes ) ? 'invalid-secret' : '';
 	}
 
 	/**
@@ -870,32 +1338,34 @@ class WPForms_Process {
 	 * @param array $captcha_settings CAPTCHA settings.
 	 *
 	 * @return bool
+	 * @noinspection PhpMissingParamTypeInspection
+	 * @noinspection PhpUnusedParameterInspection
 	 */
-	private function allow_process_captcha( $entry, $captcha_settings ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+	private function allow_process_captcha( $entry, $captcha_settings ) {
 
-		// Skip captcha processing if AMP form.
+		// Skip captcha processing if an AMP form.
 		if ( isset( $_POST['__amp_form_verify'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			return false;
 		}
 
-		// Skip captcha processing if provider is not set.
+		// Skip captcha processing if the provider is not set.
 		if ( empty( $captcha_settings['provider'] ) ) {
 			return false;
 		}
 
 		$provider = $captcha_settings['provider'];
 
-		// Skip captcha processing if provider is set to none.
+		// Skip captcha processing if the provider is set to none.
 		if ( $provider === 'none' ) {
 			return false;
 		}
 
-		// Skip captcha processing if site key or secret key is empty.
+		// Skip captcha processing if a site key or secret key is empty.
 		if ( empty( $captcha_settings['site_key'] ) || empty( $captcha_settings['secret_key'] ) ) {
 			return false;
 		}
 
-		$form_data_settings = isset( $this->form_data['settings'] ) ? $this->form_data['settings'] : [];
+		$form_data_settings = $this->form_data['settings'] ?? [];
 		$is_recaptcha       = isset( $form_data_settings['recaptcha'] ) && (int) $form_data_settings['recaptcha'] === 1;
 
 		// Skip captcha processing if reCAPTCHA is disabled for this form.
@@ -907,11 +1377,7 @@ class WPForms_Process {
 		$is_recaptcha_v3 = $provider === 'recaptcha' && $recaptcha_type === 'v3';
 
 		// Skip captcha processing on AMP if not using reCAPTCHA v3. AMP requires Google reCAPTCHA v3.
-		if ( ! $is_recaptcha_v3 && wpforms_is_amp() ) {
-			return false;
-		}
-
-		return true;
+		return $is_recaptcha_v3 || ! wpforms_is_amp();
 	}
 
 	/**
@@ -965,11 +1431,7 @@ class WPForms_Process {
 
 		$captcha_providers = $this->get_captcha_providers();
 
-		if ( ! isset( $captcha_providers[ $provider ] ) ) {
-			return [];
-		}
-
-		return $captcha_providers[ $provider ];
+		return $captcha_providers[ $provider ] ?? [];
 	}
 
 	/**
@@ -977,26 +1439,28 @@ class WPForms_Process {
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param \WP_Post $form Form post object.
+	 * @param WP_Post $form Form post object.
 	 */
-	public function validate_combined_upload_size( $form ) {
+	public function validate_combined_upload_size( $form ): void {
 
 		$form_id       = (int) $form->ID;
 		$upload_fields = wpforms_get_form_fields( $form, [ 'file-upload' ] );
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		if ( ! empty( $upload_fields ) && ! empty( $_FILES ) ) {
 
 			// Get $_FILES keys generated by WPForms only.
 			$files_keys = preg_filter( '/^/', 'wpforms_' . $form_id . '_', array_keys( $upload_fields ) );
 
-			// Filter uploads without errors. Individual errors are handled by WPForms_Field_File_Upload class.
+			// Filter uploads without errors. Individual errors are handled by WPForms\Pro\Forms\Fields\FileUpload\Field class.
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing
 			$files          = wp_list_filter( wp_array_slice_assoc( $_FILES, $files_keys ), [ 'error' => 0 ] );
 			$files_size     = array_sum( wp_list_pluck( $files, 'size' ) );
 			$files_size_max = wpforms_max_upload( true );
 
 			if ( $files_size > $files_size_max ) {
 
-				// Add new header error preserving previous ones.
+				// Add a new header error preserving previous ones.
 				$this->errors[ $form_id ]['header']  = ! empty( $this->errors[ $form_id ]['header'] ) ? $this->errors[ $form_id ]['header'] . '<br>' : '';
 				$this->errors[ $form_id ]['header'] .= esc_html__( 'Uploaded files combined size exceeds allowed maximum.', 'wpforms-lite' );
 			}
@@ -1014,6 +1478,7 @@ class WPForms_Process {
 	 */
 	public function validate_return_hash( $hash = '' ) {
 
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 		$query_args = base64_decode( $hash );
 
 		parse_str( $query_args, $output );
@@ -1024,7 +1489,7 @@ class WPForms_Process {
 		}
 
 		// Get lead and verify it is attached to the form we received with it.
-		$entry = wpforms()->entry->get( $output['entry_id'], [ 'cap' => false ] );
+		$entry = wpforms()->obj( 'entry' )->get( $output['entry_id'], [ 'cap' => false ] );
 
 		if ( empty( $entry->form_id ) ) {
 			return false;
@@ -1063,14 +1528,14 @@ class WPForms_Process {
 	}
 
 	/**
-	 * Redirect user to a page or URL specified in the form confirmation settings.
+	 * Redirect the user to a page or URL specified in the form confirmation settings.
 	 *
 	 * @since 1.0.0
 	 *
 	 * @param array  $form_data Form data and settings.
 	 * @param string $hash      Base64-encoded hash of form and entry IDs.
 	 */
-	public function entry_confirmation_redirect( $form_data = [], $hash = '' ) {
+	public function entry_confirmation_redirect( $form_data = [], $hash = '' ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh, WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		// Maybe process return hash.
 		if ( ! empty( $hash ) ) {
@@ -1084,7 +1549,7 @@ class WPForms_Process {
 			$this->valid_hash = true;
 			$this->entry_id   = absint( $hash_data['entry_id'] );
 			$this->fields     = json_decode( $hash_data['fields'], true );
-			$this->form_data  = wpforms()->form->get(
+			$this->form_data  = wpforms()->obj( 'form' )->get(
 				absint( $hash_data['form_id'] ),
 				[
 					'content_only' => true,
@@ -1111,10 +1576,173 @@ class WPForms_Process {
 
 		$confirmations = $this->form_data['settings']['confirmations'];
 
+		/**
+		 * Filter confirmations before processing.
+		 *
+		 * Allows addons to replace confirmations with their own data.
+		 *
+		 * @since 1.9.8.6
+		 *
+		 * @param array $confirmations Confirmations data.
+		 * @param array $form_data     Form data and settings.
+		 * @param array $fields        Submitted form fields.
+		 * @param int   $entry_id      Entry ID.
+		 */
+		$confirmations = (array) apply_filters( 'wpforms_process_entry_confirmation_redirect_confirmations', $confirmations, $this->form_data, $this->fields, $this->entry_id );
+
 		// Reverse sort confirmations by id to process newer ones first.
 		krsort( $confirmations );
 
+		$confirmation_id = $this->get_confirmation_id( $confirmations );
+
+		$this->confirmation = $confirmations[ $confirmation_id ] ?? [];
+
+		$url = '';
+		// Redirect, if needed, to either a page or URL, after form processing.
+		if ( ! empty( $confirmations[ $confirmation_id ]['type'] ) && $confirmations[ $confirmation_id ]['type'] !== 'message' ) {
+
+			if ( $confirmations[ $confirmation_id ]['type'] === 'redirect' ) {
+
+				$rawurlencode_callback = static function ( $value ) {
+					return $value === null ? null : rawurlencode( $value );
+				};
+
+				add_filter( 'wpforms_smarttags_process_field_id_value', $rawurlencode_callback );
+
+				$url = wpforms_process_smart_tags(
+					$confirmations[ $confirmation_id ]['redirect'],
+					$this->form_data,
+					$this->fields,
+					$this->entry_id,
+					'confirmation_redirect'
+				);
+
+				remove_filter( 'wpforms_smarttags_process_field_id_value', $rawurlencode_callback );
+			}
+
+			if ( $confirmations[ $confirmation_id ]['type'] === 'page' ) {
+				$url = $this->get_confirmation_redirect_page( (array) $confirmations[ $confirmation_id ] );
+			}
+		}
+
+		if ( ! empty( $url ) ) {
+			// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation
+			$filtered_url = apply_filters( 'wpforms_process_redirect_url', $url, $this->form_data['id'], $this->fields, $this->form_data, $this->entry_id );
+
+			// An unusable filter result must not replace the configured destination.
+			$url = is_string( $filtered_url ) && $filtered_url !== '' ? $filtered_url : $url;
+
+			if ( wpforms_is_amp() ) {
+				/** This filter is documented in wp-includes/pluggable.php */
+				// phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName, WPForms.Comments.PHPDocHooks.RequiredHookDocumentation
+				$url = (string) apply_filters( 'wp_redirect', $url, 302 );
+				$url = wp_sanitize_redirect( $url );
+
+				header( sprintf( 'AMP-Redirect-To: %s', $url ) );
+				header( 'Access-Control-Expose-Headers: AMP-Redirect-To', false );
+				wp_send_json(
+					[
+						'message'     => __( 'Redirecting…', 'wpforms-lite' ),
+						'redirecting' => true,
+					],
+					200
+				);
+			} else {
+				wp_redirect( esc_url_raw( $url ) ); // phpcs:ignore
+			}
+
+			// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation
+			do_action( 'wpforms_process_redirect', $this->form_data['id'] );
+
+			// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation
+			do_action( "wpforms_process_redirect_{$this->form_data['id']}", $this->form_data['id'] );
+
+			exit;
+		}
+
+		// Pass a message to a frontend if no redirection happened.
+		if ( ! empty( $confirmations[ $confirmation_id ]['type'] ) && $confirmations[ $confirmation_id ]['type'] === 'message' ) {
+			$this->confirmation_message = $confirmations[ $confirmation_id ]['message'];
+
+			if ( ! empty( $confirmations[ $confirmation_id ]['message_scroll'] ) ) {
+				wpforms()->obj( 'frontend' )->confirmation_message_scroll = true;
+			}
+		}
+	}
+
+	/**
+	 * Get redirect URL for page type confirmation.
+	 *
+	 * @since 1.9.8
+	 *
+	 * @param array $confirmation Confirmation.
+	 *
+	 * @return string
+	 */
+	private function get_confirmation_redirect_page( array $confirmation ): string {
+
+		if ( empty( $confirmation['page'] ) ) {
+			return '';
+		}
+
+		if ( $confirmation['page'] !== 'previous_page' ) {
+			$url = (string) get_permalink( (int) $confirmation['page'] );
+
+			return $this->add_url_params_page_confirmation( $confirmation, $url );
+		}
+
+		$url = wpforms_process_smart_tags(
+			'{url_referer}',
+			$this->form_data,
+			$this->fields,
+			$this->entry_id,
+			'confirmation_redirect'
+		);
+
+		/**
+		 * Filter the previous page URL for the redirect confirmation.
+		 *
+		 * @since 1.9.8
+		 *
+		 * @param string $url          Previous page URL.
+		 * @param array  $confirmation Confirmation data.
+		 * @param array  $form_data    Form data and settings.
+		 */
+		$url = (string) apply_filters( 'wpforms_process_confirmation_previous_page_url', $url, $confirmation, $this->form_data );
+
+		// Double-check if the referer exists and it's not an external website.
+		if ( $url && wp_validate_redirect( $url ) ) {
+			return $this->add_url_params_page_confirmation( $confirmation, $url );
+		}
+
+		/**
+		 * Filter the fallback URL when the previous page URL is invalid.
+		 *
+		 * @since 1.9.8
+		 *
+		 * @param string $fallback_url Default homepage URL.
+		 * @param array  $confirmation Confirmation data.
+		 * @param array  $form_data    Form data and settings.
+		 */
+		$fallback_url = (string) apply_filters( 'wpforms_process_confirmation_fallback_url', home_url(), $confirmation, $this->form_data );
+
+		return $this->add_url_params_page_confirmation( $confirmation, $fallback_url );
+	}
+
+	/**
+	 * Determine which confirmation to process.
+	 *
+	 * @since 1.9.2
+	 *
+	 * @param array $confirmations List of confirmations.
+	 *
+	 * @return int Confirmation ID.
+	 */
+	private function get_confirmation_id( array $confirmations ) {
+
 		$default_confirmation_key = min( array_keys( $confirmations ) );
+
+		$confirmation_id = 0;
 
 		foreach ( $confirmations as $confirmation_id => $confirmation ) {
 			// Last confirmation should execute in any case.
@@ -1146,64 +1774,47 @@ class WPForms_Process {
 			}
 		}
 
-		$url = '';
-		// Redirect if needed, to either a page or URL, after form processing.
-		if ( ! empty( $confirmations[ $confirmation_id ]['type'] ) && 'message' !== $confirmations[ $confirmation_id ]['type'] ) {
-
-			if ( $confirmations[ $confirmation_id ]['type'] === 'redirect' ) {
-
-				$rawurlencode_callback = static function ( $value ) {
-					return $value === null ? null : rawurlencode( $value );
-				};
-
-				add_filter( 'wpforms_smarttags_process_field_id_value', $rawurlencode_callback );
-
-				$url = wpforms_process_smart_tags( $confirmations[ $confirmation_id ]['redirect'], $this->form_data, $this->fields, $this->entry_id );
-
-				remove_filter( 'wpforms_smarttags_process_field_id_value', $rawurlencode_callback );
-			}
-
-			if ( 'page' === $confirmations[ $confirmation_id ]['type'] ) {
-				$url = get_permalink( (int) $confirmations[ $confirmation_id ]['page'] );
-			}
-		}
-
-		if ( ! empty( $url ) ) {
-			$url = apply_filters( 'wpforms_process_redirect_url', $url, $this->form_data['id'], $this->fields, $this->form_data, $this->entry_id );
-			if ( wpforms_is_amp() ) {
-				/** This filter is documented in wp-includes/pluggable.php */
-				$url = apply_filters( 'wp_redirect', $url, 302 );
-				$url = wp_sanitize_redirect( $url );
-				header( sprintf( 'AMP-Redirect-To: %s', $url ) );
-				header( 'Access-Control-Expose-Headers: AMP-Redirect-To', false );
-				wp_send_json(
-					[
-						'message'     => __( 'Redirecting…', 'wpforms-lite' ),
-						'redirecting' => true,
-					],
-					200
-				);
-			} else {
-				wp_redirect( esc_url_raw( $url ) ); // phpcs:ignore
-			}
-			do_action( 'wpforms_process_redirect', $this->form_data['id'] );
-			do_action( "wpforms_process_redirect_{$this->form_data['id']}", $this->form_data['id'] );
-			exit;
-		}
-
-		// Pass a message to a frontend if no redirection happened.
-		if ( ! empty( $confirmations[ $confirmation_id ]['type'] ) && 'message' === $confirmations[ $confirmation_id ]['type'] ) {
-			$this->confirmation         = $confirmations[ $confirmation_id ];
-			$this->confirmation_message = $confirmations[ $confirmation_id ]['message'];
-
-			if ( ! empty( $confirmations[ $confirmation_id ]['message_scroll'] ) ) {
-				wpforms()->frontend->confirmation_message_scroll = true;
-			}
-		}
+		return $confirmation_id;
 	}
 
 	/**
-	 * Get confirmation message.
+	 * Add URL parameters to the page confirmation URL.
+	 *
+	 * @since 1.9.8
+	 *
+	 * @param array  $confirmation Confirmation data.
+	 * @param string $url          Page URL.
+	 *
+	 * @return string Modified URL with parameters.
+	 */
+	private function add_url_params_page_confirmation( array $confirmation, string $url ): string {
+
+		if ( empty( $confirmation['page_url_parameters'] ) ) {
+			return $url;
+		}
+
+		parse_str( $confirmation['page_url_parameters'], $url_params );
+
+		if ( empty( $url_params ) ) {
+			return $url;
+		}
+
+		/**
+		 * Filter the URL parameters before adding them to the URL for page confirmation.
+		 *
+		 * @since 1.9.8
+		 *
+		 * @param array $url_params   Array of URL parameters.
+		 * @param array $confirmation Confirmation data.
+		 * @param array $form_data    Form data and settings.
+		 */
+		$url_params = apply_filters( 'wpforms_process_confirmation_url_parameters', $url_params, $confirmation, $this->form_data );
+
+		return add_query_arg( $url_params, $url );
+	}
+
+	/**
+	 * Get a confirmation message.
 	 *
 	 * @since 1.5.3
 	 *
@@ -1219,10 +1830,10 @@ class WPForms_Process {
 			return '';
 		}
 
-		$confirmation_message = wpforms_process_smart_tags( $this->confirmation_message, $form_data, $fields, $entry_id );
-		$confirmation_message = apply_filters( 'wpforms_frontend_confirmation_message', wpautop( $confirmation_message ), $form_data, $fields, $entry_id );
+		$confirmation_message = wpforms_process_smart_tags( $this->confirmation_message, $form_data, $fields, $entry_id, 'confirmation' );
 
-		return $confirmation_message;
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
+		return apply_filters( 'wpforms_frontend_confirmation_message', wpautop( $confirmation_message ), $form_data, $fields, $entry_id );
 	}
 
 	/**
@@ -1283,7 +1894,7 @@ class WPForms_Process {
 	 * @param int    $entry_id  Saved entry id.
 	 * @param string $context   In which context this email is sent.
 	 */
-	public function entry_email( $fields, $entry, $form_data, $entry_id, $context = '' ) {
+	public function entry_email( $fields, $entry, $form_data, $entry_id, $context = '' ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
 
 		// Check that the form was configured for email notifications.
 		if ( empty( $form_data['settings']['notification_enable'] ) ) {
@@ -1304,7 +1915,7 @@ class WPForms_Process {
 			return;
 		}
 
-		// Make sure we have and entry id.
+		// Make sure we have an entry id.
 		if ( empty( $this->entry_id ) ) {
 			$this->entry_id = (int) $entry_id;
 		}
@@ -1334,9 +1945,41 @@ class WPForms_Process {
 			$notifications = $form_data['settings']['notifications'];
 		}
 
+		// Keep first notification only for Lite.
+		if ( ! wpforms()->is_pro() ) {
+			$notifications = array_slice( $notifications, 0, 1, true );
+		}
+
 		foreach ( $notifications as $notification_id => $notification ) :
 
+			$is_active = ! isset( $notification['enable'] ) || (int) $notification['enable'] !== 0;
+
+			/**
+			 * Filter whether a notification is considered active and should be sent.
+			 *
+			 * @since 1.10.2
+			 *
+			 * @param bool  $is_active       Whether the notification is active.
+			 * @param array $notification    Notification settings array.
+			 * @param int   $notification_id Notification ID within the form settings.
+			 * @param array $form_data       Form data.
+			 */
+			$is_active = (bool) apply_filters(
+				'wpforms_process_entry_email_notification_is_active',
+				$is_active,
+				$notification,
+				$notification_id,
+				$form_data
+			);
+
+			if ( ! $is_active ) {
+				continue;
+			}
+
+			// Checked before the process filter so its consumers never see a blank Send To.
 			if ( empty( $notification['email'] ) ) {
+				$this->log_notification_not_sent( '', $context, $notification_id, (array) $notification, $form_data );
+
 				continue;
 			}
 
@@ -1351,13 +1994,14 @@ class WPForms_Process {
 			 * @param int    $notification_id Notification ID.
 			 * @param string $context         In which context this email is sent.
 			 */
-			$process_email = apply_filters( 'wpforms_entry_email_process', true, $fields, $form_data, $notification_id, $context );
+			$process_email = apply_filters( 'wpforms_entry_email_process', true, $fields, $form_data, $notification_id, $context ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 			if ( ! $process_email ) {
 				continue;
 			}
 
-			$email = [];
+			$email                 = [];
+			$is_carboncopy_enabled = wpforms_setting( 'email-carbon-copy' );
 
 			// Setup email properties.
 			$email['subject']        = ! empty( $notification['subject'] ) ?
@@ -1366,12 +2010,16 @@ class WPForms_Process {
 					esc_html__( 'New %s Entry', 'wpforms-lite' ),
 					$form_data['settings']['form_title']
 				);
-			$email['address']        = explode( ',', wpforms_process_smart_tags( $notification['email'], $form_data, $fields, $this->entry_id ) );
-			$email['address']        = array_map( 'sanitize_email', $email['address'] );
+			$email['address']        = $this->get_notification_send_to( $notification, $form_data, $fields, $notification_id );
 			$email['sender_address'] = ! empty( $notification['sender_address'] ) ? $notification['sender_address'] : get_option( 'admin_email' );
 			$email['sender_name']    = ! empty( $notification['sender_name'] ) ? $notification['sender_name'] : get_bloginfo( 'name' );
 			$email['replyto']        = ! empty( $notification['replyto'] ) ? $notification['replyto'] : false;
 			$email['message']        = ! empty( $notification['message'] ) ? $notification['message'] : '{all_fields}';
+			$email['template']       = ! empty( $notification['template'] ) ? $notification['template'] : '';
+
+			if ( $is_carboncopy_enabled && ! empty( $notification['carboncopy'] ) ) {
+				$email['carboncopy'] = $this->get_notification_carboncopy( $notification, $form_data, $fields, $notification_id, $email['address'] );
+			}
 
 			/**
 			 * Filter entry email notifications attributes.
@@ -1386,8 +2034,15 @@ class WPForms_Process {
 			 */
 			$email = apply_filters( 'wpforms_entry_email_atts', $email, $fields, $entry, $form_data, $notification_id ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
-			// Create new email.
-			$emails = new WPForms_WP_Emails();
+			// The resolved value is left out because the record is forced and may hold submitter input.
+			if ( empty( $email['address'] ) ) {
+				$this->log_notification_not_sent( $notification['email'], $context, $notification_id, $notification, $form_data );
+
+				continue;
+			}
+
+			// Create a new email.
+			$emails = ( new Notifications() )->init( $email['template'] );
 
 			$emails->__set( 'form_data', $form_data );
 			$emails->__set( 'fields', $fields );
@@ -1397,9 +2052,12 @@ class WPForms_Process {
 			$emails->__set( 'from_address', $email['sender_address'] );
 			$emails->__set( 'reply_to', $email['replyto'] );
 
+			// Reset headers to support multiple notifications. They will be set on sending.
+			$emails->__set( 'headers', null );
+
 			// Maybe include CC.
-			if ( ! empty( $notification['carboncopy'] ) && wpforms_setting( 'email-carbon-copy', false ) ) {
-				$emails->__set( 'cc', $notification['carboncopy'] );
+			if ( $is_carboncopy_enabled && ! empty( $email['carboncopy'] ) ) {
+				$emails->__set( 'cc', $email['carboncopy'] );
 			}
 
 			/**
@@ -1409,7 +2067,9 @@ class WPForms_Process {
 			 *
 			 * @param object $emails WPForms_WP_Emails instance.
 			 */
-			$emails = apply_filters( 'wpforms_entry_email_before_send', $emails );
+			$emails = apply_filters( 'wpforms_entry_email_before_send', $emails ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+
+			$this->email_handler = $emails;
 
 			// Go.
 			foreach ( $email['address'] as $address ) {
@@ -1419,7 +2079,145 @@ class WPForms_Process {
 	}
 
 	/**
-	 * Save entry to database.
+	 * Get the valid Send To addresses of a notification, logging the invalid ones removed.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array      $notification    Notification settings.
+	 * @param array      $form_data       Form data and settings.
+	 * @param array      $fields          List of fields.
+	 * @param int|string $notification_id Notification ID.
+	 *
+	 * @return array
+	 */
+	private function get_notification_send_to( array $notification, array $form_data, $fields, $notification_id ): array {
+
+		$send_to_list    = explode( ',', wpforms_process_smart_tags( $notification['email'], $form_data, $fields, $this->entry_id, 'notification-send-to-email' ) );
+		$addresses       = array_filter( array_map( 'sanitize_email', $send_to_list ) );
+		$invalid_send_to = array_filter( array_map( 'trim', array_diff_key( $send_to_list, $addresses ) ) );
+
+		// With no valid address left, the caller writes the not-sent record instead.
+		if ( $invalid_send_to && $addresses ) {
+			$this->log_notification_recipients_issue(
+				/* translators: %1$s - notification ID, %2$s - notification name. */
+				__( 'Notification #%1$s ("%2$s"): invalid Send To addresses were removed.', 'wpforms-lite' ),
+				[
+					'send_to' => $notification['email'],
+					'removed' => array_values( $invalid_send_to ),
+				],
+				$notification_id,
+				$notification,
+				$form_data
+			);
+		}
+
+		return $addresses;
+	}
+
+	/**
+	 * Get the valid CC addresses of a notification, logging the invalid ones removed.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array      $notification    Notification settings.
+	 * @param array      $form_data       Form data and settings.
+	 * @param array      $fields          List of fields.
+	 * @param int|string $notification_id Notification ID.
+	 * @param array      $to_email        Valid Send To addresses.
+	 *
+	 * @return array
+	 */
+	private function get_notification_carboncopy( array $notification, array $form_data, $fields, $notification_id, array $to_email ): array {
+
+		$cc_list = explode(
+			',',
+			wpforms_process_smart_tags(
+				$notification['carboncopy'],
+				$form_data,
+				$fields,
+				$this->entry_id,
+				'notification-carboncopy',
+				[ 'to_email' => $to_email ]
+			)
+		);
+
+		$carboncopy = array_filter( array_map( 'sanitize_email', $cc_list ) );
+		$invalid_cc = array_filter( array_map( 'trim', array_diff_key( $cc_list, $carboncopy ) ) );
+
+		if ( $invalid_cc ) {
+			$this->log_notification_recipients_issue(
+				/* translators: %1$s - notification ID, %2$s - notification name. */
+				__( 'Notification #%1$s ("%2$s"): invalid CC addresses were removed.', 'wpforms-lite' ),
+				[
+					'carboncopy' => $notification['carboncopy'],
+					'removed'    => array_values( $invalid_cc ),
+				],
+				$notification_id,
+				$notification,
+				$form_data
+			);
+		}
+
+		return $carboncopy;
+	}
+
+	/**
+	 * Log a notification not sent for having no valid recipient address.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param string     $send_to         Configured Send To value.
+	 * @param string     $context         In which context this email is sent.
+	 * @param int|string $notification_id Notification ID.
+	 * @param array      $notification    Notification settings.
+	 * @param array      $form_data       Form data and settings.
+	 */
+	private function log_notification_not_sent( $send_to, $context, $notification_id, array $notification, array $form_data ): void {
+
+		$this->log_notification_recipients_issue(
+			/* translators: %1$s - notification ID, %2$s - notification name. */
+			__( 'Notification #%1$s ("%2$s") was not sent: no valid recipient address.', 'wpforms-lite' ),
+			[
+				'send_to' => $send_to,
+				'context' => $context,
+			],
+			$notification_id,
+			$notification,
+			$form_data,
+			true
+		);
+	}
+
+	/**
+	 * Log a notification recipients issue.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param string     $title           Title format string with notification ID and name placeholders.
+	 * @param array      $details         Log record details.
+	 * @param int|string $notification_id Notification ID.
+	 * @param array      $notification    Notification settings.
+	 * @param array      $form_data       Form data and settings.
+	 * @param bool       $force           Whether to write the record even when logging is disabled.
+	 */
+	private function log_notification_recipients_issue( string $title, array $details, $notification_id, array $notification, array $form_data, bool $force = false ): void {
+
+		$notification_name = ! empty( $notification['notification_name'] ) ? $notification['notification_name'] : __( 'Default Notification', 'wpforms-lite' );
+
+		wpforms_log(
+			sprintf( $title, $notification_id, $notification_name ),
+			$details,
+			[
+				'type'    => [ 'entry', 'error' ],
+				'parent'  => $this->entry_id,
+				'form_id' => $form_data['id'] ?? 0,
+				'force'   => $force,
+			]
+		);
+	}
+
+	/**
+	 * Save entry to a database.
 	 *
 	 * @since 1.0.0
 	 *
@@ -1431,6 +2229,8 @@ class WPForms_Process {
 	 * @return int
 	 */
 	public function entry_save( $fields, $entry, $form_id, $form_data = [] ) {
+
+		$fields = $this->remove_raw_data_before_save( $fields );
 
 		/**
 		 * Fires on entry save.
@@ -1445,6 +2245,27 @@ class WPForms_Process {
 		do_action( 'wpforms_process_entry_save', $fields, $entry, $form_id, $form_data );
 
 		return $this->entry_id;
+	}
+
+	/**
+	 * Remove raw data from fields before saving.
+	 * This is needed to prevent raw password data from being saved to the database.
+	 *
+	 * @since 1.8.6
+	 *
+	 * @param array $fields List of form fields.
+	 *
+	 * @return array
+	 */
+	private function remove_raw_data_before_save( array $fields ): array {
+
+		foreach ( $fields as $key => $field ) {
+			if ( ! empty( $field['type'] ) && $field['type'] === 'password' ) {
+				unset( $fields[ $key ]['value_raw'] );
+			}
+		}
+
+		return $fields;
 	}
 
 	/**
@@ -1464,29 +2285,29 @@ class WPForms_Process {
 
 		$entry['entry_id'] = $this->entry_id;
 
-		$form_submission = wpforms()->get( 'submission' )->register( $this->fields, $entry, $this->form_data['id'], $this->form_data );
+		$form_submission = wpforms()->obj( 'submission' )->register( $this->fields, $entry, $this->form_data['id'], $this->form_data );
 
 		// Prepare the payment data.
 		$payment_data = $form_submission->prepare_payment_data();
 
-		// Bail early in case payment field exists,
-		// but no payment data was provided (e.g. old payment addon is used).
+		// Bail early in case the payment field exists,
+		// but no payment data was provided (e.g., old payment addon is used).
 		if ( empty( $payment_data['gateway'] ) ) {
 			return 0;
 		}
 
 		// Create payment.
-		$payment_id = wpforms()->get( 'payment' )->add( $payment_data );
+		$payment_id = wpforms()->obj( 'payment' )->add( $payment_data );
 
 		if ( ! $payment_id ) {
 			return 0;
 		}
 
 		// Insert payment meta.
-		wpforms()->get( 'payment_meta' )->bulk_add( $payment_id, $form_submission->prepare_payment_meta() );
+		wpforms()->obj( 'payment_meta' )->bulk_add( $payment_id, $form_submission->prepare_payment_meta() );
 
 		/**
-		 * Fire after payment was saved to database.
+		 * Fire after payment was saved to a database.
 		 *
 		 * @since 1.8.2
 		 *
@@ -1504,7 +2325,7 @@ class WPForms_Process {
 	 *
 	 * @since 1.5.3
 	 */
-	public function ajax_submit() {
+	public function ajax_submit() { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$form_id = isset( $_POST['wpforms']['id'] ) ? absint( $_POST['wpforms']['id'] ) : 0;
@@ -1515,7 +2336,7 @@ class WPForms_Process {
 
 		if ( isset( $_POST['wpforms']['post_id'] ) ) {
 			// We don't have a global $post when processing ajax requests.
-			// Therefore, it's needed to set a global $post manually for compatibility with functions used in smart tag processing.
+			// Therefore, it's necessary to set a global $post manually for compatibility with functions used in smart tag processing.
 			global $post;
 			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 			$post = WP_Post::get_instance( absint( $_POST['wpforms']['post_id'] ) );
@@ -1524,6 +2345,7 @@ class WPForms_Process {
 
 		add_filter( 'wp_redirect', [ $this, 'ajax_process_redirect' ], 999 );
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		do_action( 'wpforms_ajax_submit_before_processing', $form_id );
 
 		// If redirect happens in listen(), ajax_process_redirect() gets executed because of the filter on `wp_redirect`.
@@ -1533,7 +2355,9 @@ class WPForms_Process {
 		$form_data = $this->form_data;
 
 		if ( empty( $form_data ) ) {
-			$form_data = wpforms()->form->get( $form_id, [ 'content_only' => true ] );
+			$form_data = wpforms()->obj( 'form' )->get( $form_id, [ 'content_only' => true ] );
+
+			// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 			$form_data = apply_filters( 'wpforms_frontend_form_data', $form_data );
 		}
 
@@ -1544,10 +2368,12 @@ class WPForms_Process {
 
 		ob_start();
 
-		wpforms()->frontend->confirmation( $form_data );
+		wpforms()->obj( 'frontend' )->confirmation( $form_data );
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		$response = apply_filters( 'wpforms_ajax_submit_success_response', [ 'confirmation' => ob_get_clean() ], $form_id, $form_data );
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		do_action( 'wpforms_ajax_submit_completed', $form_id, $response );
 
 		wp_send_json_success( $response );
@@ -1557,6 +2383,7 @@ class WPForms_Process {
 	 * Process AJAX errors.
 	 *
 	 * @since 1.5.3
+	 *
 	 * @todo This should be re-used/combined for AMP verify-xhr requests.
 	 *
 	 * @param int   $form_id   Form ID.
@@ -1564,24 +2391,25 @@ class WPForms_Process {
 	 */
 	protected function ajax_process_errors( $form_id, $form_data ) {
 
-		$errors = isset( $this->errors[ $form_id ] ) ? $this->errors[ $form_id ] : [];
+		$errors = $this->errors[ $form_id ] ?? [];
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		$errors = apply_filters( 'wpforms_ajax_submit_errors', $errors, $form_id, $form_data );
 
 		if ( empty( $errors ) ) {
 			wp_send_json_error();
 		}
 
-		// General errors are errors that cannot be populated with jQuery Validate plugin.
-		$general_errors = array_intersect_key( $errors, array_flip( [ 'header', 'footer', 'recaptcha' ] ) );
+		// General errors are errors that cannot be populated with the jQuery Validate plugin.
+		$general_errors = array_intersect_key( $errors, array_flip( [ 'header', 'footer', 'header_styled', 'footer_styled', 'recaptcha' ] ) );
 
 		foreach ( $general_errors as $key => $error ) {
 			ob_start();
-			wpforms()->get( 'frontend' )->form_error( $key, $error, $form_data );
+			wpforms()->obj( 'frontend' )->form_error( $key, $error, $form_data );
 			$general_errors[ $key ] = ob_get_clean();
 		}
 
-		$fields = isset( $form_data['fields'] ) ? $form_data['fields'] : [];
+		$fields = $form_data['fields'] ?? [];
 
 		// Get registered fields errors only.
 		$field_errors = array_intersect_key( $errors, $fields );
@@ -1590,6 +2418,7 @@ class WPForms_Process {
 		foreach ( $field_errors as $key => $error ) {
 
 			$name = $this->ajax_error_field_name( $fields[ $key ], $form_data, $error );
+
 			if ( $name ) {
 				$field_errors[ $name ] = $error;
 			}
@@ -1607,29 +2436,41 @@ class WPForms_Process {
 			$response['errors']['field'] = $field_errors;
 		}
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		$response = apply_filters( 'wpforms_ajax_submit_errors_response', $response, $form_id, $form_data );
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		do_action( 'wpforms_ajax_submit_completed', $form_id, $response );
 
 		wp_send_json_error( $response );
 	}
 
 	/**
-	 * Get field name for ajax error message.
+	 * Get a field name for an ajax error message.
 	 *
 	 * @since 1.6.3
 	 *
-	 * @param array  $field     Field settings.
-	 * @param array  $form_data Form data and settings.
-	 * @param string $error     Error message.
+	 * @param array           $field     Field settings.
+	 * @param array           $form_data Form data and settings.
+	 * @param string|string[] $error     Error message.
 	 *
 	 * @return string
 	 */
-	private function ajax_error_field_name( $field, $form_data, $error ) {
+	private function ajax_error_field_name( array $field, array $form_data, $error ): string {
 
-		$props = wpforms()->frontend->get_field_properties( $field, $form_data );
+		$props = wpforms()->obj( 'frontend' )->get_field_properties( $field, $form_data );
 
-		return apply_filters( 'wpforms_process_ajax_error_field_name', '', $field, $props, $error );
+		/**
+		 * Filter the field name for an ajax error message.
+		 *
+		 * @since 1.6.3
+		 *
+		 * @param string          $name  Error field name.
+		 * @param array           $field Field.
+		 * @param array           $props Field properties.
+		 * @param string|string[] $error Error message.
+		 */
+		return (string) apply_filters( 'wpforms_process_ajax_error_field_name', '', $field, $props, $error );
 	}
 
 	/**
@@ -1653,10 +2494,133 @@ class WPForms_Process {
 			'redirect_url' => $url,
 		];
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		$response = apply_filters( 'wpforms_ajax_submit_redirect', $response, $form_id, $url );
 
+		// phpcs:ignore WPForms.Comments.PHPDocHooks.RequiredHookDocumentation, WPForms.PHP.ValidateHooks.InvalidHookName
 		do_action( 'wpforms_ajax_submit_completed', $form_id, $response );
 
 		wp_send_json_success( $response );
+	}
+
+	/**
+	 * Conditionally add a new_tab key to the AJAX response.
+	 *
+	 * @since 1.9.2
+	 *
+	 * @param array $response AJAX response.
+	 *
+	 * @return array AJAX response.
+	 */
+	public function maybe_open_in_new_tab( array $response ): array {
+
+		$open_in_new_tab = $this->confirmation['redirect_new_tab'] ?? false;
+
+		if ( $open_in_new_tab ) {
+			$response['new_tab'] = true;
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Prevent caching of a page rendered in response to a form submission.
+	 *
+	 * Such a response carries visitor-specific data: repopulated field values, validation
+	 * errors or the confirmation message. Stored by a page cache or CDN and replayed, it
+	 * would expose one visitor's data to another.
+	 *
+	 * @since 2.0.1
+	 */
+	private function prevent_caching(): void {
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( empty( $_POST['wpforms'] ) || wp_doing_ajax() ) {
+			return;
+		}
+
+		/**
+		 * Allow disabling the no-cache signals sent on a form submission page render.
+		 *
+		 * A kill switch for a caching setup that these signals disrupt.
+		 *
+		 * @since 2.0.1
+		 *
+		 * @param bool $prevent Whether to prevent caching of the response.
+		 */
+		if ( ! (bool) apply_filters( 'wpforms_process_prevent_caching', true ) ) {
+			return;
+		}
+
+		// Page caches that ignore response headers still honor the constant, so set it even once headers are sent.
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			/**
+			 * Tells the page caches that do not act on response headers alone to skip this response.
+			 *
+			 * @since 2.0.1
+			 */
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		if ( headers_sent() ) {
+			return;
+		}
+
+		nocache_headers();
+
+		// WordPress omits `no-store` and `private` for logged-out visitors before 6.8.
+		header( 'Cache-Control: no-cache, no-store, must-revalidate, max-age=0, private' );
+	}
+
+	/**
+	 * Validate action value for ajax form submission.
+	 *
+	 * @since 1.9.3
+	 * @since 2.0.2.1 Added the wp_doing_ajax() requirement.
+	 *
+	 * @return bool
+	 */
+	private function is_valid_ajax_submit_action(): bool {
+
+		// In the case of AMP form submission, the action is not set.
+		if ( wpforms_is_amp( false ) ) {
+			return true;
+		}
+
+		// The action parameter alone is supplied by the request, so a native POST can forge it.
+		// Only the AJAX endpoint reaches process() through wp_ajax_wpforms_submit.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return wp_doing_ajax() && ! empty( $_POST['action'] ) && $_POST['action'] === 'wpforms_submit';
+	}
+
+	/**
+	 * Get current email handler.
+	 *
+	 * @since 1.9.4
+	 *
+	 * @return mixed|Mailer|WPForms_WP_Emails|null
+	 */
+	public function get_email_handler() {
+
+		return $this->email_handler;
+	}
+
+	/**
+	 * Determines if blocking submissions by spam filtering is enabled.
+	 *
+	 * @since 1.9.9
+	 *
+	 * @return bool True if blocking submissions by spam filtering is enabled, false otherwise.
+	 */
+	private function is_block_submission_by_spam_filtering_enabled(): bool {
+
+		/**
+		 * Determines if blocking submissions by spam filtering should be forced.
+		 *
+		 * @since 1.9.9
+		 *
+		 * @param bool $enabled True if blocking submissions should be forced.
+		 */
+		return (bool) apply_filters( 'wpforms_process_is_block_submission_by_spam_filtering_enabled', false );
 	}
 }

@@ -12,13 +12,9 @@ final class FLBuilderNotifications {
 	protected static $seconds = 172800; // 48 hours
 
 	public static function init() {
-
-		if ( FLBuilderModel::is_white_labeled() || true == apply_filters( 'fl_disable_notifications', false ) ) {
-			return false;
-		}
 		add_action( 'init', array( 'FLBuilderNotifications', 'set_schedule' ) );
 		add_action( 'fl_builder_notifications_event', array( 'FLBuilderNotifications', 'fetch_notifications' ) );
-		FLBuilderAJAX::add_action( 'fl_builder_notifications', array( 'FLBuilderNotifications', 'notications_ajax' ), array( 'read' ) );
+		FLBuilderAJAX::add_action( 'fl_builder_notifications', array( 'FLBuilderNotifications', 'notifications_ajax' ), array( 'read' ) );
 	}
 
 	/**
@@ -26,7 +22,9 @@ final class FLBuilderNotifications {
 	 * @since 2.2.1
 	 */
 	public static function set_schedule() {
-
+		if ( FLBuilderModel::is_white_labeled() || true == apply_filters( 'fl_disable_notifications', false ) ) {
+			return false;
+		}
 		if ( ! wp_next_scheduled( 'fl_builder_notifications_event' ) ) {
 			wp_schedule_single_event( time() + self::$seconds, 'fl_builder_notifications_event' );
 		}
@@ -38,6 +36,9 @@ final class FLBuilderNotifications {
 	 */
 	public static function fetch_notifications_trigger( $transient ) {
 		if ( ! did_action( 'fl_fetch_notifications' ) ) {
+			/**
+			 * Fires to trigger fetching of admin notifications from the remote server.
+			 */
 			do_action( 'fl_fetch_notifications' );
 		}
 		return $transient;
@@ -48,14 +49,34 @@ final class FLBuilderNotifications {
 	 *
 	 * @since 2.1
 	 */
-	public static function notications_ajax( $read ) {
+	public static function notifications_ajax( $read ) {
 
 		if ( $read ) {
 			self::update_state( true );
 		} else {
 			self::update_state( false );
 		}
-		wp_send_json_success();
+		die( '{"success":"true"}' );
+	}
+
+	/**
+	 * Check if notification enabled.
+	 *
+	 */
+	public static function is_notifications_enabled() {
+
+		return get_option( '_fl_builder_notifications_enabled', true ) ? true : false;
+	}
+
+	/**
+	 * Backwards-compat alias for the misspelled method name.
+	 *
+	 * @deprecated 2.11 Use FLBuilderNotifications::is_notifications_enabled()
+	 * @return bool
+	 */
+	public static function is_notications_enabled() {
+		_deprecated_function( __METHOD__, '2.11', 'FLBuilderNotifications::is_notifications_enabled()' );
+		return self::is_notifications_enabled();
 	}
 
 	/**
@@ -110,7 +131,6 @@ final class FLBuilderNotifications {
 			error_log( 'response was not a 200' );
 		}
 		return $stored_data;
-
 	}
 
 	/**
@@ -162,8 +182,7 @@ final class FLBuilderNotifications {
 			'data'     => '{}',
 		);
 		$notifications = get_option( self::$option, $defaults );
-
-		if ( '{}' == $notifications['data'] ) {
+		if ( ! empty( $notifications ) && '{}' == $notifications['data'] ) {
 			return self::fetch_notifications();
 		}
 		return $notifications;
@@ -175,13 +194,15 @@ final class FLBuilderNotifications {
 	 * @since 2.1
 	 */
 	public static function update_state( $state ) {
-		$defaults              = array(
+		$defaults      = array(
 			'read'     => false,
 			'checksum' => '',
 			'data'     => '{}',
 		);
-		$notifications         = get_option( self::$option, $defaults );
-		$notifications['read'] = $state;
+		$notifications = get_option( self::$option, $defaults );
+		if ( ! empty( $notifications ) ) {
+			$notifications['read'] = $state;
+		}
 		FLBuilderUtils::update_option( self::$option, $notifications );
 	}
 }

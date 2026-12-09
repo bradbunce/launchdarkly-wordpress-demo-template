@@ -16,6 +16,7 @@ final class FLBuilderExport {
 		add_action( 'export_filters', 'FLBuilderExport::filters' );
 		add_action( 'wp_ajax_fl_builder_export_templates_data', 'FLBuilderExport::templates_data' );
 		add_action( 'export_wp', 'FLBuilderExport::export' );
+		add_filter( 'wxr_export_skip_postmeta', 'FLBuilderExport::wxr_filter_postmeta', 10, 2 );
 	}
 
 	/**
@@ -68,9 +69,35 @@ final class FLBuilderExport {
 		) );
 
 		foreach ( $query->posts as $post ) {
+			$terms = get_the_terms( $post->ID, 'fl-builder-template-type' );
+			$meta  = get_post_meta( $post->ID );
+			if ( ! $terms ) {
+				$terms = array();
+			}
+
+			$type      = ( is_wp_error( $terms ) || 0 === count( $terms ) ) ? false : $terms[0]->slug;
+			$global    = isset( $meta['_fl_builder_template_global'] ) ? $meta['_fl_builder_template_global'][0] : false;
+			$component = isset( $meta['_fl_builder_template_dynamic_editing'] ) ? $meta['_fl_builder_template_dynamic_editing'][0] : false;
+
+			if ( ! $type ) {
+				$type = get_post_meta( $post->ID, '_fl_theme_layout_type', true );
+				if ( $type ) {
+					$type = sprintf( ' - %s', ucfirst( $type ) );
+				}
+			} else {
+				$type = sprintf( ' - %s %s', __( 'Saved', 'fl-builder' ), ucfirst( $type ) );
+			}
+
+			if ( $component ) {
+				$type .= sprintf( ' - %s', __( 'Component', 'fl-builder' ) );
+			}
+			if ( $global && ! $component ) {
+				$type .= sprintf( ' - %s', __( 'Global', 'fl-builder' ) );
+			}
+
 			$data[] = array(
 				'id'    => $post->ID,
-				'title' => $post->post_title,
+				'title' => $post->post_title . $type,
 			);
 		}
 
@@ -117,6 +144,22 @@ final class FLBuilderExport {
 		fl_export_wp( $_REQUEST['fl-builder-export-template'] );
 
 		die();
+	}
+
+	/**
+	 *
+	 * @param bool   $return_me
+	 * @param string $meta_key
+	 * @return bool
+	 */
+	static public function wxr_filter_postmeta( $return_me, $meta_key ) {
+		if ( '_edit_lock' == $meta_key ) {
+			$return_me = true;
+		}
+		if ( false !== strpos( $meta_key, '_fl_builder_history' ) ) {
+			$return_me = true;
+		}
+		return $return_me;
 	}
 }
 

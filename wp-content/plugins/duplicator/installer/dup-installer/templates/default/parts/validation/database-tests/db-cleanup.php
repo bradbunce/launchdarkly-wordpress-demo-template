@@ -1,17 +1,18 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var $isOk bool */
-/* @var $isCpanel bool */
-/* @var $dbname string */
-/* @var $errorMessage string */
+/**
+ * Variables
+ *
+ * @var bool $isOk
+ * @var bool $isCpanel
+ * @var bool $alreadyExists
+ * @var string $dbname
+ * @var string $errorMessage
+ */
 
 $statusClass = $isOk ? 'green' : 'red';
 ?>

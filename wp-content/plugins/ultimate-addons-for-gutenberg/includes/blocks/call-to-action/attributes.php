@@ -22,6 +22,7 @@ return array_merge(
 		'descColor'                       => '',
 		'ctaPosition'                     => 'right',
 		'titleTag'                        => '',
+		'htmlTag'                         => 'div',
 		'titleFontSize'                   => '',
 		'titleFontSizeType'               => 'px',
 		'titleFontSizeTypeTablet'         => 'px',
@@ -67,7 +68,7 @@ return array_merge(
 		'ctaIconSpaceMobile'              => '',
 		'ctaType'                         => 'button',
 		'ctaLink'                         => '#',
-		'ctaFontSize'                     => 14,
+		'ctaFontSize'                     => '',
 		'ctaFontSizeType'                 => 'px',
 		'ctaFontSizeTypeTablet'           => 'px',
 		'ctaFontSizeTypeMobile'           => 'px',
@@ -228,6 +229,10 @@ return array_merge(
 		'btncontentWidthMobile'           => '',
 		'btncontentWidthType'             => '%',
 		'enabledSecondCtaButton'          => false,
+		// For Global Block Styles.
+		'globalBlockStyleName'            => '',
+		'globalBlockStyleId'              => '',
+		'enableMultilineParagraph'        => false,
 	),
 	$second_cta_border_attribute,
 	$cta_border_attribute

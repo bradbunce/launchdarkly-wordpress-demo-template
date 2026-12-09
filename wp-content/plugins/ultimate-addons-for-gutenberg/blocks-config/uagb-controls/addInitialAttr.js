@@ -1,5 +1,13 @@
 import { useEffect } from '@wordpress/element';
 import { select } from '@wordpress/data';
+
+const getEditorDocument = () => {
+	const editorIframe = document.querySelector( 'iframe[name="editor-canvas"]' );
+	return editorIframe?.contentDocument || document;
+};
+
+const headingDescToggleDefault = 'yes' === uagb_blocks_info.uagb_old_user_less_than_2;
+
 const getUniqId = ( blocks ) => blocks
 	.reduce( ( result, block ) => {
 		if ( block?.attributes?.block_id && block.name.includes( 'uagb' ) ) {
@@ -24,6 +32,32 @@ const checkDuplicate = ( blockIds, block_id, currentIndex ) => {
 const addInitialAttr = ( ChildComponent ) => {
 	const WrappedComponent = ( props ) => {
 		const { name, setAttributes, clientId, attributes : { block_id } } = props;
+
+		const listOfParentBlock = [
+			'uagb/faq',
+			'uagb/buttons',
+			'uagb/icon-list',
+			'uagb/restaurant-menu',
+			'uagb/social-share',
+			'uagb/content-timeline',
+			'uagb/tabs',
+			'uagb/how-to'
+		]; // Add all parent block name here who's getting issue in customize preview.
+
+		useEffect( () => {
+			if ( uagb_blocks_info.is_customize_preview && ( '0' === block_id || undefined === block_id ) && listOfParentBlock.includes( name ) ) {
+				getEditorDocument().addEventListener( `UAG-${name}-${clientId.substr( 0, 8 )}-BlockCustomizeWidgetEditor`, function ( e ) {
+					setAttributes( { block_id: e.detail.id, classMigrate: e.detail.classMigrate, childMigrate: e.detail.childMigrate } );
+				} );
+			}
+		}, [] );
+
+		useEffect( () => {
+			if ( uagb_blocks_info.is_customize_preview && ( '0' === block_id || undefined === block_id ) && listOfParentBlock.includes( name ) ) {
+				const loadCustomEvent = new CustomEvent( `UAG-${name}-${clientId.substr( 0, 8 )}-BlockCustomizeWidgetEditor`, { detail: { id: clientId.substr( 0, 8 ), classMigrate: true, childMigrate: true }, } );
+				getEditorDocument().dispatchEvent( loadCustomEvent );
+			}
+		}, [ props.attributes ] );
 
 		useEffect( () => {
 			const listOfClassMigrate = [
@@ -88,25 +122,14 @@ const addInitialAttr = ( ChildComponent ) => {
 				attributeObject.classMigrate = true;
 			}
 
+			if ( 'uagb/advanced-heading' === name ) {
+				attributeObject.headingDescToggle = headingDescToggleDefault;
+			}
 
-			/**
-			 * Resolve issue of reusable block.
-			 * As of now we are not providing for all block
-			 * After tested few blocks we will implement this is all blocks.
-			 */
-			const REUSABLE_BLOCK_ISSUE_RESOLVED_BLOCKS = [
-				'uagb/image-gallery',
-				'uagb/slider',
-				'uagb/slider-child',
-			];
-
-			if( ! REUSABLE_BLOCK_ISSUE_RESOLVED_BLOCKS.includes( name ) ){
-				const getAllBlocks = select( 'core/editor' ).getBlocks();
-				const { blockIds, clientIds } = getUniqId( getAllBlocks );
-				if ( 'not_set' === block_id || ! block_id || checkDuplicate( blockIds, block_id, clientIds.indexOf( clientId ) ) ) {
-					setAttributes( attributeObject );
-				}
-			}else{
+			const getStore = select( 'core/block-editor' );
+			const getAllBlocks = getStore?.getBlocks ? getStore.getBlocks() : null;
+			const { blockIds, clientIds } = getAllBlocks ? getUniqId( getAllBlocks ) : { blockIds: [], clientIds: [] };
+			if ( 'not_set' === block_id || '0' === block_id || ! block_id || checkDuplicate( blockIds, block_id, clientIds.indexOf( clientId ) ) ) {
 				setAttributes( attributeObject );
 			}
 

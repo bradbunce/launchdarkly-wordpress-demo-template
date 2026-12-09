@@ -13,6 +13,7 @@ class FieldValueId extends SmartTag {
 	 * Get smart tag value.
 	 *
 	 * @since 1.6.7
+	 * @since 2.0.3.1 Escape a plain-text value printed into front-end markup.
 	 *
 	 * @param array  $form_data Form data.
 	 * @param array  $fields    List of fields.
@@ -34,10 +35,12 @@ class FieldValueId extends SmartTag {
 			return '';
 		}
 
-		if ( isset( $fields[ $field_id ]['value_raw'] ) && ! is_array( $fields[ $field_id ]['value_raw'] ) && (string) $fields[ $field_id ]['value_raw'] !== '' ) {
-			return wp_kses_post( wp_unslash( $fields[ $field_id ]['value_raw'] ) );
-		}
+		$field_key = isset( $fields[ $field_id ]['value_raw'] ) && ! is_array( $fields[ $field_id ]['value_raw'] ) && (string) $fields[ $field_id ]['value_raw'] !== ''
+			? 'value_raw'
+			: 'value';
 
-		return isset( $fields[ $field_id ]['value'] ) ? wp_kses_post( wp_unslash( $fields[ $field_id ]['value'] ) ) : '';
+		$value = $this->get_formatted_field_value( (int) $field_id, (array) $fields, $field_key, $form_data );
+
+		return $this->sanitize_field_value( $value, (array) $fields[ $field_id ] );
 	}
 }

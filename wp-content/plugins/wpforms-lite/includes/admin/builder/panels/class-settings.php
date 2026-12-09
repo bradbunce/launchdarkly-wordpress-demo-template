@@ -1,7 +1,16 @@
 <?php
 
+// phpcs:disable Generic.Commenting.DocComment.MissingShort
+/** @noinspection PhpIllegalPsrClassPathInspection */
+/** @noinspection AutoloadingIssuesInspection */
+// phpcs:enable Generic.Commenting.DocComment.MissingShort
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 use WPForms\Admin\Forms\Tags;
-use WPForms\Forms\Akismet;
+use WPForms\Integrations\AiMcp\AiMcp;
 
 /**
  * Settings management panel.
@@ -23,6 +32,15 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 		$this->icon    = 'fa-sliders';
 		$this->order   = 10;
 		$this->sidebar = true;
+
+		/**
+		 * Filters the form data for the form builder.
+		 *
+		 * @since 1.9.0
+		 *
+		 * @param array $form_data Form data.
+		 */
+		$this->form_data = apply_filters( 'wpforms_builder_panel_settings_init_form_data', $this->form_data );
 	}
 
 	/**
@@ -40,10 +58,22 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 		$sections = [
 			'general'       => esc_html__( 'General', 'wpforms-lite' ),
 			'anti_spam'     => esc_html__( 'Spam Protection and Security', 'wpforms-lite' ),
-			'notifications' => esc_html__( 'Notifications', 'wpforms-lite' ),
 			'confirmation'  => esc_html__( 'Confirmations', 'wpforms-lite' ),
+			'notifications' => esc_html__( 'Notifications', 'wpforms-lite' ),
+			'themes'        => esc_html__( 'Themes', 'wpforms-lite' ),
 		];
-		$sections = apply_filters( 'wpforms_builder_settings_sections', $sections, $this->form_data );
+
+		/**
+		 * Filters builder settings sections.
+		 *
+		 * @since 1.1.9
+		 *
+		 * @param array $sections  Sections.
+		 * @param array $form_data Form data.
+		 *
+		 * @return array
+		 */
+		$sections = (array) apply_filters( 'wpforms_builder_settings_sections', $sections, $this->form_data ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 		foreach ( $sections as $slug => $section ) {
 			$this->panel_sidebar_section( $section, $slug );
@@ -61,7 +91,7 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 
 		wp_enqueue_script(
 			'wpforms-builder-settings',
-			WPFORMS_PLUGIN_URL . "assets/js/components/admin/builder/settings{$min}.js",
+			WPFORMS_PLUGIN_URL . "assets/js/admin/builder/settings{$min}.js",
 			[ 'wpforms-builder' ],
 			WPFORMS_VERSION,
 			true
@@ -84,7 +114,7 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 	 *
 	 * @return array
 	 */
-	private function get_choicesjs_config() {
+	private function get_choicesjs_config(): array {
 
 		$config = Tags::get_choicesjs_config();
 
@@ -141,8 +171,29 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 				'settings',
 				'form_desc',
 				$this->form_data,
-				esc_html__( 'Form Description', 'wpforms-lite' )
+				esc_html__( 'Form Description', 'wpforms-lite' ),
+				[
+					'tooltip'     => esc_html__( 'Enter descriptive text or instructions to help your users understand the requirements of your form.', 'wpforms-lite' ),
+					'input_class' => 'wpforms-smart-tags-enabled',
+					'data'        => [
+						'type'   => 'all',
+						'fields' => '',
+					],
+				]
 			);
+
+			if ( $this->form->post_type === 'wpforms-template' ) {
+				wpforms_panel_field(
+					'textarea',
+					'settings',
+					'template_description',
+					$this->form_data,
+					esc_html__( 'Template Description', 'wpforms-lite' ),
+					[
+						'tooltip' => esc_html__( 'Describe the use case for your template. Only displayed internally.', 'wpforms-lite' ),
+					]
+				);
+			}
 
 			$this->general_setting_tags();
 
@@ -167,7 +218,18 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 				]
 			);
 
+			/**
+			 * Fires after the main General settings fields, before the Advanced group.
+			 *
+			 * @since 2.0.1
+			 *
+			 * @param WPForms_Builder_Panel_Settings $settings Current settings.
+			 */
+			do_action( 'wpforms_form_settings_general_main_after', $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+
 			$this->general_setting_advanced();
+
+			$this->ai_mcp_section();
 
 		echo '</div>';
 
@@ -176,7 +238,14 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 		 */
 		echo '<div class="wpforms-panel-content-section wpforms-panel-content-section-notifications" data-panel="notifications">';
 
-			do_action( 'wpforms_form_settings_notifications', $this );
+		/**
+		 * Output notifications.
+		 *
+		 * @since 1.6.7.3
+		 *
+		 * @param WPForms_Builder_Panel_Settings $settings Current settings.
+		 */
+		do_action( 'wpforms_form_settings_notifications', $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 		echo '</div>';
 
@@ -185,14 +254,25 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 		 */
 		echo '<div class="wpforms-panel-content-section wpforms-panel-content-section-confirmation" data-panel="confirmations">';
 
-			do_action( 'wpforms_form_settings_confirmations', $this );
+		/**
+		 * Output confirmations.
+		 *
+		 * @since 1.6.7.3
+		 *
+		 * @param WPForms_Builder_Panel_Settings $settings Current settings.
+		 */
+		do_action( 'wpforms_form_settings_confirmations', $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 		echo '</div>';
 
-		/*
-		 * Custom panels can be added below.
+		/**
+		 * Output custom panels.
+		 *
+		 * @since 1.6.7.3
+		 *
+		 * @param WPForms_Builder_Panel_Settings $settings Current settings.
 		 */
-		do_action( 'wpforms_form_settings_panel_content', $this );
+		do_action( 'wpforms_form_settings_panel_content', $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 	}
 
 	/**
@@ -237,6 +317,8 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 	 * Output the *CAPTCHA settings.
 	 *
 	 * @since 1.6.8
+	 *
+	 * @noinspection HtmlUnknownTarget
 	 */
 	private function general_setting_advanced() {
 
@@ -290,7 +372,14 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 			]
 		);
 
-		do_action( 'wpforms_form_settings_general', $this );
+		/**
+		 * Fires after general settings.
+		 *
+		 * @since 1.0.2
+		 *
+		 * @param WPForms_Builder_Panel_Settings $settings Current settings.
+		 */
+		do_action( 'wpforms_form_settings_general', $this ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 		// Wrap advanced settings to the unfoldable group.
 		wpforms_panel_fields_group(
@@ -300,8 +389,46 @@ class WPForms_Builder_Panel_Settings extends WPForms_Builder_Panel {
 				'unfoldable' => true,
 				'group'      => 'settings_advanced',
 				'title'      => esc_html__( 'Advanced', 'wpforms-lite' ),
-			],
+				'title_attr' => __( 'Toggle Advanced Settings', 'wpforms-lite' ),
+			]
+		);
+	}
+
+	/**
+	 * Output the AI MCP section.
+	 *
+	 * Promotes the WordPress Abilities API + WPForms MCP bridge and exposes the write-access
+	 * toggle inside the builder, mirroring the Tools → AI MCP tab. The toggle input is
+	 * intentionally name-less, so it never enters the serialized form state and cannot be
+	 * picked up by the form save / undo-redo flow — it is a site setting, not form data.
+	 *
+	 * @since 1.10.2.1
+	 */
+	private function ai_mcp_section() {
+
+		// Without the Abilities API (WP 6.9+) no WPForms ability registers, so the toggle would gate nothing.
+		if ( ! wpforms_current_user_can() || ! function_exists( 'wp_register_ability' ) ) {
+			return;
+		}
+
+		$inner = wpforms_render(
+			'admin/tools/ai-mcp',
+			AiMcp::get_template_data( 'wpforms-ai-mcp-page-builder' ),
 			true
+		);
+
+		// Open by default for the initial release; a later release will ship it collapsed.
+		wpforms_panel_fields_group(
+			$inner,
+			[
+				'borders'     => [ 'top' ],
+				'unfoldable'  => true,
+				'group'       => 'settings_ai_mcp',
+				'title'       => esc_html__( 'AI MCP', 'wpforms-lite' ),
+				'title_attr'  => __( 'Toggle AI MCP Settings', 'wpforms-lite' ),
+				'title_badge' => '<span class="wpforms-badge wpforms-badge-sm wpforms-badge-inline wpforms-badge-rounded wpforms-badge-green">' . esc_html__( 'New', 'wpforms-lite' ) . '</span>',
+				'default'     => 'opened',
+			]
 		);
 	}
 }

@@ -86,23 +86,49 @@
 			} else {
 				// settings panel is closed
 				settings = FLBuilderSettingsConfig.nodes[nodeId];
+				settings = FLBuilderSettingsCopyPaste._copySettingsEncoded( type, settings );
 			}
 
 			// filter style
 			if (form.length > 0 && filterStyle) {
 				for (let key in settings) {
 					let isStyle = false;
-					const singleInput = form.find('[name="' + key + '"]');
-					const arrayInput = form.find('[name*="' + key + '["]');
+					let singleInput = null;
+					let arrayInput = null;
 
-					if (singleInput.length) {
-						isStyle = singleInput.closest('.fl-field').data('is-style');
-					} else if (arrayInput.length) {
-						isStyle = arrayInput.closest('.fl-field').data('is-style');
-					}
+					if ( 'connections' === key ) {
+						const styleConnections = {};
 
-					if (!isStyle) {
-						delete settings[key];
+						for ( subkey in settings[ key ] ) {
+							singleInput = form.find('[name="' + subkey + '"]');
+							arrayInput = form.find('[name*="' + subkey + '["]');
+
+							if (singleInput.length) {
+								isStyle = singleInput.closest('.fl-field').data('is-style');
+							} else if (arrayInput.length) {
+								isStyle = arrayInput.closest('.fl-field').data('is-style');
+							}
+
+							if (isStyle) {
+								styleConnections[ subkey ] = settings[ key ][ subkey ];
+							}
+						}
+
+						settings[ key ] = styleConnections;
+
+					} else {
+						singleInput = form.find('[name="' + key + '"]');
+						arrayInput = form.find('[name*="' + key + '["]');
+
+						if (singleInput.length) {
+							isStyle = singleInput.closest('.fl-field').data('is-style');
+						} else if (arrayInput.length) {
+							isStyle = arrayInput.closest('.fl-field').data('is-style');
+						}
+
+						if (!isStyle) {
+							delete settings[key];
+						}
 					}
 				}
 			}
@@ -124,10 +150,89 @@
 			return this._getClipboard();
 		},
 
+		_copySettingsEncoded: function( type, settings ) {
+			if ( ! FLBuilderSettingsConfig.modules[ type ] ) {
+				return settings;
+			}
+
+			settings = { ...settings };
+			var tabs = FLBuilderSettingsConfig.modules[type].tabs;
+
+			for ( var tab in tabs ) {
+				if ( ! tabs[ tab ].sections ) {
+					continue;
+				}
+
+				for ( var section in tabs[ tab ].sections  ) {
+					if ( ! tabs[ tab ].sections[ section ].fields ) {
+						continue;
+					}
+
+					for ( var field in tabs[ tab ].sections[ section ].fields ) {
+						var config = tabs[ tab ].sections[ section ].fields[ field ];
+
+						if ( 'form' === config.type && settings[ field ] && ( false === config.multiple || "undefined" === typeof config.multiple ) ) {
+							settings[ field ] = JSON.stringify( settings[ field ] );
+						}
+					}
+				}
+			}
+
+			return settings;
+		},
+
+		/**
+		 * Returns a container of the same kind as the copied value so a merge can
+		 * descend into it. A paste target rarely mirrors the copied shape — a freshly
+		 * added module has fewer repeater rows than the one that was copied, and a
+		 * torn-down settings form has no keys at all.
+		 *
+		 * @param {*} value The copied value being merged in.
+		 * @param {*} current The target's existing value, if any.
+		 * @return {Object|Array}
+		 */
+		_matchingContainer: function (value, current) {
+			const isArray = Array.isArray(value);
+
+			if (null !== current && 'object' === typeof current && Array.isArray(current) === isArray) {
+				return current;
+			}
+
+			return isArray ? [] : {};
+		},
+
+		/**
+		 * Deep merges copied settings into a target object in place. Arrays merge by
+		 * index. An empty copied value leaves the target's existing value alone.
+		 *
+		 * @param {Object|Array} data The copied settings.
+		 * @param {Object|Array} target The object to merge into.
+		 * @return {Object|Array} The target.
+		 */
+		_mergeSettings: function (data, target) {
+			const keys = Object.keys(data);
+
+			for (let i = 0; i < keys.length; i++) {
+				const key   = keys[i];
+				const value = data[key];
+
+				if (null !== value && 'object' === typeof value) {
+					target[key] = FLBuilderSettingsCopyPaste._mergeSettings(
+						value,
+						FLBuilderSettingsCopyPaste._matchingContainer(value, target[key])
+					);
+				} else if ('' !== value) {
+					target[key] = value;
+				}
+			}
+
+			return target;
+		},
+
 		_importSettings: function (type, nodeId, data) {
 			const dataType = data.match(/{type:([_a-z0-9-]+)}/);
 
-			if ('undefined' !== dataType[1] && type === dataType[1]) {
+			if (null !== dataType && type === dataType[1]) {
 				try {
 					const jsonData = JSON.parse(data.replace(/\/\/\/.+\/\/\//, ''));
 
@@ -147,10 +252,27 @@
 						}
 					}
 
-					// merge copied data with existing node
-					const mergedData = $.extend({}, FLBuilderSettingsConfig.nodes[nodeId], jsonData);
+					function mergeObjects() {
+						// get form settings
+						const form = $('.fl-builder-settings[data-node=' + nodeId + ']');
+
+						// Only fold in live form state when the form is actually on screen.
+						// FLBuilder.preview outlives a save that re-rendered the full layout,
+						// and a stale preview reports changes by comparing against a form
+						// that has already been destroyed.
+						if ( form.length && FLBuilder.preview && FLBuilder.preview._settingsHaveChanged() ) {
+							// combine form changed settings with copied data & merge it with existing node
+							const formSettings = FLBuilder._getSettings(form);
+							const combinedSettings = FLBuilderSettingsCopyPaste._mergeSettings(jsonData, formSettings);
+							return $.extend(true, {}, FLBuilderSettingsConfig.nodes[nodeId], combinedSettings);
+						} else {
+							// merge copied data with existing node
+							return $.extend(true, {}, FLBuilderSettingsConfig.nodes[nodeId], jsonData);
+						}
+					}
 
 					// set node data
+					const mergedData = mergeObjects();
 					FLBuilderSettingsConfig.nodes[nodeId] = mergedData;
 
 					// dispatch to store
@@ -172,7 +294,8 @@
 					FLBuilder._lightbox.close();
 
 					return true;
-				} catch {
+				} catch ( e ) {
+					console.error( 'Beaver Builder: unable to import settings for node ' + nodeId + '.', e );
 					return false;
 				}
 			}

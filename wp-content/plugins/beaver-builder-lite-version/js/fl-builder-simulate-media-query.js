@@ -201,6 +201,7 @@
 					for ( k = 0; k < this.reparsed.length; k++ ) {
 						if ( key.indexOf( this.reparsed[ k ] ) > -1 ) {
 							this.sheets[ key ] = null;
+							delete this.sheets[ key ];
 							break;
 						}
 					}
@@ -219,6 +220,19 @@
 				}
 			}
 
+			// Remove sheets that need to be reparsed.
+			// This helps remove the old styles when 
+			// switching between responsive modes.
+			for ( key in this.sheets ) {
+				for ( k = 0; k < this.reparsed.length; k++ ) {
+					if ( key.indexOf( this.reparsed[ k ] ) > -1 ) {
+						this.sheets[ key ] = null;
+						delete this.sheets[ key ];
+						break;
+					}
+				}
+			}
+			
 			return this.queue.length;
 		},
 
@@ -372,10 +386,14 @@
 					added = false;
 
 					if ( min ) {
-
 						min = parseFloat( min ) * ( min.indexOf( 'em' ) > -1 ? this.getEmPxValue() : 1 );
+					}
+					if ( max ) {
+						max = parseFloat( max ) * ( max.indexOf( 'em' ) > -1 ? this.getEmPxValue() : 1 );
+					}
 
-						if ( this.width >= min ) {
+					if ( min ) {
+						if ( this.width >= min && ( ! max || ( max && this.width <= max ) ) ) {
 							styles.queries.push( {
 								media: 'min',
 								width: min,
@@ -386,10 +404,7 @@
 					}
 
 					if ( max && ! added ) {
-
-						max = parseFloat( max ) * ( max.indexOf( 'em' ) > -1 ? this.getEmPxValue() : 1 );
-
-						if ( this.width <= max ) {
+						if ( this.width <= max && ( ! min || ( min && this.width >= min ) ) ) {
 							styles.queries.push( {
 								media: 'max',
 								width: max,

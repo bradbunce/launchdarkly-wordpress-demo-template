@@ -1,16 +1,6 @@
 <?php
 
-/**
- *
- * @package   Duplicator
- * @copyright (c) 2022, Snap Creek LLC
- */
-
 namespace Duplicator\Libs\Snap;
-
-// phpcs:disable
-require_once(__DIR__ . '/JsonSerializable.php'); 
-// phpcs:enable
 
 class SnapJson
 {
@@ -32,43 +22,39 @@ class SnapJson
             return wp_json_encode($data, $options, $depth);
         }
 
-        /*
-         * json_encode() has had extra params added over the years.
-         * $options was added in 5.3, and $depth in 5.5.
-         * We need to make sure we call it with the correct arguments.
-         */
-        if (version_compare(PHP_VERSION, '5.5', '>=')) {
-            $args = array($data, $options, $depth);
-        } elseif (version_compare(PHP_VERSION, '5.3', '>=')) {
-            $args = array($data, $options);
-        } else {
-            $args = array($data);
-        }
+        return self::jsonEncodeNative($data, $options, $depth);
+    }
 
-        $preparedData = self::jsonPrepareData($data);
-        // Prepare the data for JSON serialization.
-        $args[0] = $preparedData;
-
-        $json = @call_user_func_array('json_encode', $args);
+    /**
+     * Encode a variable into JSON without WordPress, with some sanity checks.
+     *
+     * @param mixed $data    Variable (usually an array or object) to encode as JSON.
+     * @param int   $options Optional. Options to be passed to json_encode(). Default 0.
+     * @param int   $depth   Optional. Maximum depth to walk through $data. Must be
+     *                       greater than 0. Default 512.
+     *
+     * @return string|false The JSON encoded string, or false if it cannot be encoded.
+     */
+    public static function jsonEncodeNative($data, $options = 0, $depth = 512)
+    {
+        $json = json_encode($data, $options, $depth);
 
         // If json_encode() was successful, no need to do more sanity checking.
-        // ... unless we're in an old version of PHP, and json_encode() returned
-        // a string containing 'null'. Then we need to do more sanity checking.
-        if (false !== $json && ( version_compare(PHP_VERSION, '5.5', '>=') || false === strpos($json, 'null') )) {
+        if (false !== $json) {
             return $json;
         }
 
         try {
-            $args[0] = self::jsonSanityCheck($preparedData, $depth);
+            $data = self::jsonSanityCheck($data, $depth);
         } catch (\Exception $e) {
             return false;
         }
 
-        return call_user_func_array('json_encode', $args);
+        return json_encode($data, $options, $depth);
     }
 
     /**
-     * wp_json_encode with pretty print if define exists
+     * json_encode with pretty print
      *
      * @param mixed $data    Variable (usually an array or object) to encode as JSON.
      * @param int   $options Optional. Options to be passed to json_encode(). Default 0.
@@ -79,72 +65,11 @@ class SnapJson
      */
     public static function jsonEncodePPrint($data, $options = 0, $depth = 512)
     {
-        if (defined('JSON_PRETTY_PRINT')) {
-            return self::jsonEncode($data, JSON_PRETTY_PRINT | $options, $depth);
-        } else {
-            return self::jsonEncode($data, $options, $depth);
-        }
-    }
-
-    /**
-     * Prepares response data to be serialized to JSON.
-     *
-     * This supports the JsonSerializable interface for PHP 5.2-5.3 as well.
-     *
-     * @param mixed $data Native representation.
-     *
-     * @return bool|int|float|null|string|mixed[] Data ready for `json_encode()`.
-     */
-    private static function jsonPrepareData($data)
-    {
-        if (
-            !defined('WP_JSON_SERIALIZE_COMPATIBLE') ||
-            WP_JSON_SERIALIZE_COMPATIBLE === false
-        ) {
-            return $data;
-        }
-
-        switch (gettype($data)) {
-            case 'boolean':
-            case 'integer':
-            case 'double':
-            case 'string':
-            case 'NULL':
-                // These values can be passed through.
-                return $data;
-
-            case 'array':
-                // Arrays must be mapped in case they also return objects.
-                return array_map(array(__CLASS__, 'jsonPrepareData'), $data);
-
-            case 'object':
-                // If this is an incomplete object (__PHP_Incomplete_Class), bail.
-                if (!is_object($data)) {
-                    return null;
-                }
-
-                if ($data instanceof \JsonSerializable) {
-                    $data = $data->jsonSerialize();
-                } else {
-                    $data = get_object_vars($data);
-                }
-
-                // Now, pass the array (or whatever was returned from jsonSerialize through).
-                return self::jsonPrepareData($data);
-
-            default:
-                return null;
-        }
+        return self::jsonEncode($data, JSON_PRETTY_PRINT | $options, $depth);
     }
 
     /**
      * Perform sanity checks on data that shall be encoded to JSON.
-     *
-     * @ignore
-     * @since  4.1.0
-     * @access private
-     *
-     * @see wp_json_encode()
      *
      * @param mixed $data  Variable (usually an array or object) to encode as JSON.
      * @param int   $depth Maximum depth to walk through $data. Must be greater than 0.
@@ -162,14 +87,10 @@ class SnapJson
         }
 
         if (is_array($data)) {
-            $output = array();
+            $output = [];
             foreach ($data as $id => $el) {
                 // Don't forget to sanitize the ID!
-                if (is_string($id)) {
-                    $clean_id = self::jsonConvertString($id);
-                } else {
-                    $clean_id = $id;
-                }
+                $clean_id = is_string($id) ? self::jsonConvertString($id) : $id;
 
                 // Check the element type, so that we're only recursing if we really have to.
                 if (is_array($el) || is_object($el)) {
@@ -183,11 +104,7 @@ class SnapJson
         } elseif (is_object($data)) {
             $output = new \stdClass();
             foreach ($data as $id => $el) {
-                if (is_string($id)) {
-                    $clean_id = self::jsonConvertString($id);
-                } else {
-                    $clean_id = $id;
-                }
+                $clean_id = is_string($id) ? self::jsonConvertString($id) : $id;
 
                 if (is_array($el) || is_object($el)) {
                     $output->$clean_id = self::jsonSanityCheck($el, $depth - 1);
@@ -213,7 +130,7 @@ class SnapJson
      *
      * @return string
      */
-    private static function jsonConvertString($string)
+    private static function jsonConvertString(string $string)
     {
         static $use_mb = null;
         if (is_null($use_mb)) {
@@ -290,7 +207,7 @@ class SnapJson
      *
      * @return string
      */
-    public static function getJsonWithoutQuotes($string)
+    public static function getJsonWithoutQuotes($string): string
     {
         if (!is_string($string)) {
             throw new \Exception('the function getJsonStringWithoutQuotes take only strings');

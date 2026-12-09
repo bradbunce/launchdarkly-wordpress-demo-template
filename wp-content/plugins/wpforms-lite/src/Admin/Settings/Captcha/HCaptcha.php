@@ -51,7 +51,7 @@ class HCaptcha extends Captcha {
 				'content'  => $this->get_field_desc(),
 				'type'     => 'content',
 				'no_label' => true,
-				'class'    => [ 'section-heading' ],
+				'class'    => [ 'section-heading', 'specific-note' ],
 			],
 			'hcaptcha-site-key'   => [
 				'id'   => 'hcaptcha-site-key',
@@ -61,7 +61,7 @@ class HCaptcha extends Captcha {
 			'hcaptcha-secret-key' => [
 				'id'   => 'hcaptcha-secret-key',
 				'name' => esc_html__( 'Secret Key', 'wpforms-lite' ),
-				'type' => 'text',
+				'type' => 'masked_text',
 			],
 			'hcaptcha-fail-msg'   => [
 				'id'      => 'hcaptcha-fail-msg',

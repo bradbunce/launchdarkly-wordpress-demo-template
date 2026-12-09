@@ -1,6 +1,15 @@
 (function($){
 
 	/**
+	 * Whether _logForeignTipTipHolder has already reported, so a page whose
+	 * #tiptip_holder belongs to another plugin is named once per session rather
+	 * than on every mouse move.
+	 *
+	 * @since 2.11
+	 */
+	var foreignTipTipHolderLogged = false;
+
+	/**
 	 * The main builder interface class.
 	 *
 	 * @since 1.0
@@ -71,6 +80,17 @@
 		 * @property {String} _contentClass
 		 */
 		_contentClass               : false,
+
+		/**
+		 * The root class used for jQuery sortables in the builder's layout. 
+		 * Can be overridden using FLBuilder.setSortableRootClass and reset 
+		 * using FLBuilder.resetSortableRootClass.
+		 *
+		 * @since 2.11
+		 * @access private
+		 * @property {String} _sortableRootClass
+		 */
+		_sortableRootClass			: null,
 
 		/**
 		 * Whether dragging has been enabled or not.
@@ -329,6 +349,13 @@
 		_shapesEdited: false,
 
 		/**
+		 * Cached font family markup for font fields.
+		 * @since 2.9
+		 * @access private
+		 */
+		_fontFamilyCache: null,
+
+		/**
 		 * Initializes the builder interface.
 		 *
 		 * @since 1.0
@@ -337,8 +364,17 @@
 		 */
 		_init: function()
 		{
-			FLBuilder.UIIFrame.init();
+			/**
+			 * Don't init inside the block editor. We just need the
+			 * builder's functions available there. Eventually, this
+			 * code should be refactored so we can load less of the
+			 * builder's JS in that environment.
+			 */
+			if ( FL.Builder.utils.isBlockEditor() ) {
+				return;
+			}
 
+			FLBuilder.UIIFrame.init();
 			FLBuilder._initJQueryReadyFix();
 			FLBuilder._initGlobalErrorHandling();
 			FLBuilder._initPostLock();
@@ -358,10 +394,11 @@
 			FLBuilder._setupEmptyLayout();
 			FLBuilder._highlightEmptyCols();
 			FLBuilder._checkEnv();
-			FLBuilder._initColorScheme();
+			FL.Builder.utils.colorScheme.init();
 
 			FLBuilder.addHook('didInitUI', FLBuilder._showTourOrTemplates.bind(FLBuilder) );
 			FLBuilder.addHook('endEditingSession', FLBuilder._doStats.bind(this) );
+			FLBuilder.addHook('didSaveLayoutSettingsComplete', FLBuilder._reloadIfPostSettingsChanged);
 
 			FLBuilder.triggerHook('init');
 		},
@@ -399,7 +436,7 @@
 		_initSanityChecks: function() {
 			if ( FLBuilderConfig.uploadPath && typeof FLBuilderLayout === 'undefined' ) {
 				url = '<a href="' + FLBuilderConfig.uploadUrl + '">wp-admin -> Settings -> Media</a>';
-				FLBuilder.alert( '<strong>Critcal Error</strong><p style="font-size:15px;">Please go to ' + url + ' and make sure uploads folder settings is blank</p>');
+				FLBuilder.alert( '<strong>Critical Error</strong><p style="font-size:15px;">Please go to ' + url + ' and make sure uploads folder settings is blank</p>');
 				$('.fl-builder-alert-close', window.parent.document).hide()
 			}
 		},
@@ -444,6 +481,16 @@
 			}
 		},
 
+		_heartbeatError: function( e, data ) {
+			if ( typeof data['wp-auth-check'] !== 'undefined' ) {
+				if ( ! data['wp-auth-check'] ) {
+					FLLightbox.closeAll();
+					FLBuilder.alert('You have been logged out. Please login to continue.<br />You will be redirected back here automatically.</p><p><button onclick="window.open(\'' + FLBuilderConfig.loginUrl + '\')" class="fl-builder-button fl-builder-button-large fl-builder-button-primary">Click to login</button></p>');
+					$('.fl-lightbox-footer').remove();
+				}
+			}
+		},
+
 		/**
 		 * Initializes html and body classes as well as the
 		 * builder content class for this post.
@@ -460,11 +507,16 @@
 			html.addClass( 'fl-builder-edit' );
 			body.addClass( 'fl-builder' );
 
+			if ( FLBuilderConfig.isBBExtension ) {
+				html.addClass( 'fl-builder-asst-extension' );
+			}
+
 			if ( FLBuilderConfig.simpleUi ) {
 				body.addClass( 'fl-builder-simple' );
 			}
 
 			FLBuilder._contentClass = '.fl-builder-content-' + FLBuilderConfig.postId;
+			FLBuilder._sortableRootClass = FLBuilder._contentClass;
 
 			$( FLBuilder._contentClass ).addClass( 'fl-builder-content-editing' );
 		},
@@ -508,8 +560,7 @@
 		{
 			var scrollers = $('.fl-nanoscroller', window.parent.document).nanoScroller({
 				documentContext: window.parent.document,
-				alwaysVisible: true,
-				preventPageScrolling: true,
+				alwaysVisible: false,
 				paneClass: 'fl-nanoscroller-pane',
 				sliderClass: 'fl-nanoscroller-slider',
 				contentClass: 'fl-nanoscroller-content'
@@ -540,7 +591,7 @@
 		{
 			var defaults = {
 				frame: null,
-				appendTo: FLBuilder._contentClass,
+				appendTo: FLBuilder._sortableRootClass,
 				scroll: true,
 				cursor: 'move',
 				cursorAt: {
@@ -554,7 +605,8 @@
 				change: FLBuilder._blockDragChange,
 				stop: FLBuilder._blockDragStop,
 				placeholder: 'fl-builder-drop-zone',
-				tolerance: 'intersect'
+				tolerance: 'intersect',
+				cancel: '.fl-sortable-disabled'
 			},
 			rowConnections 	  = '',
 			columnConnections = '',
@@ -567,33 +619,55 @@
 				defaults.scroll = false;
 			}
 
+			// Mark modules that have an inner children wrapper.
+			$( FLBuilder._sortableRootClass + ' [data-children-wrapper]' ).each( function() {
+				$( this ).closest( '.fl-module' ).attr( 'data-has-children-wrapper', 'true' )
+			} );
+
 			// Module Connections.
 			if ( 'row' == FLBuilderConfig.userTemplateType )  {
-				moduleConnections = FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target, ' +
-							  		FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-content';
+				moduleConnections = FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target, ' +
+							  		FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-content, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-module[data-accepts]:not([data-has-children-wrapper]):not(:has(> .fl-module-content)), ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-module[data-accepts]:not([data-has-children-wrapper]) > .fl-module-content, ' +
+									FLBuilder._sortableRootClass + ' [data-children-wrapper], ' + 
+									FLBuilder._sortableRootClass + '[data-children-wrapper]';
 			}
 			else if ( 'column' == FLBuilderConfig.userTemplateType ) {
-				moduleConnections = FLBuilder._contentClass + ' .fl-col-group-drop-target, ' +
-			                        FLBuilder._contentClass + ' .fl-col-drop-target, ' +
-			                        FLBuilder._contentClass + ' .fl-col-content';
+				moduleConnections = FLBuilder._sortableRootClass + ' .fl-col-group-drop-target, ' +
+			                        FLBuilder._sortableRootClass + ' .fl-col-drop-target, ' +
+			                        FLBuilder._sortableRootClass + ' .fl-col-content, ' +
+									FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]):not(:has(> .fl-module-content)), ' +
+									FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]) > .fl-module-content, ' +
+									FLBuilder._sortableRootClass + ' [data-children-wrapper], ' + 
+									FLBuilder._sortableRootClass + '[data-children-wrapper]';
+			}
+			else if ( 'module' == FLBuilderConfig.userTemplateType ) {
+				moduleConnections = FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]):not(:has(> .fl-module-content)), ' +
+									FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]) > .fl-module-content, ' +
+									FLBuilder._sortableRootClass + ' [data-children-wrapper]';
 			}
 			else {
-				moduleConnections = FLBuilder._contentClass + ' .fl-row-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target, ' +
-							  		FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col:not(.fl-builder-node-loading):not(.fl-node-global) .fl-col-content';
+				moduleConnections = FLBuilder._sortableRootClass + ' .fl-row-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target, ' +
+							  		FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col:not(.fl-builder-node-loading):not(.fl-node-global) .fl-col-content, ' +
+									FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]):not(:has(> .fl-module-content)):not(.fl-node-global), ' +
+									FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]):not(.fl-node-global) > .fl-module-content, ' +
+									FLBuilder._sortableRootClass + ' :not(.fl-node-global) [data-children-wrapper], ' + 
+									FLBuilder._sortableRootClass + '[data-children-wrapper]';
 			}
 
 			// Column Connections.
 			if ( 'row' == FLBuilderConfig.userTemplateType )  {
-				columnConnections = FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
+				columnConnections = FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
 			}
 			else {
-				columnConnections = FLBuilder._contentClass + ' .fl-row-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-									FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
+				columnConnections = FLBuilder._sortableRootClass + ' .fl-row-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+									FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
 			}
 
 			// Row Connections.
@@ -601,13 +675,13 @@
 				rowConnections = moduleConnections;
 			}
 			else if ( 'row' == FLBuilderConfig.userTemplateType )  {
-				rowConnections = FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-								 FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
+				rowConnections = FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+								 FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
 			}
 			else {
-				rowConnections = FLBuilder._contentClass + ' .fl-row-drop-target, ' +
-								 FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
-								 FLBuilder._contentClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
+				rowConnections = FLBuilder._sortableRootClass + ' .fl-row-drop-target, ' +
+								 FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-group-drop-target, ' +
+								 FLBuilder._sortableRootClass + ' .fl-row:not(.fl-builder-node-loading) .fl-col-drop-target';
 			}
 
 			// Row layouts from the builder panel.
@@ -619,7 +693,7 @@
 
 			// Row templates from the builder panel.
 			$('.fl-builder-row-templates', window.parent.document).sortable($.extend({}, defaults, {
-				connectWith: FLBuilder._contentClass + ' .fl-row-drop-target',
+				connectWith: FLBuilder._sortableRootClass + ' .fl-row-drop-target',
 				items: '.fl-builder-block-row-template:not(.fl-builder-block-disabled)',
 				stop: FLBuilder._nodeTemplateDragStop
 			}));
@@ -627,7 +701,7 @@
 			// Saved rows from the builder panel.
 			$('.fl-builder-saved-rows', window.parent.document).sortable($.extend({}, defaults, {
 				cancel: '.fl-builder-node-template-actions, .fl-builder-node-template-edit, .fl-builder-node-template-delete',
-				connectWith: FLBuilder._contentClass + ' .fl-row-drop-target',
+				connectWith: FLBuilder._sortableRootClass + ' .fl-row-drop-target',
 				items: '.fl-builder-block-saved-row',
 				stop: FLBuilder._nodeTemplateDragStop
 			}));
@@ -664,7 +738,7 @@
 
 			// Rows
 			$('.fl-row-sortable-proxy', window.parent.document).sortable($.extend({}, defaults, {
-				connectWith: FLBuilder._contentClass + ' .fl-row-drop-target',
+				connectWith: FLBuilder._sortableRootClass + ' .fl-row-drop-target',
 				helper: FLBuilder._rowDragHelper,
 				start: FLBuilder._rowDragStart,
 				stop: FLBuilder._rowDragStop
@@ -686,15 +760,59 @@
 				stop: FLBuilder._moduleDragStop
 			}));
 
-			$(FLBuilder._contentClass + ' .fl-col-content').sortable($.extend({}, defaults, {
+			// Modules and groups in columns.
+			$(FLBuilder._sortableRootClass + ' .fl-col-content').sortable($.extend({}, defaults, {
 				cancel: '.fl-module, .fl-col-group',
 				handle: '.fl-module-sortable-proxy',
 			}));
 
+			// Modules in container modules WITHOUT a wrapper.
+			$(FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]):not(:has(> .fl-module-content))').sortable($.extend({}, defaults, {
+				cancel: '.fl-module',
+				handle: '.fl-module-sortable-proxy',
+			}));
+
+			// Modules in container modules WITH a wrapper.
+			$(FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper]) > .fl-module-content').sortable($.extend({}, defaults, {
+				cancel: '.fl-module',
+				handle: '.fl-module-sortable-proxy',
+			}));
+
+			// Modules in container modules WITH a CHILD wrapper.
+			$(FLBuilder._sortableRootClass + ' [data-children-wrapper]').sortable($.extend({}, defaults, {
+				cancel: '.fl-module',
+				handle: '.fl-module-sortable-proxy',
+			}));
+
 			// Drop targets
-			$(FLBuilder._contentClass + ' .fl-row-drop-target').sortable( defaults );
-			$(FLBuilder._contentClass + ' .fl-col-group-drop-target').sortable( defaults );
-			$(FLBuilder._contentClass + ' .fl-col-drop-target').sortable( defaults );
+			$(FLBuilder._sortableRootClass + ' .fl-row-drop-target').sortable( defaults );
+			$(FLBuilder._sortableRootClass + ' .fl-col-group-drop-target').sortable( defaults );
+			$(FLBuilder._sortableRootClass + ' .fl-col-drop-target').sortable( defaults );
+
+			FLBuilder.triggerHook( 'didInitSortables' );
+		},
+
+		/**
+		 * Sets the root class for jQuery sortables in the layout.
+		 * 
+		 * @since 2.11
+		 * @param {String} sortableRootClass 
+		 */
+		setSortableRootClass: function( sortableRootClass ) {
+			FLBuilder.resetSortableRootClass();
+			FLBuilder._sortableRootClass = sortableRootClass;
+            FLBuilder._initSortables();
+		},
+
+		/**
+		 * Resets the root class for jQuery sortables in the layout
+		 * to the builder's content class.
+		 * 
+		 * @since 2.11
+		 */
+		resetSortableRootClass: function() {
+			FLBuilder._sortableRootClass = FLBuilder._contentClass;
+            FLBuilder._initSortables();
 		},
 
 		/**
@@ -734,17 +852,29 @@
 		 */
 		_bindEvents: function()
 		{
-			var isTouch = FLBuilderLayout._isTouch();
-
 			/* Links */
-			$excludedLinks = $('.fl-builder-bar a, .fl-builder--content-library-panel a, .fl-page-nav .nav a'); // links in ui shouldn't be disabled.
-			$('a').not($excludedLinks).on('click', FLBuilder._preventDefault);
-			$('.fl-page-nav .nav a').on('click', FLBuilder._headerLinkClicked);
-			$('body').on( 'click', '.fl-builder-content a', FLBuilder._preventDefault);
-			$('body').on( 'mouseup', 'button.fl-builder-button', this._buttonMouseUp.bind(this) );
+			if ( ! $( 'body' ).hasClass( 'wp-admin' ) ) {
+				var $excludedLinks = $( FLBuilder._uiLinkSelector ); // links in ui shouldn't be disabled.
+				$('a').not($excludedLinks).on('click', FLBuilder._preventDefault);
+				$('.fl-page-nav .nav a').on('click', FLBuilder._headerLinkClicked);
+				$('body').on( 'click', '.fl-builder-content a', FLBuilder._preventDefault);
+				$('body').on( 'mouseup', 'button.fl-builder-button', this._buttonMouseUp.bind(this) );
+
+				// Neither bind above reliably catches a link that is rendered after the
+				// editing session starts. The direct bind only sees anchors that exist
+				// at init, and the delegated one resolves its match by walking up from
+				// the clicked node — which fails when that node leaves the document
+				// mid-dispatch, as it does when the inline editor sets up TinyMCE on the
+				// module being clicked. Nothing then cancels the click and the browser
+				// navigates this frame to the link, taking the builder with it. Doing it
+				// in the capture phase happens before any of that. (#5698)
+				document.addEventListener( 'click', FLBuilder._preventLinkNavigation, true );
+			}
 
 			/* Heartbeat */
 			$(document).on('heartbeat-tick', FLBuilder._initPostLock);
+			$(document).on('heartbeat-tick', FLBuilder._heartbeatError);
+
 
 			/* Unload Warning */
 			$(window.parent).on('beforeunload', FLBuilder._warnBeforeUnload);
@@ -766,7 +896,7 @@
 			/* Actions Lightbox */
 			$('body', window.parent.document).on( 'click', '.fl-builder-actions .fl-builder-cancel-button', FLBuilder._cancelButtonClicked);
 
-			/* Tools Actions */
+			/* Layout and Global Settings */
 			$('body', window.parent.document).on( 'click', '.fl-builder-layout-settings .fl-builder-settings-save', FLBuilder._saveLayoutSettingsClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-layout-settings .fl-builder-settings-cancel', FLBuilder._cancelLayoutSettingsClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-global-settings .fl-builder-settings-save', FLBuilder._saveGlobalSettingsClicked);
@@ -777,6 +907,7 @@
 			$('body', window.parent.document).on( 'click', '.fl-user-template-edit', FLBuilder._editUserTemplateClicked);
 			$('body', window.parent.document).on( 'click', '.fl-user-template-delete', FLBuilder._deleteUserTemplateClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-template-replace-button', FLBuilder._templateReplaceClicked);
+			$('body', window.parent.document).on( 'click', '.fl-builder-template-prepend-button', FLBuilder._templatePrependClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-template-append-button', FLBuilder._templateAppendClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-template-actions .fl-builder-cancel-button', FLBuilder._templateCancelClicked);
 
@@ -790,89 +921,8 @@
 			/* Alert Lightbox */
 			$('body', window.parent.document).on( 'click', '.fl-builder-alert-close', FLBuilder._alertClose);
 
-			/* General Overlays */
-			$('body').on( 'contextmenu', '.fl-block-overlay', FLBuilder._onContextmenu);
-
-			/* Overlay Submenus */
-			$('body').on( 'click touchend', '.fl-builder-has-submenu', FLBuilder._submenuParentClicked);
-			$('body').on( 'mouseenter', '.fl-builder-submenu-hover', FLBuilder._hoverMenuParentMouseEnter);
-			$('body').on( 'mouseleave', '.fl-builder-submenu-hover', FLBuilder._hoverMenuParentMouseLeave);
-			$('body').on( 'click touchend', '.fl-builder-has-submenu a', FLBuilder._submenuChildClicked);
-			$('body').on( 'mouseenter', '.fl-builder-submenu', FLBuilder._submenuMouseenter);
-			$('body').on( 'mouseleave', '.fl-builder-submenu', FLBuilder._submenuMouseleave);
-			$('body').on( 'mouseenter', '.fl-builder-submenu .fl-builder-has-submenu', FLBuilder._submenuNestedParentMouseenter);
-
-			/* Rows */
-			$('body').on( 'click touchend', '.fl-row-overlay .fl-block-remove', FLBuilder._deleteRowClicked);
-			$('body').on( 'click touchend', '.fl-row-overlay .fl-block-copy', FLBuilder._rowCopyClicked);
-			$('body').on( 'mousedown', '.fl-row-overlay .fl-block-move', FLBuilder._rowDragInit);
-			$('body').on( 'touchstart', '.fl-row-overlay .fl-block-move', FLBuilder._rowDragInitTouch);
-			$('body').on( 'click touchend', '.fl-row-overlay .fl-block-settings', FLBuilder._rowSettingsClicked);
-			$('body').on( 'click touchend', '.fl-row-quick-copy', FLBuilder._rowCopySettingsClicked);
-			$('body').on( 'click touchend', '.fl-row-quick-paste', FLBuilder._rowPasteSettingsClicked);
-			$('body', window.parent.document).on( 'click', '.fl-builder-row-settings .fl-builder-settings-save', FLBuilder._saveSettings);
-
-			// Row touch or mouse specific events.
-			if ( isTouch ) {
-				$('body').on( 'touchend', '.fl-row-overlay', FLBuilder._rowSettingsClicked);
-			} else {
-				$('body').on( 'click', '.fl-row-overlay', FLBuilder._rowSettingsClicked);
-			}
-
-			/* Rows Submenu */
-			$('body').on( 'click touchend', '.fl-block-col-submenu .fl-block-row-reset', FLBuilder._resetRowWidthClicked);
-
-			/* Columns */
-			$('body').on( 'mousedown', '.fl-col-overlay .fl-block-move', FLBuilder._colDragInit);
-			$('body').on( 'touchstart', '.fl-col-overlay .fl-block-move', FLBuilder._colDragInitTouch);
-			$('body').on( 'click touchend', '.fl-block-col-copy', FLBuilder._copyColClicked);
-			$('body').on( 'click touchend', '.fl-col-overlay .fl-block-remove', FLBuilder._deleteColClicked);
-			$('body').on( 'click touchend', '.fl-col-overlay .fl-block-settings', FLBuilder._colSettingsClicked);
-			$('body').on( 'click touchend', '.fl-col-quick-copy', FLBuilder._colCopySettingsClicked);
-			$('body').on( 'click touchend', '.fl-col-quick-paste', FLBuilder._colPasteSettingsClicked);
-			$('body', window.parent.document).on( 'click', '.fl-builder-col-settings .fl-builder-settings-save', FLBuilder._saveSettings);
-
-			// Column touch or mouse specific events.
-			if ( isTouch ) {
-				$('body').on( 'touchend', '.fl-col-overlay', FLBuilder._colSettingsClicked);
-			} else {
-				$('body').on( 'click', '.fl-col-overlay', FLBuilder._colSettingsClicked);
-			}
-
-			/* Columns Submenu */
-			$('body').on( 'mousedown', '.fl-block-col-submenu .fl-block-col-move', FLBuilder._colDragInit);
-			$('body').on( 'touchstart', '.fl-block-col-submenu .fl-block-col-move', FLBuilder._colDragInitTouch);
-			$('body').on( 'click touchend', '.fl-block-col-submenu .fl-block-col-edit', FLBuilder._colSettingsClicked);
-			$('body').on( 'click touchend', '.fl-block-col-submenu .fl-block-col-delete', FLBuilder._deleteColClicked);
-			$('body').on( 'click touchend', '.fl-block-col-submenu .fl-block-col-reset', FLBuilder._resetColumnWidthsClicked);
-			$('body').on( 'mouseenter', '.fl-block-col-submenu li', FLBuilder._showColHighlightGuide);
-			$('body').on( 'mouseleave', '.fl-block-col-submenu li', FLBuilder._removeColHighlightGuides);
-
-			/* Columns Submenu (Parent Column) */
-			$('body').on( 'mousedown', '.fl-block-col-submenu .fl-block-col-move-parent', FLBuilder._colDragInit);
-			$('body').on( 'touchstart', '.fl-block-col-submenu .fl-block-col-move-parent', FLBuilder._colDragInitTouch);
-			$('body').on( 'click touchend', '.fl-block-col-submenu .fl-block-col-edit-parent', FLBuilder._colSettingsClicked);
-
-			/* Modules */
-			$('body').on( 'click touchend', '.fl-module-overlay .fl-block-remove', FLBuilder._deleteModuleClicked);
-			$('body').on( 'click touchend', '.fl-module-overlay .fl-block-copy', FLBuilder._moduleCopyClicked);
-			$('body').on( 'mousedown', '.fl-module-overlay .fl-block-move', FLBuilder._moduleDragInit);
-			$('body').on( 'touchstart', '.fl-module-overlay .fl-block-move', FLBuilder._moduleDragInitTouch);
-			$('body').on( 'click touchend', '.fl-module-overlay .fl-block-settings', FLBuilder._moduleSettingsClicked);
-			$('body').on( 'click touchend', '.fl-module-quick-copy', FLBuilder._moduleCopySettingsClicked);
-			$('body').on( 'click touchend', '.fl-module-quick-paste', FLBuilder._modulePasteSettingsClicked);
-			$('body').on( 'click touchend', '.fl-module-overlay .fl-block-col-settings', FLBuilder._colSettingsClicked);
-			$('body', window.parent.document).on( 'click', '.fl-builder-module-settings .fl-builder-settings-save', FLBuilder._saveModuleClicked);
-
-			// Module touch or mouse specific events.
-			if ( isTouch ) {
-				$('body').on( 'touchend', '.fl-module-overlay', FLBuilder._moduleSettingsClicked);
-			} else {
-				$('body').on( 'click', '.fl-module-overlay', FLBuilder._moduleSettingsClicked);
-			}
-
 			/* Node Templates */
-			$('body', window.parent.document).on( 'click', '.fl-builder-settings-save-as', FLBuilder._showNodeTemplateSettings);
+			$('body', window.parent.document).on( 'click', '.fl-builder-settings-save-as', FLBuilder._nodeSaveAsClicked);
 			$('body', window.parent.document).on( 'click', '.fl-builder-node-template-settings .fl-builder-settings-save', FLBuilder._saveNodeTemplate);
 
 			/* Settings */
@@ -933,9 +983,9 @@
 			$('body', window.parent.document).on( 'click', '.fl-link-field-search-cancel', FLBuilder._linkFieldSelectCancelClicked);
 
 			/* Loop Settings Fields */
-			$('body', window.parent.document).on( 'change', '.fl-loop-data-source-select select[name=data_source]', FLBuilder._loopDataSourceChange);
-			$('body', window.parent.document).on( 'change', '.fl-custom-query select[name=post_type]', FLBuilder._customQueryPostTypeChange);
-			$('body', window.parent.document).on( 'change', '.fl-custom-query select[name="post_type[]"]', FLBuilder._customQueryPostTypesChange);
+			$('body', window.parent.document).on( 'change', '.fl-loop-data-source-select select[name $= "data_source" ]', FLBuilder._loopDataSourceChange);
+			$('body', window.parent.document).on( 'change', '.fl-custom-query select[name $= "post_type" ]', FLBuilder._customQueryPostTypeChange);
+			$('body', window.parent.document).on( 'change', '.fl-custom-query select[name $= "post_type[]" ]', FLBuilder._customQueryPostTypesChange);
 
 			/* Text Fields - Add Predefined Value Selector */
 			$('body', window.parent.document).on( 'change', '.fl-text-field-add-value', FLBuilder._textFieldAddValueSelectChange);
@@ -947,6 +997,9 @@
 			// Live Preview
 			FLBuilder.addHook( 'didCompleteAJAX', FLBuilder._refreshSettingsPreviewReference );
 			FLBuilder.addHook( 'didRenderLayoutComplete', FLBuilder._refreshSettingsPreviewReference );
+
+			// Resolve video attachment filenames on form init
+			FLBuilder.addHook( 'settings-form-init', FLBuilder._resolveVideoFieldAttachments );
 		},
 
 		/**
@@ -958,6 +1011,7 @@
 			$('a').off('click', FLBuilder._preventDefault);
 			$('.fl-page-nav .nav a').off('click', FLBuilder._headerLinkClicked);
 			$('body').undelegate('.fl-builder-content a', 'click', FLBuilder._preventDefault);
+			document.removeEventListener( 'click', FLBuilder._preventLinkNavigation, true );
 		},
 
 		/**
@@ -969,63 +1023,7 @@
 			$('a').on('click', FLBuilder._preventDefault);
 			$('.fl-page-nav .nav a').on('click', FLBuilder._headerLinkClicked);
 			$('body').on( 'click', '.fl-builder-content a', FLBuilder._preventDefault);
-		},
-
-		/**
-		 * Binds the events for overlays that appear when
-		 * mousing over a row, column or module.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _bindOverlayEvents
-		 */
-		_bindOverlayEvents: function()
-		{
-			var content = $(FLBuilder._contentClass);
-
-			content.on( 'mouseenter touchstart', '.fl-row', FLBuilder._rowMouseenter);
-			content.on( 'mouseleave', '.fl-row', FLBuilder._rowMouseleave);
-			content.on( 'mouseleave', '.fl-row-overlay', FLBuilder._rowMouseleave);
-			content.on( 'mouseenter touchstart', '.fl-col', FLBuilder._colMouseenter);
-			content.on( 'mouseleave', '.fl-col', FLBuilder._colMouseleave);
-			content.on( 'mouseenter touchstart', '.fl-module', FLBuilder._moduleMouseenter);
-			content.on( 'mouseleave', '.fl-module', FLBuilder._moduleMouseleave);
-		},
-
-		/**
-		 * Unbinds the events for overlays that appear when
-		 * mousing over a row, column or module.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _destroyOverlayEvents
-		 */
-		_destroyOverlayEvents: function()
-		{
-			var content = $(FLBuilder._contentClass);
-
-			content.undelegate('.fl-row', 'mouseenter touchstart', FLBuilder._rowMouseenter);
-			content.undelegate('.fl-row', 'mouseleave', FLBuilder._rowMouseleave);
-			content.undelegate('.fl-row-overlay', 'mouseleave', FLBuilder._rowMouseleave);
-			content.undelegate('.fl-col', 'mouseenter touchstart', FLBuilder._colMouseenter);
-			content.undelegate('.fl-col', 'mouseleave', FLBuilder._colMouseleave);
-			content.undelegate('.fl-module', 'mouseenter touchstart', FLBuilder._moduleMouseenter);
-			content.undelegate('.fl-module', 'mouseleave', FLBuilder._moduleMouseleave);
-		},
-
-		/**
-		 * Hides overlays when the contextmenu event is fired on them.
-		 * This allows us to inspect the actual node in the console
-		 * instead of getting the overlay.
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _onContextmenu
-		 * @param {Object} e The event object.
-		 */
-		_onContextmenu: function( e )
-		{
-		    $( this ).hide();
+			document.addEventListener( 'click', FLBuilder._preventLinkNavigation, true );
 		},
 
 		/**
@@ -1038,6 +1036,41 @@
 		 */
 		_preventDefault: function( e )
 		{
+			e.preventDefault();
+		},
+
+		/**
+		 * Links that belong to the builder UI and keep working while editing.
+		 *
+		 * @since 3.0
+		 * @access private
+		 * @property {String} _uiLinkSelector
+		 */
+		_uiLinkSelector: '.fl-builder-bar a, .fl-builder--content-library-panel a, .fl-page-nav .nav a',
+
+		/**
+		 * Stops a click on a link in the layout from navigating the frame the
+		 * builder is running in. Bound in the capture phase, so it runs before
+		 * any handler on the link itself and before the click can be routed by
+		 * a delegated handler, which is what makes it hold for links rendered
+		 * after the editing session started. UI links are left alone, matching
+		 * the exclusions used by the binds in _bindEvents.
+		 *
+		 * @since 3.0
+		 * @access private
+		 * @method _preventLinkNavigation
+		 * @param {Object} e The event object.
+		 */
+		_preventLinkNavigation: function( e )
+		{
+			var link = e.target && e.target.closest ? e.target.closest( 'a' ) : null;
+
+			if ( ! link || ! link.getAttribute( 'href' ) ) {
+				return;
+			} else if ( link.matches( FLBuilder._uiLinkSelector ) ) {
+				return;
+			}
+
 			e.preventDefault();
 		},
 
@@ -1098,7 +1131,7 @@
 				colSettings     = $('.fl-builder-col-settings', window.parent.document).length > 0,
 				moduleSettings  = $('.fl-builder-module-settings', window.parent.document).length > 0;
 
-			if(rowSettings || colSettings || moduleSettings) {
+			if( ! FLBuilder.isBlockEditor() && ( rowSettings || colSettings || moduleSettings ) ) {
 				return FLBuilderStrings.unloadWarning;
 			}
 		},
@@ -1161,6 +1194,111 @@
 			alert.open( template( { feature : feature } ) );
 		},
 
+		/* Popovers
+		----------------------------------------------------------*/
+
+		/**
+		 * Hides a popover, but only when the Popover API will accept the call.
+		 *
+		 * hidePopover() throws NotSupportedError on an element that carries no
+		 * popover attribute. Every caller in the builder sits inside a loop driven
+		 * by a body mouse handler, and neither jQuery's .each() nor a for..in
+		 * catches, so a single unhidable element aborts the sweep and strands every
+		 * remaining overlay — module editing then dies page-wide. (#5558)
+		 *
+		 * @since 2.11
+		 * @access private
+		 * @method _hidePopover
+		 * @param {HTMLElement} element The element to hide. Absent is not an error.
+		 * @return {Boolean} Whether hidePopover() was called.
+		 */
+		_hidePopover: function( element )
+		{
+			if ( ! element || 'function' !== typeof element.hidePopover ) {
+				return false;
+			}
+
+			// A missing attribute is exactly the spec's "no popover state", which is
+			// the whole of the NotSupportedError condition — every present value
+			// maps to a real state, so there is nothing to parse. The known source
+			// is a #tiptip_holder created by another plugin's copy of jQuery
+			// tipTip, which BB's unscoped lookup then finds; ours always carries
+			// popover="auto", and every overlay template hardcodes popover="manual".
+			//
+			// Deliberately not also checking :popover-open. Hiding a popover that
+			// is already hidden stopped throwing in whatwg/html#9142, and BB's own
+			// tipTip fork has been calling showPopover() on an already-showing
+			// holder in shipped code without incident, which is field evidence that
+			// no engine BB supports still has the old behavior.
+			if ( ! element.hasAttribute( 'popover' ) ) {
+				return false;
+			}
+
+			element.hidePopover();
+
+			return true;
+		},
+
+		/**
+		 * Shows a popover, but only when the Popover API will accept the call.
+		 *
+		 * The mirror of _hidePopover, and it exists so the two halves state one
+		 * policy instead of two: no Popover API call anywhere in the builder may
+		 * throw out of a mousemove-driven sweep. _hidePopover skips on an engine
+		 * with no Popover API; without this, showPopover() still threw there,
+		 * from inside _appendOverlay — the same aborted-creation path #5558 is
+		 * about, one step earlier, leaving the hide-side guards unreachable.
+		 *
+		 * What skipping buys is narrower than "it still works", and the two
+		 * callers differ:
+		 *
+		 * - #tiptip_holder genuinely degrades: css/jquery.tiptip.css gives it its
+		 *   own position and display, so the popover attribute only bought top
+		 *   layer. Tooltips work, they can just paint behind overlays.
+		 * - An overlay does not. BB ships no position of its own for it — the UA
+		 *   [popover] rule supplies position:fixed along with the display:none,
+		 *   so without the API the element lands unpositioned in normal flow,
+		 *   and the rect _positionOverlay caches for hit-testing is wrong.
+		 *
+		 * So on such an engine the builder is still visually broken; what the
+		 * guard prevents is the throw that also kills editing page-wide for
+		 * every other node. A misplaced box beats a dead editor. The uniform
+		 * guard is also what lets any of this be tested at all: jsdom implements
+		 * no Popover API, so an unguarded call is untestable there.
+		 *
+		 * Skips silently, unlike the hide side. Its two log sites report an
+		 * anomaly found by re-querying the DOM (a foreign holder, a stray node
+		 * ID); the dominant skip here is a session-constant engine capability,
+		 * which would log on every frame, and the anomalous branch is
+		 * unreachable from both shipped callers — overlay templates hardcode
+		 * popover="manual" and the tipTip fork writes popover="auto" itself.
+		 *
+		 * @since 2.11
+		 * @access private
+		 * @method _showPopover
+		 * @param {HTMLElement} element The element to show. Absent is not an error.
+		 * @return {Boolean} Whether showPopover() was called.
+		 */
+		_showPopover: function( element )
+		{
+			if ( ! element || 'function' !== typeof element.showPopover ) {
+				return false;
+			}
+
+			// Same NotSupportedError condition as the hide side: no attribute is
+			// the spec's "no popover state". BB's own elements always carry it —
+			// overlay templates hardcode popover="manual" and our tipTip fork
+			// writes popover="auto" — so this only ever skips a foreign element,
+			// which must be left alone because popover implies display:none.
+			if ( ! element.hasAttribute( 'popover' ) ) {
+				return false;
+			}
+
+			element.showPopover();
+
+			return true;
+		},
+
 		/* TipTips
 		----------------------------------------------------------*/
 
@@ -1202,8 +1340,52 @@
 		 */
 		_hideTipTips: function()
 		{
-			$('#tiptip_holder').stop().hide();
+			var holder = $('#tiptip_holder');
+
+			holder.stop().hide();
 			$('#tiptip_holder', window.parent.document).stop().hide();
+
+			// Two reasons the holder may not be hidable, both of them #5558 one
+			// frame earlier than _removeOverlay's own guard — which this runs
+			// before, so an unguarded call here makes that guard unreachable and
+			// module editing dies page-wide either way:
+			//
+			// - It is absent. .tipTip() creates it lazily and _initTipTips skips
+			//   .tipTip() entirely on touch devices and when no tips match.
+			// - It exists but is not a popover, because another plugin's copy of
+			//   jQuery tipTip created it and this lookup is not scoped to ours.
+			FLBuilder._hidePopover( holder[0] );
+
+			// Report the second case, which the guard would otherwise make silent —
+			// and silence is what made #5558 take two rounds of stack traces to
+			// diagnose. Bounded at one line per session: there is only ever one
+			// #tiptip_holder per document, and this runs from body mouse handlers.
+			if ( holder.length && ! holder[0].hasAttribute( 'popover' ) ) {
+				FLBuilder._logForeignTipTipHolder();
+			}
+		},
+
+		/**
+		 * Reports a #tiptip_holder that another plugin's copy of jQuery tipTip
+		 * created, which BB reuses because the ID is unscoped. BB's tooltips then
+		 * work without the top layer, so inside the builder they can paint behind
+		 * module overlays — which are themselves popovers.
+		 *
+		 * Logged once per session; see _hideTipTips for why. (#5558)
+		 *
+		 * @since 2.11
+		 * @access private
+		 * @method _logForeignTipTipHolder
+		 */
+		_logForeignTipTipHolder: function()
+		{
+			if ( foreignTipTipHolderLogged ) {
+				return;
+			}
+
+			foreignTipTipHolderLogged = true;
+
+			FLBuilder.log( 'Beaver Builder: the #tiptip_holder on this page is not a popover, so it was created by another plugin\'s copy of jQuery tipTip. Beaver Builder tooltips will work but may render behind builder overlays. See issue #5558.' );
 		},
 
 		/* Submenus
@@ -1256,7 +1438,19 @@
 
 			var body    = $('body'),
 				parent  = $(this),
-				submenu = parent.find('.fl-builder-submenu');
+				menu 	= parent.find( '> .fl-builder-submenu' ),
+				open	= parent.hasClass( 'fl-builder-submenu-open' );
+
+			$( '.fl-builder-submenu' ).each( function() {
+				var timeout = $( this ).data( 'timeout' );
+				if ( 'undefined' !== typeof timeout ) {
+					clearTimeout( timeout );
+				}
+				var showTimeout = $( this ).data( 'show-timeout' );
+				if ( 'undefined' !== typeof showTimeout ) {
+					clearTimeout( showTimeout );
+				}
+			} );
 
 			// remove classes first
 			$('.fl-builder-submenu-right').removeClass('fl-builder-submenu-right');
@@ -1264,14 +1458,22 @@
 			$('.fl-row-menu-active').removeClass('fl-row-menu-active');
 
 			// determine align
-			if (parent.offset().left + submenu.width() > $(window).width()) {
+			if (parent.offset().left + menu.width() > $(window).width()) {
 				parent.addClass('fl-builder-submenu-right');
 			}
 
 			// add classes
-			parent.closest('.fl-row-overlay').addClass('fl-row-menu-active');
-			body.addClass('fl-builder-submenu-open');
-			parent.addClass('fl-builder-submenu-open');
+			if ( open ) {
+				parent.closest('.fl-row-overlay').addClass('fl-row-menu-active');
+				parent.addClass('fl-builder-submenu-open');
+				body.addClass('fl-builder-submenu-open');
+			} else {
+				menu.data( 'show-timeout', setTimeout( function() {
+					parent.closest('.fl-row-overlay').addClass('fl-row-menu-active');
+					parent.addClass('fl-builder-submenu-open');
+					body.addClass('fl-builder-submenu-open');
+				}, 250 ) ); // Slight timeout to prevent opening when mousing through overlays
+			}
 		},
 
 		/**
@@ -1283,10 +1485,20 @@
 		 * @param {Object} e The event object.
 		 */
 		_hoverMenuParentMouseLeave: function (e) {
-			// remove classes
-			$('.fl-builder-submenu-right').removeClass('fl-builder-submenu-right');
-			$('.fl-builder-submenu-open').removeClass('fl-builder-submenu-open');
-			$('.fl-row-menu-active').removeClass('fl-row-menu-active');
+			var parent  = $(this);
+			var submenu = parent.find('.fl-builder-submenu');
+			var timeout = setTimeout( function() {
+				parent.removeClass('fl-builder-submenu-right');
+				parent.removeClass('fl-builder-submenu-open');
+				parent.closest('.fl-row-overlay').removeClass('fl-row-menu-active');
+			}, 500 );
+
+			submenu.data( 'timeout', timeout );
+
+			var showTimeout = submenu.data( 'show-timeout' );
+			if ( 'undefined' !== typeof showTimeout ) {
+				clearTimeout( showTimeout );
+			}
 		},
 
 		/**
@@ -1323,10 +1535,14 @@
 			}
 
 			var menu 	= $( this ),
-				timeout = menu.data( 'timeout' );
+				timeout = menu.data( 'timeout' ),
+				showTimeout = menu.data( 'show-timeout' );
 
 			if ( 'undefined' != typeof timeout ) {
 				clearTimeout( timeout );
+			}
+			if ( 'undefined' != typeof showTimeout ) {
+				clearTimeout( showTimeout );
 			}
 		},
 
@@ -1353,6 +1569,11 @@
 
 			menu.closest('.fl-row-overlay').removeClass('fl-row-menu-active');
 			menu.data( 'timeout', timeout );
+
+			var showTimeout = menu.data( 'show-timeout' );
+			if ( 'undefined' !== typeof showTimeout ) {
+				clearTimeout( showTimeout );
+			}
 		},
 
 		/**
@@ -1367,7 +1588,7 @@
 		_submenuNestedParentMouseenter: function( e )
 		{
 			var parent = $( this );
-			var submenu = parent.find( '.fl-builder-submenu' );
+			var submenu = parent.find( '> .fl-builder-submenu' );
 			var winWidth = $( window ).width();
 			var leftSpace = parent.offset().left;
 			var rightSpace = winWidth - ( parent.width() + leftSpace );
@@ -1610,7 +1831,12 @@
 					href = href.replace( '&fl_builder', '' );
 				}
 
-				window.parent.location.href = href;
+				if ( window.parent.location.host === 'playground.wordpress.net' ) {
+					const meta = '<meta http-equiv="refresh" content="0; URL=\'' + href + '\'" />';
+					$( 'head', window.parent.document ).append( meta );
+				} else {
+					window.parent.location.href = href;
+				}
 			}
 		},
 
@@ -1773,13 +1999,7 @@
 		_saveLayoutSettingsClicked: function()
 		{
 			var form     = $( this ).closest( '.fl-builder-settings' ),
-				data     = form.serializeArray(),
-				settings = {},
-				i        = 0;
-
-			for( ; i < data.length; i++) {
-				settings[ data[ i ].name ] = data[ i ].value;
-			}
+				settings = FLBuilder._getSettings( form );
 
 			FLBuilder.showAjaxLoader();
 			FLBuilder._lightbox.close();
@@ -1825,6 +2045,46 @@
 			FLBuilder._updateLayout()
 		},
 
+		/**
+		 * Reloads the builder page when a post slug or page template change is detected.
+		 * Fires on didSaveLayoutSettingsComplete; compares submitted values against
+		 * page-load defaults so only actual changes trigger a reload.
+		 *
+		 * @since 2.10
+		 * @access private
+		 * @method _reloadIfPostSettingsChanged
+		 */
+		_reloadIfPostSettingsChanged: function( e, settings )
+		{
+			var initial = FLBuilderSettingsConfig &&
+			              FLBuilderSettingsConfig.settings &&
+			              FLBuilderSettingsConfig.settings.layout;
+
+			if ( ! initial ) {
+				return;
+			}
+
+			var slugChanged = settings.slug !== undefined &&
+			                  settings.slug !== ( initial.slug || '' );
+
+			var tplChanged  = settings.page_template !== undefined &&
+			                  settings.page_template !== ( initial.page_template || '' );
+
+			if ( ! slugChanged && ! tplChanged ) {
+				return;
+			}
+
+			if ( slugChanged ) {
+				// Navigate to the new permalink — reloading the old URL would 404.
+				FLBuilder.ajax( { action: 'get_post_permalink' }, function( response ) {
+					var data = FLBuilder._jsonParse( response );
+					window.parent.location.href = ( data && data.url ) ? data.url : window.parent.location.href;
+				} );
+			} else {
+				window.parent.location.reload( true );
+			}
+		},
+
 		/* Global Settings
 		----------------------------------------------------------*/
 
@@ -1848,7 +2108,7 @@
 			}, function() {
 				FLBuilder._layoutSettingsInitCSS();
 				FLBuilder.original_shapes = FLBuilderSettingsConfig.settings.global.shape_form;
-
+				FLBuilderResponsiveEditing._switchAllSettingsToCurrentMode();
 			} );
 		},
 
@@ -1876,7 +2136,7 @@
 				FLBuilder._lightbox.close();
 
 				// if number of global shapes has changed then refresh.
-				if ( 'undefined' != typeof FLBuilder.original_shapes && FLBuilder.original_shapes.length !== settings.shape_form.length ) {
+				if ( 'undefined' != typeof FLBuilder.original_shapes && FLBuilder.original_shapes.length !== settings.shape_form?.length ) {
 					FLBuilder._shapesEdited = true;
 				}
 			}
@@ -1898,6 +2158,24 @@
 
 			if ( FLBuilder._shapesEdited === true ) {
 				window.parent.location.reload(true);
+			}
+		},
+
+		/* Global Styles - See extensions for global styles code.
+		----------------------------------------------------------*/
+
+		/**
+		 * Shows the global builder styles lightbox when the global
+		 * styles button is clicked.
+		 *
+		 * @since 2.8
+		 */
+		_globalStylesClicked: function()
+		{
+			if ( FLBuilderConfig.lite ) {
+				FLBuilder._showProMessage( 'Global Styles' );
+			} else if ( 'undefined' !== typeof FLBuilderGlobalStyles ) {
+				FLBuilderGlobalStyles._showPanel();
 			}
 		},
 
@@ -1972,6 +2250,11 @@
 				'label': FLBuilderStrings.templateReplace
 			};
 
+			buttons[ 15 ] = {
+				'key': 'template-prepend',
+				'label': FLBuilderStrings.templatePrepend
+			};
+
 			buttons[ 20 ] = {
 				'key': 'template-append',
 				'label': FLBuilderStrings.templateAppend
@@ -1998,6 +2281,20 @@
 				FLBuilder._actionsLightbox.close();
 				FLBuilder._applyTemplate(FLBuilder._selectedTemplateId, false, FLBuilder._selectedTemplateType);
 			}
+		},
+
+		/**
+		 * Prepend a template to the current layout when the prepend
+		 * button is clicked.
+		 *
+		 * @since 3.0
+		 * @access private
+		 * @method _templatePrependClicked
+		 */
+		_templatePrependClicked: function()
+		{
+			FLBuilder._actionsLightbox.close();
+			FLBuilder._applyTemplate(FLBuilder._selectedTemplateId, '2', FLBuilder._selectedTemplateType);
 		},
 
 		/**
@@ -2028,7 +2325,7 @@
 		},
 
 		/**
-		 * Applys a template to the current layout by either appending
+		 * Applies a template to the current layout by either appending
 		 * it or replacing the current layout with it.
 		 *
 		 * @since 1.1.9
@@ -2040,11 +2337,12 @@
 		 */
 		_applyTemplate: function( id, append, type )
 		{
-			append  = typeof append === 'undefined' || ! append ? '0' : '1'
+			append  = typeof append === 'undefined' || ! append ? '0' : ( '2' === append ? '2' : '1' )
 			type    = typeof type === 'undefined' ? 'core' : type
 
 			FLBuilder._lightbox.close();
 			FLBuilder.showAjaxLoader();
+			FLBuilder.triggerHook('beforeApplyTemplate');
 
 			const actions = FL.Builder.data.getLayoutActions()
 			actions.applyTemplate( id, append, type )
@@ -2167,8 +2465,7 @@
 		{
 			var id = $(this).attr('data-id');
 
-			if($(FLBuilder._contentClass).children('.fl-row').length > 0) {
-
+			if($(FLBuilder._contentClass).children('.fl-row, .fl-module').length > 0) {
 				if(id == 'blank') {
 					if(confirm(FLBuilderStrings.changeTemplateMessage)) {
 						FLBuilder._lightbox._node.hide();
@@ -2370,7 +2667,7 @@
 				content.removeClass('fl-builder-empty');
 				content.find('.fl-builder-empty-message').remove();
 
-				if ( ! content.find( '.fl-row, .fl-builder-block' ).length ) {
+				if ( ! content.find( '.fl-row, .fl-module, .fl-builder-block' ).length ) {
 					content.addClass('fl-builder-empty');
 					content.append('<span class="fl-builder-empty-message">'+ FLBuilderStrings.emptyMessage +'</span>');
 					FLBuilder._initSortables();
@@ -2490,7 +2787,7 @@
 		 */
 		layoutHasContent: function()
 		{
-            if( $(FLBuilder._contentClass).children('.fl-row').length > 0) {
+            if( $(FLBuilder._contentClass).children('.fl-row, .fl-module').length > 0) {
                 return true;
             } else {
                 return false;
@@ -2532,14 +2829,16 @@
 		 */
 		_initDropTargets: function()
 		{
-			var notGlobal = 'row' == FLBuilderConfig.userTemplateType ? '' : ':not(.fl-node-global)',
-				rows      = $( FLBuilder._contentClass + ' .fl-row' ),
-				row       = null,
-				groups    = $( FLBuilder._contentClass + ' .fl-row' + notGlobal ).find( '.fl-col-group' ),
-				group     = null,
-				cols      = null,
-				rootCol   = 'column' == FLBuilderConfig.userTemplateType ? $( FLBuilder._contentClass + '> .fl-col' ).eq(0) : null,
-				i         = 0;
+			var notGlobal     = 'row' == FLBuilderConfig.userTemplateType ? '' : ':not(.fl-node-global)',
+				rows          = $( FLBuilder._contentClass + ' .fl-row' ),
+				row           = null,
+				groups        = $( FLBuilder._contentClass + ' .fl-row' + notGlobal ).find( '.fl-col-group' ),
+				group         = null,
+				cols          = null,
+				rootCol       = 'column' == FLBuilderConfig.userTemplateType ? $( FLBuilder._contentClass + '> .fl-col' ).eq(0) : null,
+				layoutModules = $( FLBuilder._contentClass ).find( '> .fl-module' ),
+				rowModules    = $( FLBuilder._contentClass + ' .fl-row' + notGlobal ).find( '.fl-row-content > .fl-module' ),
+				i             = 0;
 
 			// Remove old drop targets.
 			$( '.fl-col-drop-target' ).remove();
@@ -2551,25 +2850,19 @@
 			rows.prepend( '<div class="fl-drop-target fl-row-drop-target"></div>' );
 			rows.append( '<div class="fl-drop-target fl-drop-target-last fl-row-drop-target fl-row-drop-target-last"></div>' );
 
-			// Add group drop targets to empty rows.
-			for ( ; i < rows.length; i++ ) {
+			// Add drop targets to empty rows.
+			rows.find( '.fl-row-content' ).prepend( '<div class="fl-drop-target fl-col-group-drop-target fl-col-group-drop-target-empty"></div>' );
+			FLBuilder._initEmptyRowDropTargets();
 
-				row = rows.eq( i );
+			// Add drop targets to container modules in the main layout.
+			layoutModules.prepend( '<div class="fl-drop-target fl-row-drop-target"></div>' );
+			layoutModules.append( '<div class="fl-drop-target fl-drop-target-last fl-row-drop-target fl-row-drop-target-last"></div>' );
 
-				if ( 0 === row.find( '.fl-col-group' ).length ) {
-					row.find( '.fl-row-content' ).prepend( '<div class="fl-drop-target fl-col-group-drop-target"></div>' );
-				}
-			}
+			// Add drop targets to container modules in rows.
+			rowModules.append( '<div class="fl-drop-target fl-col-group-drop-target"></div>' );
+			rowModules.append( '<div class="fl-drop-target fl-drop-target-last fl-col-group-drop-target fl-col-group-drop-target-last"></div>' );
 
-			// Add drop target to root parent column.
-			if ( rootCol && 0 === groups.length ) {
-				groups = rootCol.find( '.fl-col-group' );
-
-				rootCol.append( '<div class="fl-drop-target fl-col-drop-target"></div>' );
-				rootCol.append( '<div class="fl-drop-target fl-drop-target-last fl-col-drop-target fl-col-drop-target-last"></div>' );
-			}
-
-			// Loop through the column groups.
+			// Add drop targets to column groups and columns.
 			for ( i = 0; i < groups.length; i++ ) {
 
 				group = groups.eq( i );
@@ -2584,6 +2877,31 @@
 				// Column drop targets.
 				cols.append( '<div class="fl-drop-target fl-col-drop-target"></div>' );
 				cols.append( '<div class="fl-drop-target fl-drop-target-last fl-col-drop-target fl-col-drop-target-last"></div>' );
+			}
+
+			// Add drop targets to root column of a column template.
+			if ( rootCol && 0 === groups.length ) {
+				groups = rootCol.find( '.fl-col-group' );
+
+				rootCol.append( '<div class="fl-drop-target fl-col-drop-target"></div>' );
+				rootCol.append( '<div class="fl-drop-target fl-drop-target-last fl-col-drop-target fl-col-drop-target-last"></div>' );
+			}
+		},
+
+		/**
+		 * Shows drop targets in empty rows with no content.
+		 *
+		 * @method _initEmptyRowDropTargets
+		 * @return void
+		 */
+		_initEmptyRowDropTargets: function()
+		{
+			var emptyRows = $( FLBuilder._contentClass + ' .fl-row-content:not(:has(*:visible))' );
+
+			$( '.fl-row-content-empty' ).removeClass( '.fl-row-content-empty' );
+
+			if ( emptyRows.length ) {
+				emptyRows.addClass( 'fl-row-content-empty' );
 			}
 		},
 
@@ -2618,6 +2936,9 @@
 		_blockDragInit: function( e )
 		{
 			var target        = $( e.currentTarget ),
+				content 	  = $( FLBuilder._contentClass ),
+				overlay	   	  = target.closest( '.fl-block-overlay' ),
+				nodeId        = null,
 				node          = null,
 				scrollTop     = $( window ).scrollTop(),
 				initialPos    = 0;
@@ -2629,10 +2950,11 @@
 			FLBuilder._dragInitialScrollTop = scrollTop;
 
 			// Get the node to scroll to once the node highlights have affected the body height.
-			if ( target.closest( '[data-node]' ).length > 0 ) {
+			if ( overlay.length > 0 ) {
 
 				// Set the node to a node instance being dragged.
-				node = target.closest( '[data-node]' );
+				nodeId = overlay.attr( 'data-node' );
+				node = content.find( '.fl-block-overlay-active[data-node="' + nodeId + '"]' );
 
 				// Mark this node as initialized for dragging.
 				node.addClass( 'fl-node-drag-init' );
@@ -2640,7 +2962,7 @@
 			else if ( target.hasClass( 'fl-builder-block' ) ) {
 
 				// Set the node to the first visible row instance.
-				$( '.fl-row' ).each( function() {
+				$( FLBuilder._sortableRootClass + ' .fl-row' ).each( function() {
 					if ( node === null && $( this ).offset().top - scrollTop > 0 ) {
 						node = $( this );
 					}
@@ -2655,8 +2977,7 @@
 			// Setup the UI for dragging.
 			FLBuilder._highlightRowsAndColsForDrag( target );
 			FLBuilder._adjustColHeightsForDrag();
-			FLBuilder._disableGlobalRows();
-			FLBuilder._disableGlobalCols();
+			FLBuilder._disableGlobalNodes();
 			FLBuilder._destroyOverlayEvents();
 			FLBuilder._initSortables();
 			$( 'body' ).addClass( 'fl-builder-dragging' );
@@ -2674,7 +2995,7 @@
 				scrollTo( 0, node.offset().top - initialPos );
 			}
 
-			FLBuilder.triggerHook('didInitDrag');
+			FLBuilder.triggerHook('didInitDrag', { target } );
 		},
 
 		/**
@@ -2717,9 +3038,25 @@
 				return;
 			}
 
+			// Reset flex items with a fixed width.
+			$( '.fl-sortable-fixed-width' ).css( 'max-width', '' ).removeClass( 'fl-sortable-fixed-width' );
+
 			// Find the placeholder title.
-			if(parent.hasClass('fl-col-content')) {
-				if(ui.item.hasClass('fl-builder-block-row')) {
+			if(parent.hasClass('fl-col-content') || parent.hasClass('fl-module') || parent.hasClass('fl-module-content') || parent.data('children-wrapper')) {
+
+				// Make flex items fixed width while sorting.
+				if ((/flex/).test(parent.css('display'))) {
+					ui.placeholder.hide();
+					parent.css('max-width', '');
+					parent.css('max-width', parent.outerWidth());
+					parent.addClass( 'fl-sortable-fixed-width' );
+					ui.placeholder.show();
+				}
+
+				if ((/flex/).test(parent.css('display')) && (/row|row-reverse/).test(parent.css( "flex-direction" ))) {
+					title = '';
+				}
+				else if(ui.item.hasClass('fl-builder-block-row')) {
 					title = ui.item.find('.fl-builder-block-title').text();
 				}
 				else if(ui.item.hasClass('fl-col-sortable-proxy-item')) {
@@ -2754,6 +3091,29 @@
 				else if(ui.item.hasClass('fl-row-sortable-proxy-item')) {
 					title = FLBuilderStrings.row;
 				}
+				else if(ui.item.hasClass('fl-builder-block-module') || ui.item.hasClass('fl-module-sortable-proxy-item')) {
+					var itemType = ui.item.data( 'type' );
+					var alias = ui.item.data( 'alias' );
+
+					var configFinder = function( config ) {
+						return alias === config.alias && itemType === config.slug;
+					};
+					var config = FLBuilderConfig.contentItems.module.filter( configFinder ).pop()
+						|| ( FLBuilderConfig.unlistedModules || [] ).filter( configFinder ).pop();
+
+					var accepts = config ? config.accepts : false;
+					var isTopLevel = config ? config.top_level : false;
+					var name = config ? config.name : '';
+
+					if ( ( accepts && accepts.length ) || isTopLevel ) {
+						title = name;
+					} else {
+						title = FLBuilderStrings.newRow;
+					}
+				}
+				else if(ui.item.hasClass('fl-builder-block-saved-module')) {
+					title = ui.item.find('.fl-builder-block-title').text();
+				}
 				else {
 					title = FLBuilderStrings.newRow;
 				}
@@ -2762,14 +3122,24 @@
 			// Set the placeholder title.
 			ui.placeholder.html(title);
 
+			if ( ! $( ui.item ).hasClass( 'fl-builder-block-global' ) ) {
+				$( ui.placeholder ).addClass( 'fl-builder-drop-zone-standard' );
+			}
+
 			// Add the global class?
 			if ( ui.item.hasClass( 'fl-node-global' ) ||
 				 ui.item.hasClass( 'fl-builder-block-global' ) ||
 				 $( '.fl-node-dragging' ).hasClass( 'fl-node-global' )
 			) {
-				ui.placeholder.addClass( 'fl-builder-drop-zone-global' );
+				if ( $( '.fl-node-dragging' ).data( 'dynamic-editing' ) || 
+					ui.item.hasClass( 'fl-builder-block-dynamic' ) ) {
+					ui.placeholder.addClass( 'fl-builder-drop-zone-dynamic' );
+				} else {
+					ui.placeholder.addClass( 'fl-builder-drop-zone-global' );
+				}
 			}
 			else {
+				ui.placeholder.removeClass( 'fl-builder-drop-zone-dynamic' );
 				ui.placeholder.removeClass( 'fl-builder-drop-zone-global' );
 			}
 		},
@@ -2778,7 +3148,7 @@
 		 * Callback that fires when an element that is being
 		 * dragged position changes.
 		 *
-		 * What we're doing here keeps it from appearing jumpy when draging
+		 * What we're doing here keeps it from appearing jumpy when dragging
 		 * between columns. Without this you'd see the placeholder jump into
 		 * a column position briefly when you didn't intend for it to.
 		 *
@@ -2790,6 +3160,8 @@
 		 */
 		_blockDragChange: function( e, ui )
 		{
+			FLBuilder._initEmptyRowDropTargets();
+
 			ui.placeholder.css( 'opacity', '0' );
 			ui.placeholder.animate( { 'opacity': '1' }, 100 );
 		},
@@ -2809,12 +3181,52 @@
 			var prevent              = false,
 				isRowBlock           = item.hasClass( 'fl-builder-block-row' ),
 				isCol                = item.hasClass( 'fl-col-sortable-proxy-item' ),
-				isModuleItem         = item.hasClass('fl-builder-block-module'),
+				isModule         	 = item.hasClass( 'fl-builder-block-module' ) || item.hasClass( 'fl-module-sortable-proxy-item' ),
+				isContainerModule	 = parent.data( 'accepts' ),
+				isChildrenWrapper	 = parent.data( 'children-wrapper' ),
 				isParentColGlobal    = parent.closest('.fl-col[data-template-url]').hasClass('fl-node-global'),
 				isParentCol          = parent.hasClass( 'fl-col-content' ),
 				isColTarget          = parent.hasClass( 'fl-col-drop-target' ),
+				isDisabled		  	 = parent.closest( '.fl-node-disabled' ).length > 0,
 				group                = parent.parents( '.fl-col-group:not(.fl-col-group-nested)' ),
-				nestedGroup          = parent.parents( '.fl-col-group-nested' );
+				nestedGroup          = parent.parents( '.fl-col-group-nested' ),
+				itemType			 = item.data( 'type' );
+
+			// Handle container modules.
+			if ( isContainerModule || isChildrenWrapper ) {
+				var config = FLBuilderConfig.contentItems.module.filter( config => itemType === config.slug ).pop()
+					|| ( FLBuilderConfig.unlistedModules || [] ).filter( config => itemType === config.slug ).pop();
+				var accepts = config ? config.accepts : false;
+
+				// Handle disabled container modules.
+				if ( isDisabled ) {
+					prevent = true;
+				}
+				// Prevent rows and columns in container modules.
+				else if ( isRowBlock || isCol ) {
+					prevent = true;
+				}
+				// Prevent unaccepted nodes in container modules.
+				else if ( 'object' === typeof accepts && accepts.length && ! accepts.includes( itemType ) ) {
+					prevent = true;
+				}
+			}
+
+			// Prevent modules in unaccepted parents.
+			if ( isModule && 'widget' !== itemType ) {
+				var config = FLBuilderConfig.contentItems.module.filter( config => itemType === config.slug ).pop()
+					|| ( FLBuilderConfig.unlistedModules || [] ).filter( config => itemType === config.slug ).pop();
+				var parents = config ? config.parents : false;
+				var parentType = parent.data( 'type' );
+
+				if ( 'object' === typeof parents ) {
+					if ( 0 === parents.length && ! parent.hasClass( 'fl-row-drop-target' ) ) {
+						prevent = true; // Only allow main layout if no parents are defined.
+					} else if ( parents.length && ! parents.includes( parentType ) ) {
+						prevent = true;
+					}
+				}
+			}
 
 			// Prevent columns in nested columns.
 			if ( ( isRowBlock || isCol ) && isParentCol && nestedGroup.length > 0 ) {
@@ -2855,13 +3267,18 @@
 				prevent = true;
 			}
 
-			// Prevent module from being dropped to a Global Col except when editing a column template.
-			if ( isModuleItem && isParentColGlobal && 'column' !== FLBuilderConfig.userTemplateType ) {
+			// Prevent module from being dropped to a Global Col except when editing a saved column.
+			if ( isModule && isParentColGlobal && 'column' !== FLBuilderConfig.userTemplateType ) {
+				prevent = true;
+			}
+
+			// Prevent dropping into layouts rendered via shortcode.
+			if ( parent.closest( '.fl-builder-shortcode-mask-wrap' ).length ) {
 				prevent = true;
 			}
 
 			// Add the disabled class if we are preventing a sort.
-			if ( prevent ) {
+			if ( prevent && ! parent.hasClass( 'fl-builder-blocks-section-content' ) ) {
 				parent.addClass( 'fl-sortable-disabled' );
 			}
 
@@ -2903,8 +3320,7 @@
 			FLBuilder._bindOverlayEvents();
 			FLBuilder._removeEmptyRowAndColHighlights();
 			FLBuilder._highlightEmptyCols();
-			FLBuilder._enableGlobalRows();
-			FLBuilder._enableGlobalCols();
+			FLBuilder._enableGlobalNodes();
 			FLBuilder._setupEmptyLayout();
 			$( 'body' ).removeClass( 'fl-builder-dragging' );
 			$( 'body', window.parent.document ).removeClass( 'fl-builder-dragging' );
@@ -2930,7 +3346,7 @@
 				FLBuilder._bindOverlayEvents();
 				FLBuilder._removeEmptyRowAndColHighlights();
 				FLBuilder._highlightEmptyCols();
-				FLBuilder._enableGlobalRows();
+				FLBuilder._enableGlobalNodes();
 				FLBuilder._setupEmptyLayout();
 				$( 'body' ).removeClass( 'fl-builder-dragging' );
 				$( 'body', window.parent.document ).removeClass( 'fl-builder-dragging' );
@@ -2972,6 +3388,61 @@
 		},
 
 		/**
+		 * Moves a node up a position within its parent.
+		 *
+		 * @since 2.8
+		 */
+		_moveNodeUpClicked: function( e )
+		{
+			var node = $( e.target ).closest( '[data-node]' );
+			var nodeId = node.attr( 'data-node' );
+			var data = FL.Builder.data.getNode( nodeId );
+			var position = data.position - 1;
+			var upBtn = node.find( '.fl-block-move-up' ).first();
+			var downBtn = node.find( '.fl-block-move-down' ).first();
+
+			if ( position <= 0 ) {
+				upBtn.addClass( 'fl-builder-submenu-disabled' );
+			} else {
+				upBtn.removeClass( 'fl-builder-submenu-disabled' );
+			}
+
+			downBtn.removeClass( 'fl-builder-submenu-disabled' );
+
+			FLBuilder._reorderNode( nodeId, position );
+			FLBuilder._selectNodeOverlay( node, false );
+			FL.Builder.data.updateNode( nodeId, { ...data, position } );
+		},
+
+		/**
+		 * Moves a node down a position within its parent.
+		 *
+		 * @since 2.8
+		 */
+		_moveNodeDownClicked: function( e )
+		{
+			var node = $( e.target ).closest( '[data-node]' );
+			var nodeId = node.attr( 'data-node' );
+			var data = FL.Builder.data.getNode( nodeId );
+			var position = data.position + 1;
+			var upBtn = node.find( '.fl-block-move-up' ).first();
+			var downBtn = node.find( '.fl-block-move-down' ).first();
+			var parentChildren = node.parent().find( '> [data-node]' );
+
+			if ( position >= parentChildren.length - 1 ) {
+				downBtn.addClass( 'fl-builder-submenu-disabled' );
+			} else {
+				downBtn.removeClass( 'fl-builder-submenu-disabled' );
+			}
+
+			upBtn.removeClass( 'fl-builder-submenu-disabled' );
+
+			FLBuilder._reorderNode( nodeId, position );
+			FLBuilder._selectNodeOverlay( node, false );
+			FL.Builder.data.updateNode( nodeId, { ...data, position } );
+		},
+
+		/**
 		 * Moves a node to a new parent.
 		 *
 		 * @since 1.9
@@ -2984,6 +3455,9 @@
 		_moveNode: function( newParent, nodeId, position )
 		{
 			const actions = FL.Builder.getActions()
+			const node = $( '.fl-node-' + nodeId )
+
+			node.attr( 'data-parent', newParent )
 			actions.moveNode( nodeId, position, newParent )
 		},
 
@@ -3003,341 +3477,293 @@
 			FLBuilder.triggerHook( hook, data );
 		},
 
+		/* Generic Node Methods
+		----------------------------------------------------------*/
+
 		/**
-		 * Removes all node overlays and hides any tooltip helpies.
+		 * Returns a JQuery reference to the HTMLElement for particular node.
 		 *
-		 * @since 1.0
+		 * @since 2.5
 		 * @access private
-		 * @method _removeAllOverlays
+		 * @method _getjQueryElement
+		 * @return {JQuery} dom reference.
 		 */
-		_removeAllOverlays: function()
-		{
-			FLBuilder._removeRowOverlays();
-			FLBuilder._removeColOverlays();
-			FLBuilder._removeColHighlightGuides();
-			FLBuilder._removeModuleOverlays();
-			FLBuilder._hideTipTips();
-			FLBuilder._closeAllSubmenus();
+		_getJQueryElement: function( id ) {
+
+			return $( FLBuilder._contentClass ).find( '[data-node="' + id + '"]' )
 		},
 
 		/**
-		 * Appends a node action overlay to the layout.
+		 * Whether an element the builder matched as a node really is a layout
+		 * node, rather than markup that merely carries the class.
 		 *
-		 * @since 1.6.3.3
+		 * The row, column and module handlers are all delegated on class alone
+		 * (.fl-row, .fl-col, .fl-module), so anything inside a module's *content*
+		 * carrying one of those classes matches first — delegation is
+		 * innermost-first — and reaches a handler that then reads node data off
+		 * it. Pasted builder markup in an HTML or Text field is the usual source.
+		 *
+		 * data-node is the test because the PHP that renders a node writes the
+		 * class and the attribute together — for modules, both sit inside the
+		 * same `if ( $module->node )` branch — so a real node never has one
+		 * without the other. The CSS already leans on this: the breakpoint
+		 * selectors in class-fl-builder.php are written .fl-module[data-node] for
+		 * exactly this reason.
+		 *
+		 * Callers bail rather than stop the event, so it keeps bubbling to the
+		 * real node that contains the stray — clicking inside an HTML module
+		 * still opens that module's settings. (#5558)
+		 *
+		 * @since 2.11
 		 * @access private
-		 * @method _appendOverlay
-		 * @param {Object} node A jQuery reference to the node this overlay is associated with.
-		 * @param {Object} template A rendered wp.template.
-		 * @return {Object} The overlay element.
+		 * @method _isLayoutNode
+		 * @param {HTMLElement|Object} node An element or jQuery reference. Absent
+		 *                                  is not an error — an empty set is not
+		 *                                  a layout node either.
+		 * @return {Boolean}
 		 */
-		_appendOverlay: function( node, template )
+		_isLayoutNode: function( node )
 		{
-			var overlayPos 	= 0,
-				overlay 	= null,
-				isRow		= node.hasClass( 'fl-row' ),
-				nodeId = node.attr('data-node'),
-				content		= isRow ? node.find( '> .fl-row-content-wrap' ) : node.find( '> .fl-node-content' ),
-				margins 	= {
-					'top' 		: parseInt( content.css( 'margin-top' ), 10 ),
-					'bottom' 	: parseInt( content.css( 'margin-bottom' ), 10 )
-				};
-
-			// Append the template.
-			node.append( template );
-
-			// Add the active class to the node.
-			node.addClass( 'fl-block-overlay-active' );
-
-			FL.Builder.data.getOutlinePanelActions().setFocusNode( nodeId );
-
-			// Init TipTips
-			FLBuilder._initTipTips();
-
-			// Get a reference to the overlay.
-			overlay = node.find( '> .fl-block-overlay' );
-
-			// Adjust the overlay positions to account for negative margins.
-			if ( margins.top < 0 ) {
-				overlayPos = parseInt( overlay.css( 'top' ), 10 );
-				overlayPos = isNaN( overlayPos ) ? 0 : overlayPos;
-				overlay.css( 'top', ( margins.top + overlayPos ) + 'px' );
-			}
-			if ( margins.bottom < 0 ) {
-				overlayPos = parseInt( overlay.css( 'bottom' ), 10 );
-				overlayPos = isNaN( overlayPos ) ? 0 : overlayPos;
-				overlay.css( 'bottom', ( margins.bottom + overlayPos ) + 'px' );
-			}
-
-			return overlay;
+			return $( node ).is( '[data-node]' );
 		},
 
 		/**
-		 * Builds the overflow menu for an overlay if necessary.
+		 * Whether an element the builder matched as a module really is one,
+		 * rather than markup pasted straight off a rendered page.
 		 *
-		 * @since 1.9
+		 * data-node alone isn't enough here (see _isLayoutNode above) — the PHP
+		 * that renders a module writes data-node whenever the node has an ID,
+		 * but only writes data-type, data-parent, data-name and friends when
+		 * FLBuilderModel::is_builder_active() is true. A page saved and viewed
+		 * on the front end therefore carries data-node but never data-type, so
+		 * markup copied off it and pasted into an HTML/Text module passes
+		 * _isLayoutNode and reaches _showModuleSettings with an undefined type,
+		 * which throws looking up FLBuilderSettingsConfig.modules[ undefined ].
+		 * Module click/hover handlers only ever run while the builder itself is
+		 * active, so a real module in that context always has data-type. (#5597)
+		 *
+		 * Rows and columns have no equivalent builder-only attribute to test —
+		 * they keep using _isLayoutNode.
+		 *
+		 * @since 2.11
 		 * @access private
-		 * @method _buildOverlayOverflowMenu
-		 * @param {Object} overlay The overlay object.
+		 * @method _isModuleNode
+		 * @param {HTMLElement|Object} node An element or jQuery reference. Absent
+		 *                                  is not an error — an empty set is not
+		 *                                  a module node either.
+		 * @return {Boolean}
 		 */
-		_buildOverlayOverflowMenu: function( overlay )
+		_isModuleNode: function( node )
 		{
-			var header        = overlay.find( '.fl-block-overlay-header' ),
-				actions       = overlay.find( '.fl-block-overlay-actions' ),
-				hasRules	  = overlay.find( '.fl-block-has-rules' ),
-				original      = actions.data( 'original' ),
-				actionsWidth  = 0,
-				items         = null,
-				itemsWidth    = 0,
-				item          = null,
-				i             = 0,
-				visibleItems  = [],
-				overflowItems = [],
-				menuData      = [],
-				template	  = wp.template( 'fl-overlay-overflow-menu' );
+			return $( node ).is( '[data-type]' );
+		},
 
+		/**
+		 * Returns whether a node lays its children out
+		 * horizontally, vertically, or layered.
+		 *
+		 * @since 2.8
+		 * @param {Object} node
+		 */
+		_getNodeLayoutDirection: function( node )
+		{
+			var isFlex = ( /flex/ ).test( node.parent().css( 'display' ) );
+			var isFlexRow = ( /row|row-reverse/ ).test( node.parent().css( 'flex-direction' ) );
+			var isGrid = ( /grid/ ).test( node.parent().css( 'display' ) );
+			var isLayeredGrid = isGrid && '1 / 1 / -1 / -1' === node.css( 'grid-area' );
+			var isSingleColumnGrid = 1 === window.getComputedStyle( node.parent()[0] ).getPropertyValue( 'grid-template-columns' ).split( ' ' ).length;
 
-			// Use the original copy if we have one.
-			if ( undefined != original ) {
-				actions.after( original );
-				actions.remove();
-				actions = original;
-			}
-
-			// Save a copy of the original actions.
-			actions.data( 'original', actions.clone() );
-
-			// Get the actions width and items. Subtract any padding plus 2px (8px)
-			actionsWidth  = Math.floor(actions[0].getBoundingClientRect().width) - 8;
-			items         = actions.find( ' > i, > span.fl-builder-has-submenu' );
-
-			// Add the width of the visibility rules indicator if there is one.
-			if ( hasRules.length && actionsWidth + hasRules.outerWidth() > header.outerWidth() ) {
-				itemsWidth += hasRules.outerWidth();
-			}
-
-			// Find visible and overflow items.
-			for( ; i < items.length; i++ ) {
-
-				item        = items.eq( i );
-				itemsWidth += Math.floor(item[0].getBoundingClientRect().width);
-
-				if ( itemsWidth > actionsWidth ) {
-					overflowItems.push( item );
-					item.remove();
-				}
-				else {
-					visibleItems.push( item );
+			if ( isFlex && isFlexRow ) {
+				return 'horizontal';
+			} else if ( isGrid ) {
+				if ( isLayeredGrid ) {
+					return 'layered';
+				} else if ( ! isSingleColumnGrid ) {
+					return 'horizontal';
 				}
 			}
 
-			// Build the menu if we have overflow items.
-			if ( overflowItems.length > 0 ) {
+			return 'vertical';
+		},
 
-				if( visibleItems.length > 0 ) {
-					overflowItems.unshift( visibleItems.pop().remove() );
-				}
-
-				for( i = 0; i < overflowItems.length; i++ ) {
-
-					if ( overflowItems[ i ].is( '.fl-builder-has-submenu' ) ) {
-						menuData.push( {
-							type    : 'submenu',
-							label   : overflowItems[ i ].find( '.fa, .fas, .far' ).data( 'title' ),
-							submenu : overflowItems[ i ].find( '.fl-builder-submenu' )[0].outerHTML
-						} );
-					}
-					else {
-						menuData.push( {
-							type      : 'action',
-							label     : overflowItems[ i ].data( 'title' ),
-							className : overflowItems[ i ].removeClass( function( i, c ) {
-											return c.replace( /fl-block-([^\s]+)/, '' );
-										} ).attr( 'class' )
-						} );
-					}
-				}
-
-				actions.append( template( menuData ) );
-				FLBuilder._initTipTips();
+		/**
+		 * Checks if a node requires a confirmation message before deleting.
+		 *
+		 * @since 2.5
+		 * @access private
+		 * @method _needsDeleteConfirmation
+		 * @return bool
+		 */
+		_needsDeleteConfirmation: function( node ) {
+			if ( 'module' === node.type ) {
+				return true
 			}
+
+			// Otherwise check if the container has modules
+			const el = FLBuilder._getJQueryElement( node.node )
+			return el.find( '.fl-module' ).length > 0
+		},
+
+		/**
+		 * Disables global nodes during drag.
+		 *
+		 * @since 2.8
+		 */
+		_disableGlobalNodes: function()
+		{
+			if ( 'row' !== FLBuilderConfig.userTemplateType ) {
+				$( '.fl-row.fl-node-global' ).addClass( 'fl-node-disabled' );
+			}
+
+			if ( 'column' !== FLBuilderConfig.userTemplateType ) {
+				$( '.fl-row:not(.fl-node-global) .fl-col.fl-node-global' ).addClass( 'fl-node-disabled' );
+			}
+
+			let containers = $( '.fl-module.fl-node-global[data-accepts][data-template-url]' );
+
+			if ( 'module' === FLBuilderConfig.userTemplateType ) {
+				containers = containers.not( '.fl-builder-content > *' );
+			}
+
+			containers.addClass( 'fl-node-disabled' );
+		},
+
+		/**
+		 * Remove disabled global node class after drag.
+		 *
+		 * @since 2.8
+		 */
+		_enableGlobalNodes: function()
+		{
+			$( '.fl-node-disabled' ).removeClass( 'fl-node-disabled' );
+		},
+
+		/**
+		 * Called when the node duplicate overlay action is clicked.
+		 *
+		 * @since 2.8
+		 */
+		_nodeDuplicateClicked: function( e )
+		{
+			var button = $( this );
+			var nodeId = button.attr( 'data-target-node' );
+			var actions = FL.Builder.getActions();
+
+			if ( ! nodeId ) {
+				nodeId = button.parents( '[data-node]' ).attr( 'data-node' );
+			}
+
+			actions.copyNode( nodeId );
+			e.stopPropagation();
+		},
+
+		/**
+		 * Called when the node remove overlay action is clicked.
+		 *
+		 * @since 2.8
+		 */
+		_nodeRemoveClicked: function( e )
+		{
+			var button = $( this );
+			var nodeId = button.attr( 'data-target-node' );
+			var actions = FL.Builder.getActions();
+
+			if ( ! nodeId ) {
+				nodeId = button.parents( '[data-node]' ).attr( 'data-node' );
+			}
+
+			actions.deleteNode( nodeId );
+			e.stopPropagation();
+		},
+
+		/**
+		 * Called when the node global unlink overlay action is clicked.
+		 *
+		 * @since 2.10
+		 */
+		_nodeUnlinkGlobalClicked: function( e )
+		{
+			const button = $( this );
+			let nodeId = button.attr( 'data-target-node' );
+
+			if ( ! nodeId ) {
+				nodeId = button.parents( '[data-node]' ).attr( 'data-node' );
+			}
+
+			FLBuilder._nodeUnlinkGlobal( nodeId );
+		},
+
+		/**
+		 * Unlink a global node.
+		 * 
+		 * @since 2.10
+		 * @param {String} nodeId The node ID of the node.
+		 */
+		_nodeUnlinkGlobal: function( nodeId ) 
+		{
+			const actions = FL.Builder.data.getLayoutActions();
+			const { getNode } = FL.Builder.data;
+			const node = getNode( nodeId );
+			const hook = `didUnlinkGlobal${node.type.charAt(0).toUpperCase() + node.type.slice(1)}`;
+			const $node = $( '[data-node="' + nodeId + '"]' );
+			const dynamicEditing = $node.data( 'dynamic-editing' );
+
+			if ( dynamicEditing && ! confirm( FLBuilderStrings.unlinkDynamicWarning ) ) {
+				return;
+			} else if ( ! dynamicEditing && ! confirm( FLBuilderStrings.unlinkTemplateWarning ) ) {
+				return;
+			}
+
+			FLBuilder._showNodeLoading( nodeId );
+
+			const callback = response => {
+				const data = FLBuilder._jsonParse( response );
+				FLBuilder._renderLayout( data, function() {
+					FLBuilder.triggerHook( hook, {
+						newNodeId : data.nodeId,
+						oldNodeId : data.oldNodeId,
+						newNodes : data.newNodes,
+						deletedNodes : data.deletedNodes,
+						moduleType : 'module' === node.type ? node.settings.type : null
+					} );
+				} );
+			}
+
+			actions.unlinkGlobalNode( nodeId, callback );
+		},
+
+		/**
+		 * Called when the node global edit overlay action is clicked.
+		 *
+		 * @since 2.10
+		 */
+		_nodeEditTemplateClicked: function( e )
+		{
+			const button = $( this );
+			let nodeId = button.attr( 'data-target-node' );
+			
+			if ( ! nodeId ) {
+				nodeId = button.parents( '[data-node]' ).attr( 'data-node' );
+			}
+
+			FLBuilder._nodeEditTemplate( nodeId );
+		},
+
+		/**
+		 * Open a new editor to edit a global template.
+		 *
+		 * @since 2.10
+		 * @param {String} nodeId The node ID of the node.
+		 */
+		_nodeEditTemplate: function( nodeId )
+		{
+			const node = $( '[data-node="' + nodeId + '"]' );
+			const win = window.parent.open( node.attr( 'data-template-url' ) );
+			win.FLBuilderGlobalNodeId = nodeId;
 		},
 
 		/* Rows
 		----------------------------------------------------------*/
-
-		/**
-		 * Removes all row overlays from the page.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _removeRowOverlays
-		 */
-		_removeRowOverlays: function()
-		{
-			$('.fl-row').removeClass('fl-block-overlay-active');
-			$('.fl-row-overlay').remove();
-			$('.fl-module').removeClass('fl-module-adjust-height');
-			$('body').removeClass( 'fl-builder-row-resizing' );
-			FLBuilder._closeAllSubmenus();
-			FL.Builder.data.getOutlinePanelActions().setFocusNode( false );
-		},
-
-		/**
-		 * Removes all row overlays from the page.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _removeRowOverlays
-		 */
-		_disableGlobalRows: function()
-		{
-			if ( 'row' == FLBuilderConfig.userTemplateType ) {
-				return;
-			}
-
-			$('.fl-row.fl-node-global').addClass( 'fl-node-disabled' );
-		},
-
-		/**
-		 * Removes all global column overlays from the page.
-		 *
-		 * @since 2.1
-		 * @access private
-		 * @method _disableGlobalCols
-		 */
-		_disableGlobalCols: function()
-		{
-			if ( 'column' == FLBuilderConfig.userTemplateType ) {
-				return;
-			}
-
-			$('.fl-row:not(.fl-node-global) .fl-col.fl-node-global').addClass( 'fl-node-disabled' );
-		},
-
-		/**
-		 * Removes all row overlays from the page.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _removeRowOverlays
-		 */
-		_enableGlobalRows: function()
-		{
-			if ( 'row' == FLBuilderConfig.userTemplateType ) {
-				return;
-			}
-
-			$( '.fl-node-disabled' ).removeClass( 'fl-node-disabled' );
-		},
-
-		/**
-		 * Re-enable global column from the page.
-		 *
-		 * @since 2.1
-		 * @access private
-		 * @method _enableGlobalCols
-		 */
-		_enableGlobalCols: function()
-		{
-			if ( 'column' == FLBuilderConfig.userTemplateType ) {
-				return;
-			}
-
-			$( '.fl-node-disabled' ).removeClass( 'fl-node-disabled' );
-		},
-
-		/**
-		 * Shows an overlay with actions when the mouse enters a row.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _rowMouseenter
-		 */
-		_rowMouseenter: function()
-		{
-			if ( 'undefined' == typeof FLBuilderSettingsConfig.nodes ) {
-				return;
-			}
-			var row        	= $( this ),
-				id			= row.attr('data-node'),
-                rowTop     	= row.offset().top,
-                childTop   	= null,
-                overlay    	= null,
-                template   	= wp.template( 'fl-row-overlay' ),
-				mode 		= FLBuilderResponsiveEditing._mode,
-				settings 	= FLBuilderSettingsConfig.nodes[ id ];
-
-			if ( row.closest( '.fl-builder-node-loading' ).length ) {
-				return;
-			}
-            else if ( ! row.hasClass( 'fl-block-overlay-active' ) ) {
-
-				// Remove existing overlays.
-				FLBuilder._removeRowOverlays();
-                // Append the overlay.
-                overlay = FLBuilder._appendOverlay( row, template( {
-                    node : id,
-	                global : row.hasClass( 'fl-node-global' ),
-					hasRules : row.hasClass( 'fl-node-has-rules' ),
-					rulesTextRow : row.attr('data-rules-text'),
-					rulesTypeRow : row.attr('data-rules-type'),
-					nodeLabel : settings?.node_label,
-                } ) );
-
-                // Adjust the overlay position if covered by negative margin content.
-                row.find( '.fl-node-content:visible' ).each( function(){
-                    var top = $( this ).offset().top;
-                    childTop = ( null === childTop || childTop > top ) ? top : childTop;
-                } );
-
-                if ( null !== childTop && childTop < rowTop ) {
-	                overlay.css( 'top', ( childTop - rowTop - 30 ) + 'px' );
-                }
-
-                // Put action headers on the bottom if they're hidden.
-                if ( ( 'default' === mode && overlay.offset().top < 43 ) || ( 'default' !== mode && 0 === row.index() ) ) {
-                    overlay.addClass( 'fl-row-overlay-header-bottom' );
-                }
-
-                // Adjust the height of modules if needed.
-                row.find( '.fl-module' ).each( function(){
-                    var module = $( this );
-                    if ( module.outerHeight( true ) < 20 ) {
-                        module.addClass( 'fl-module-adjust-height' );
-                    }
-                } );
-
-                // Build the overlay overflow menu if needed.
-                FLBuilder._buildOverlayOverflowMenu( overlay );
-            }
-		},
-
-		/**
-		 * Removes overlays when the mouse leaves a row.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _rowMouseleave
-		 * @param {Object} e The event object.
-		 */
-		_rowMouseleave: function(e)
-		{
-			var target			= $( e.target ),
-				toElement       = $(e.toElement) || $(e.relatedTarget),
-				isOverlay       = toElement.hasClass('fl-row-overlay'),
-				isOverlayChild  = toElement.closest('.fl-row-overlay').length > 0,
-				isTipTip        = toElement.is('#tiptip_holder'),
-				isTipTipChild   = toElement.closest('#tiptip_holder').length > 0;
-
-			if ( target.closest( '.fl-block-col-resize' ).length ) {
-				return;
-			}
-			if ( isOverlay || isOverlayChild || isTipTip || isTipTipChild ) {
-				return;
-			}
-
-			FLBuilder._removeRowOverlays();
-		},
 
 		/**
 		 * Returns a helper element for row drag operations.
@@ -3367,8 +3793,15 @@
 		_rowDragInit: function( e )
 		{
 			var handle = $( e.target ),
+				content = $( FLBuilder._contentClass ),
+				overlay = handle.closest( '.fl-block-overlay' ),
+				nodeId = overlay.data( 'node' ),
 				helper = $( '.fl-row-sortable-proxy-item', window.parent.document ),
-				row    = handle.closest( '.fl-row' );
+				row = content.find( '.fl-block-overlay-active[data-node="' + nodeId + '"]' );
+
+			if ( handle.closest( '.fl-block-move-menu' ).length ) {
+				return;
+			}
 
 			row.addClass( 'fl-node-dragging' );
 
@@ -3418,7 +3851,7 @@
 		 */
 		_rowDragStart: function( e, ui )
 		{
-			var rows = $( FLBuilder._contentClass + ' .fl-row' ),
+			var rows = $( FLBuilder._contentClass ).find( '.fl-row, .fl-module' ),
 				row  = $( '.fl-node-dragging' );
 
 			if ( 1 === rows.length ) {
@@ -3488,8 +3921,8 @@
 				// A new row was dropped into a column group position.
 				else if ( parent.hasClass( 'fl-col-group-drop-target' ) ) {
 
-					group    = item.closest( '.fl-col-group' );
-					position = item.closest( '.fl-row' ).find( '.fl-row-content > .fl-col-group' ).index( group );
+					group    = item.closest( '.fl-col-group, .fl-module' );
+					position = item.closest( '.fl-row' ).find( '.fl-row-content' ).find( '> .fl-col-group, > .fl-module' ).index( group );
 
 					FLBuilder._addColGroup(
 						item.closest( '.fl-row' ).attr( 'data-node' ),
@@ -3500,8 +3933,9 @@
 				// A row was dropped into a row position.
 				else {
 
-					row = item.closest( '.fl-row' );
-					position = ! row.length ? 0 : $( FLBuilder._contentClass + ' > .fl-row' ).index( row );
+					row = item.closest( '.fl-row, .fl-module' );
+					position = $( FLBuilder._contentClass ).find( '> .fl-row, > .fl-module' ).index( row );
+					position = ! row.length ? 0 : position;
 
 					FLBuilder._addRow(
 						item.attr('data-cols'),
@@ -3653,7 +4087,11 @@
 		 */
 		_rowCopySettingsClicked: function () {
 			const menuEl = $(this);
-			const nodeId = menuEl.closest('.fl-row').data('node');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-row-overlay').data('node');
+			}
 
 			// bind copy to the el
 			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, 'row', nodeId, true);
@@ -3669,7 +4107,12 @@
 		_rowPasteSettingsClicked: function () {
 			const menuEl   = $(this);
 			const menuText = menuEl.text();
-			const nodeId   = menuEl.closest('.fl-row').data('node');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-row-overlay').data('node');
+			}
+
 			const success  = FLBuilderSettingsCopyPaste._importFromClipboard('row', nodeId);
 
 			if (!success) {
@@ -3707,6 +4150,7 @@
 
 			clone.addClass( 'fl-node-' + nodeId + '-clone fl-builder-node-clone' );
 			clone.find( '.fl-block-overlay' ).remove();
+			clone.removeAttr( 'data-node' );
 			row.after( clone );
 			FLBuilder._showNodeLoading( nodeId + '-clone' );
 
@@ -3748,65 +4192,6 @@
 		},
 
 		/**
-		 * Shows the settings lightbox and loads the row settings
-		 * when the row settings button is clicked.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _rowSettingsClicked
-		 */
-		_rowSettingsClicked: function( e )
-		{
-			var button = $( this),
-				nodeId = $( this ).closest( '.fl-row' ).attr( 'data-node' ),
-				global = button.closest( '.fl-block-overlay-global' ).length > 0;
-
-			// Allow clicks from settings button or overlay if global node but not in global node editing page
-			if ( button.hasClass( 'fl-block-settings' ) || ( global && 'row' != FLBuilderConfig.userTemplateType ) ) {
-				const actions = FL.Builder.data.getLayoutActions()
-				actions.displaySettings( nodeId )
-			}
-
-			e.stopPropagation()
-		},
-
-		/**
-		 * Show settings for a row node
-		 *
-		 * @since 2.?
-		 * @access private
-		 * @method _showRowSettings
-		 */
-		_showRowSettings: function( nodeId, global )
-		{
-			let win = null;
-
-			// If we're on a global row template page
-			if ( global && 'row' != FLBuilderConfig.userTemplateType ) {
-				if ( FLBuilderConfig.userCanEditGlobalTemplates ) {
-					win = window.parent.open( $( '.fl-row[data-node="' + nodeId + '"]' ).attr( 'data-template-url' ) );
-					win.FLBuilderGlobalNodeId = nodeId;
-				}
-			} else {
-				FLBuilderSettingsForms.render( {
-					id        : 'row',
-					nodeId    : nodeId,
-					className : 'fl-builder-row-settings',
-					attrs     : 'data-node="' + nodeId + '"',
-					buttons   : ! global && ! FLBuilderConfig.lite && ! FLBuilderConfig.simpleUi ? ['save-as'] : [],
-					badges    : global ? [ FLBuilderStrings.global ] : [],
-					settings  : FLBuilderSettingsConfig.nodes[ nodeId ],
-					preview	  : {
-						type: 'row'
-					}
-				}, function() {
-					$( '#fl-field-width select', window.parent.document ).on( 'change', FLBuilder._rowWidthChanged );
-					$( '#fl-field-content_width select', window.parent.document ).on( 'change', FLBuilder._rowWidthChanged );
-				} );
-			}
-		},
-
-		/**
 		 * Shows or hides the row max-width setting when the
 		 * row or row content width is changed.
 		 *
@@ -3824,6 +4209,25 @@
 				maxWidth.show();
 			} else {
 				maxWidth.hide();
+			}
+		},
+
+		/**
+		 * Toggles the Content Alignment field based on the value of the Aspect Ratio.
+		 *
+		 * @since  2.8.2
+		 * @access private
+		 * @param {Object} e An event object.
+		 * @method _rowToggleContentAlignment
+		 */
+		_rowToggleContentAlignment: function(e)
+		{
+			const contentAlignmentField = $( '#fl-field-content_alignment', window.parent.document );
+
+			if ( $( e.target ).val().trim() === '' ) {
+				contentAlignmentField.hide();
+			} else {
+				contentAlignmentField.show();
 			}
 		},
 
@@ -3862,6 +4266,49 @@
 			e.stopPropagation();
 		},
 
+		/**
+		 * Copy settings of a row.
+		 *
+		 * @method _rowCopySettingsFromOutlinePanel
+		 */
+		_rowCopySettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl = $(this);
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-row').data('node');
+			}
+
+			// bind copy to the el
+			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, 'row', nodeId, true);
+		},
+
+		/**
+		 * Paste settings of a row from outline panel.
+		 *
+		 * @method _rowPasteSettingsFromOutlinePanel
+		 */
+		_rowPasteSettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl   = $(this);
+			const menuText = menuEl.text();
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-row').data('node');
+			}
+
+			const success  = FLBuilderSettingsCopyPaste._importFromClipboard('row', nodeId);
+
+			if (!success) {
+				// set button text
+				menuEl.text(FLBuilderStrings.module_import.error);
+
+				// restore button text
+				setTimeout(() => {
+					menuEl.text(menuText)
+				}, 1000);
+			}
+		},
+
+
 		/* Columns
 		----------------------------------------------------------*/
 
@@ -3874,18 +4321,33 @@
 		 */
 		_highlightEmptyCols: function()
 		{
-			var notGlobal = 'row' == FLBuilderConfig.userTemplateType || 'column' == FLBuilderConfig.userTemplateType ? '' : ':not(.fl-node-global)',
-				rows 	  = $(FLBuilder._contentClass + ' .fl-row' + notGlobal),
-				cols 	  = $(FLBuilder._contentClass + ' .fl-col' + notGlobal);
+			var notGlobal = FLBuilderConfig.userTemplateType ? '' : ':not(.fl-node-global)',
+				cols 	  = $(FLBuilder._sortableRootClass + ' .fl-col' + notGlobal),
+				modules   = $( FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-has-children-wrapper])' + notGlobal ),
+				wrappers  = $( FLBuilder._sortableRootClass + '[data-children-wrapper],' + FLBuilder._sortableRootClass + ' [data-children-wrapper]' );
 
-			cols.removeClass('fl-col-highlight').find('.fl-col-content').css( 'height', '' );
+			cols.removeClass('fl-col-highlight').find('.fl-col-content').css( 'min-height', '' );
+			modules.removeClass('fl-module-highlight');
+			wrappers.removeClass('fl-module-highlight');
 
 			cols.each(function(){
-
 				var col = $(this);
-
-				if(col.find('.fl-module, .fl-col').length === 0) {
+				if(!col.find('.fl-module, .fl-col').length && !col.closest('.fl-builder-shortcode-mask-wrap').length) {
 					col.addClass('fl-col-highlight');
+				}
+			});
+
+			modules.each(function(){
+				var module = $(this);
+				if(!module.find('.fl-module').length && !module.closest('.fl-builder-shortcode-mask-wrap').length) {
+					module.addClass('fl-module-highlight');
+				}
+			});
+
+			wrappers.each(function(){
+				var wrapper = $(this);
+				if(!wrapper.find('.fl-module').length && !wrapper.closest('.fl-builder-shortcode-mask-wrap').length) {
+					wrapper.addClass('fl-module-highlight');
 				}
 			});
 		},
@@ -3909,12 +4371,30 @@
 			}
 
 			// Highlight rows.
-			$( FLBuilder._contentClass + ' .fl-row' ).addClass( 'fl-row-highlight' );
+			$( FLBuilder._sortableRootClass + ' > .fl-row' ).addClass( 'fl-row-highlight' );
 
 			// Highlight columns.
 			if ( ! target || ! target.closest( '.fl-row-overlay' ).length ) {
-				$( FLBuilder._contentClass + ' .fl-col' + notGlobal ).addClass( 'fl-col-highlight' );
+				$( FLBuilder._sortableRootClass + ' .fl-col' + notGlobal ).each( function() {
+					if ( ! $( this ).closest( '.fl-builder-shortcode-mask-wrap' ).length ) {
+						$( this ).addClass( 'fl-col-highlight' );
+					}
+				} );
 			}
+
+			// Highlight container modules and top-level non-container modules.
+			var containerSelector = FLBuilder._sortableRootClass + ' .fl-module[data-accepts]:not([data-popover]), ' +
+				FLBuilder._sortableRootClass + ' .fl-module[data-top-level="true"]:not([data-accepts]):not([data-popover])';
+			var childContainerSelector = FLBuilder._sortableRootClass + ' [data-children-wrapper]';
+			$( containerSelector + ', ' + childContainerSelector ).each( function() {
+				if ( ! $( this ).closest( '.fl-builder-shortcode-mask-wrap' ).length ) {
+					$( this ).addClass( 'fl-module-highlight' );
+
+					if ( 0 === parseInt( $( this ).css( 'padding' ) ) ) {
+						$( this ).css( 'padding', '10px' );
+					}
+				}
+			} );
 		},
 
 		/**
@@ -3927,6 +4407,9 @@
 		_removeEmptyRowAndColHighlights: function() {
 			$( '.fl-row-highlight' ).removeClass('fl-row-highlight');
 			$( '.fl-col-highlight' ).removeClass('fl-col-highlight');
+			$( '.fl-module-highlight[data-accepts], .fl-module-highlight[data-top-level="true"]' ).css('padding', '');
+			$( '.fl-module-highlight' ).removeClass('fl-module-highlight');
+			$( '.fl-sortable-fixed-width' ).css( 'max-width', '' ).removeClass( 'fl-sortable-fixed-width' );
 		},
 
 		/**
@@ -3942,7 +4425,7 @@
 		{
 			var notGlobalRow = 'row' == FLBuilderConfig.userTemplateType ? '' : '.fl-row:not(.fl-node-global) ',
 				notGlobalCol = 'column' == FLBuilderConfig.userTemplateType ? '' : '.fl-col:not(.fl-node-global) ',
-				content      = $( FLBuilder._contentClass ),
+				content      = $( FLBuilder._sortableRootClass ),
 				notNested    = content.find( notGlobalRow + '.fl-col-group:not(.fl-col-group-nested) > ' + notGlobalCol + '> .fl-col-content' ),
 				nested       = content.find( notGlobalRow + '.fl-col-group-nested ' + notGlobalCol + '.fl-col-content' ),
 				col          = null,
@@ -3951,11 +4434,15 @@
 			$( '.fl-node-drag-init' ).hide();
 
 			for ( ; i < nested.length; i++ ) {
-				FLBuilder._adjustColHeightForDrag( nested.eq( i ) );
+				if ( ! nested.eq( i ).closest( '.fl-builder-shortcode-mask-wrap' ).length ) {
+					FLBuilder._adjustColHeightForDrag( nested.eq( i ) );
+				}
 			}
 
 			for ( i = 0; i < notNested.length; i++ ) {
-				FLBuilder._adjustColHeightForDrag( notNested.eq( i ) );
+				if ( ! notNested.eq( i ).closest( '.fl-builder-shortcode-mask-wrap' ).length ) {
+					FLBuilder._adjustColHeightForDrag( notNested.eq( i ) );
+				}
 			}
 
 			$( '.fl-node-drag-init' ).show();
@@ -3971,205 +4458,8 @@
 		_adjustColHeightForDrag: function( col )
 		{
 			if ( col.find( '.fl-module:visible, .fl-col:visible' ).length ) {
-				col.height( col.height() + 45 );
+				col.css( 'min-height', col.height() + 45 );
 			}
-		},
-
-		/**
-		 * Adds a border guide to a column when the column
-		 * actions submenu is open for a module.
-		 *
-		 * @since 1.9
-		 * @access private
-		 * @method _showColHighlightGuide
-		 */
-		_showColHighlightGuide: function()
-		{
-			var li         = $( this ),
-				link       = li.find( 'a' ),
-				col        = li.closest( '.fl-col' ),
-				parentCol  = col.parents( '.fl-col' ),
-				guide      = $( '<div class="fl-col-highlight-guide"></div>' ),
-				guideTop   = null,
-				overlayTop = li.closest( '.fl-block-overlay' ).offset().top;
-
-			if ( link.hasClass( 'fl-block-col-move-parent' ) || link.hasClass( 'fl-block-col-edit-parent' ) ) {
-				col = parentCol;
-			}
-			if ( col.hasClass( 'fl-col-highlight' ) ) {
-				return;
-			}
-
-			col.find( '> .fl-col-content' ).append( guide );
-			col.addClass( 'fl-col-has-highlight-guide' );
-
-			guideTop = guide.offset().top;
-
-			if ( guideTop > overlayTop ) {
-				guide.css( 'top', ( overlayTop - guideTop + 4 ) + 'px' );
-			}
-		},
-
-		/**
-		 * Removes all column highlight guides.
-		 *
-		 * @since 1.9
-		 * @access private
-		 * @method _showColHighlightGuide
-		 */
-		_removeColHighlightGuides: function()
-		{
-			$( '.fl-col-has-highlight-guide' ).removeClass( 'fl-col-has-highlight-guide' );
-			$( '.fl-col-highlight-guide' ).remove();
-		},
-
-		/**
-		 * Shows an overlay with actions when the mouse enters a column.
-		 *
-		 * @since 1.1.9
-		 * @access private
-		 * @method _colMouseenter
-		 */
-		_colMouseenter: function( e )
-		{
-			if ( 'undefined' == typeof FLBuilderSettingsConfig.nodes ) {
-				return;
-			}
-			var col 	 	  	= $( this ),
-				group           = col.closest( '.fl-col-group' ),
-				id				= group.attr( 'data-node' ),
-				groupLoading    = group.hasClass( 'fl-col-group-has-child-loading' ),
-				global		  	= col.hasClass( 'fl-node-global' ),
-				parentGlobal  	= col.parents( '.fl-node-global' ).length > 0,
-				numCols		  	= col.closest( '.fl-col-group' ).find( '> .fl-col' ).length,
-				index           = group.find( '> .fl-col' ).index( col ),
-				first   		= 0 === index,
-				last    		= numCols === index + 1,
-				hasChildCols    = col.find( '.fl-col' ).length > 0,
-				hasModules      = col.find('.fl-module').length > 0,
-				parentCol       = col.parents( '.fl-col' ),
-				parentGroup     = parentCol.closest( '.fl-col-group' ),
-				hasParentCol    = parentCol.length > 0,
-				isColTemplate   = 'undefined' !== typeof col.data('template-url'),
-				isRootCol       = 'column' == FLBuilderConfig.userTemplateType && ! hasParentCol;
-				numParentCols	= hasParentCol ? parentGroup.find( '> .fl-col' ).length : 0,
-				parentIndex     = parentGroup.find( '> .fl-col' ).index( parentCol ),
-				parentFirst     = hasParentCol ? 0 === parentIndex : false,
-				parentLast      = hasParentCol ? numParentCols === parentIndex + 1 : false,
-				row				= col.closest('.fl-row'),
-				rowIsFixedWidth = !! row.find('.fl-row-fixed-width').addBack('.fl-row-fixed-width').length,
-				userCanResizeRows = FLBuilderConfig.rowResize.userCanResizeRows,
-				hasRules		= col.hasClass( 'fl-node-has-rules' ),
-				template 		= wp.template( 'fl-col-overlay' ),
-				overlay			= null,
-				colNode 		= col.attr( 'data-node' ),
-				settings 		= FLBuilderSettingsConfig.nodes[ colNode ];
-
-			if ( FLBuilderConfig.simpleUi && ! global ) {
-				return;
-			}
-			else if ( global && parentGlobal && hasModules && ! isColTemplate ) {
-				return;
-			}
-			else if ( global && 'column' == FLBuilderConfig.userTemplateType && hasModules ) {
-				return;
-			}
-			else if ( ! global && col.find( '.fl-module' ).length > 0 ) {
-				return;
-			}
-			else if ( col.find( '.fl-builder-node-loading-placeholder' ).length > 0 ) {
-				return;
-			}
-			else if ( ! hasModules && hasChildCols ) {
-				return;
-			}
-			else if ( parentGlobal && hasChildCols && ! isColTemplate ) {
-				return;
-			}
-			else if ( col.closest( '.fl-builder-node-loading' ).length ) {
-				return;
-			}
-			else if ( ! col.hasClass( 'fl-block-overlay-active' ) ) {
-
-				// Remove existing overlays.
-				FLBuilder._removeColOverlays();
-				FLBuilder._removeModuleOverlays();
-
-				// Append the template.
-				overlay = FLBuilder._appendOverlay( col, template( {
-					global	      		: global,
-					groupLoading  		: groupLoading,
-					numCols	      		: numCols,
-					first         		: first,
-					last   	      		: last,
-					isRootCol     		: isRootCol,
-					hasChildCols  		: hasChildCols,
-					hasParentCol  		: hasParentCol,
-					parentFirst   		: parentFirst,
-					parentLast    		: parentLast,
-					numParentCols 		: numParentCols,
-					rowIsFixedWidth 	: rowIsFixedWidth,
-					userCanResizeRows 	: userCanResizeRows,
-					hasRules			: hasRules,
-					nodeLabel 			: settings?.node_label,
-				} ) );
-
-				// Build the overlay overflow menu if needed.
-				FLBuilder._buildOverlayOverflowMenu( overlay );
-
-				// Init column resizing.
-				FLBuilder._initColDragResizing();
-			}
-
-			$( 'body' ).addClass( 'fl-block-overlay-muted' );
-		},
-
-		/**
-		 * Removes overlays when the mouse leaves a column.
-		 *
-		 * @since 1.1.9
-		 * @access private
-		 * @method _colMouseleave
-		 * @param {Object} e The event object.
-		 */
-		_colMouseleave: function(e)
-		{
-			var col             = $(this),
-				toElement       = $(e.toElement) || $(e.relatedTarget),
-				hasModules      = col.find('.fl-module').length > 0,
-				global			= col.hasClass( 'fl-node-global' ),
-				isColTemplate	= 'undefined' !== typeof col.data('template-url'),
-				isTipTip        = toElement.is('#tiptip_holder'),
-				isTipTipChild   = toElement.closest('#tiptip_holder').length > 0;
-
-			if( isTipTip || isTipTipChild ) {
-				return;
-			}
-			if( hasModules && ! isColTemplate ) {
-				return;
-			}
-
-			FLBuilder._removeColOverlays();
-			FLBuilder._removeColHighlightGuides();
-			FLBuilder._closeAllSubmenus();
-		},
-
-		/**
-		 * Removes all column overlays from the page.
-		 *
-		 * @since 1.6.4
-		 * @access private
-		 * @method _removeColOverlays
-		 */
-		_removeColOverlays: function()
-		{
-			var cols = $( '.fl-col' );
-
-			cols.removeClass('fl-block-overlay-active');
-			cols.find('.fl-col-overlay').remove();
-			$('body').removeClass('fl-block-overlay-muted');
-			FLBuilder._closeAllSubmenus();
-			FL.Builder.data.getOutlinePanelActions().setFocusNode( false );
 		},
 
 		/**
@@ -4200,17 +4490,23 @@
 		_colDragInit: function( e )
 		{
 			var handle = $( e.target ),
+				content = $( FLBuilder._contentClass ),
+				overlay = handle.closest( '.fl-block-overlay' ),
+				nodeId = overlay.data( 'node' ),
 				helper = $( '.fl-col-sortable-proxy-item', window.parent.document ),
-				col    = handle.closest( '.fl-col' );
+				col = content.find( '.fl-block-overlay-active[data-node="' + nodeId + '"]' );
 
-			if ( handle.hasClass( 'fl-block-col-move-parent' ) ) {
+			if ( handle.closest( '.fl-block-move-menu' ).length ) {
+				return;
+			} else if ( handle.hasClass( 'fl-block-col-move-parent' ) ) {
 				col = col.parents( '.fl-col' );
+			} else if ( handle.data( 'target-node' ) ) {
+				col = $( '.fl-col[data-node=' + handle.data( 'target-node' ) + ']' );
 			}
 
 			col.addClass( 'fl-node-dragging' );
 
 			FLBuilder._blockDragInit( e );
-			FLBuilder._removeColHighlightGuides();
 
 			e.target = helper[ 0 ];
 
@@ -4227,6 +4523,10 @@
 				helper = $( '.fl-col-sortable-proxy-item', window.parent.document ),
 				col    = handle.closest( '.fl-col' ),
 				moved  = false;
+
+			if ( handle.data( 'target-node' ) ) {
+				col = $( '.fl-col[data-node=' + handle.data( 'target-node' ) + ']' );
+			}
 
 			handle.on( 'touchmove', function( moveEvent ) {
 				if ( ! moved ) {
@@ -4284,8 +4584,9 @@
 				oldGroupId = oldGroup.attr( 'data-node' )
 				newGroup   = newParent.closest( '.fl-col-group' ),
 				newGroupId = newGroup.attr( 'data-node' ),
-				newRow     = newParent.closest('.fl-row'),
-				position   = 0;
+				newRow     = newParent.closest('.fl-row, .fl-module'),
+				position   = 0,
+				actions    = FL.Builder.data.getLayoutActions();
 
 			// Cancel if a column was dropped into itself.
 			if ( newParent.closest( '[data-node="' + colId + '"]' ).length ) {
@@ -4307,6 +4608,7 @@
 
 				// Remove empty old groups (needs to be done here for correct position).
 				if ( 0 === oldGroup.find( '.fl-col' ).length ) {
+					actions.removeNode( oldGroup.attr( 'data-node' ) );
 					oldGroup.remove();
 				}
 
@@ -4353,11 +4655,12 @@
 
 				// Remove empty old groups (needs to be done here for correct position).
 				if ( 0 === oldGroup.find( '.fl-col' ).length ) {
+					actions.removeNode( oldGroup.attr( 'data-node' ) );
 					oldGroup.remove();
 				}
 
 				// Find the new group position.
-				position = newRow.find( '.fl-row-content > .fl-col-group' ).index( newGroup );
+				position = newRow.find( '.fl-row-content' ).find( ' > .fl-col-group,  > .fl-module' ).index( newGroup );
 				position = newParent.hasClass( 'fl-drop-target-last' ) ? position + 1 : position;
 
 				// Add the new group.
@@ -4370,7 +4673,7 @@
 				col.remove();
 
 				// Find the new row position.
-				position = newParent.closest( '.fl-builder-content' ).find( '.fl-row' ).index( newRow );
+				position = newParent.closest( '.fl-builder-content' ).find( '.fl-row, > .fl-module' ).index( newRow );
 				position = newParent.hasClass( 'fl-drop-target-last' ) ? position + 1 : position;
 
 				// Add the new row.
@@ -4379,6 +4682,7 @@
 
 			// Remove empty old groups.
 			if ( 0 === oldGroup.find( '.fl-col' ).length ) {
+				actions.removeNode( oldGroup.attr( 'data-node' ) );
 				oldGroup.remove();
 			}
 
@@ -4393,40 +4697,6 @@
 		},
 
 		/**
-		 * Shows the settings lightbox and loads the column settings
-		 * when the column settings button is clicked.
-		 *
-		 * @since 1.1.9
-		 * @access private
-		 * @method _colSettingsClicked
-		 * @param {Object} e The event object.
-		 */
-		_colSettingsClicked: function(e)
-		{
-			var button = $( this ),
-				col    = button.closest('.fl-col'),
-				id     = col.attr( 'data-node' ),
-				global = button.closest( '.fl-block-overlay-global' ).length > 0;
-
-			if ( FLBuilder._colResizing ) {
-				return;
-			}
-			if ( global && ! FLBuilderConfig.userCanEditGlobalTemplates ) {
-				return;
-			}
-
-			// If we clicked the edit parent button
-			if ( button.hasClass( 'fl-block-col-edit-parent' ) ) {
-				id = col.parents( '.fl-col' ).attr( 'data-node' )
-			}
-
-			const actions = FL.Builder.data.getLayoutActions()
-			actions.displaySettings( id )
-
-			e.stopPropagation();
-		},
-
-		/**
 		 * Copy settings of a column.
 		 *
 		 * @since 2.6
@@ -4435,7 +4705,11 @@
 		 */
 		_colCopySettingsClicked: function () {
 			const menuEl = $(this);
-			const nodeId = menuEl.closest('.fl-col').data('node');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-col-overlay').data('node');
+			}
 
 			// bind copy to the el
 			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, 'column', nodeId);
@@ -4451,7 +4725,12 @@
 		_colPasteSettingsClicked: function () {
 			const menuEl   = $(this);
 			const menuText = menuEl.text();
-			const nodeId   = menuEl.closest('.fl-col').data('node');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-col-overlay').data('node');
+			}
+
 			const success  = FLBuilderSettingsCopyPaste._importFromClipboard('column', nodeId);
 
 			if (!success) {
@@ -4466,38 +4745,45 @@
 		},
 
 		/**
-		 * Show Column Settings Form
+		 * Copy settings of a column from outline panel.
 		 *
-		 * @since 2.?
 		 * @access private
-		 * @method _showColSettings
+		 * @method _colCopySettingsFromOutlinePanel
 		 */
-		_showColSettings: function( nodeId, global, isNodeTemplate ) {
+		_colCopySettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl = $(this);
 
-			if ( global && isNodeTemplate && 'row' !== FLBuilderConfig.userTemplateType ) {
-				if ( FLBuilderConfig.userCanEditGlobalTemplates ) {
-					let win = window.parent.open( $( '.fl-col[data-node="' + nodeId + '"]' ).attr( 'data-template-url' ) );
-					win.FLBuilderGlobalNodeId = nodeId;
-				}
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-col').data('node');
 			}
-			else {
-				FLBuilderSettingsForms.render( {
-					id        : 'col',
-					nodeId    : nodeId,
-					className : 'fl-builder-col-settings',
-					attrs     : 'data-node="' + nodeId + '"',
-					buttons   : ! global && ! FLBuilderConfig.lite && ! FLBuilderConfig.simpleUi ? ['save-as'] : [],
-					badges    : global ? [ FLBuilderStrings.global ] : [],
-					settings  : FLBuilderSettingsConfig.nodes[ nodeId ],
-					preview   : {
-						type: 'col'
-					}
-				}, function() {
-					var col = $('.fl-col.fl-node-' + nodeId )
-					if ( col.siblings( '.fl-col' ).length === 0  ) {
-						$( '#fl-field-equal_height, #fl-field-content_alignment', window.parent.document ).hide();
-					}
-				} );
+
+			// bind copy to the el
+			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, 'column', nodeId);
+		},
+
+		/**
+		 * Paste settings of a column from outline panel.
+		 *
+		 * @access private
+		 * @method _colPasteSettingsFromOutlinePanel
+		 */
+		_colPasteSettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl   = $(this);
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-col').data('node');
+			}
+
+			const success  = FLBuilderSettingsCopyPaste._importFromClipboard('column', nodeId);
+
+			if (!success) {
+				// set button text
+				menuEl.text(FLBuilderStrings.module_import.error);
+
+				// restore button text
+				setTimeout(() => {
+					menuEl.text(menuText)
+				}, 1000);
 			}
 		},
 
@@ -4542,6 +4828,7 @@
 
 			clone.addClass( 'fl-node-' + nodeId + '-clone fl-builder-node-clone' );
 			clone.find( '.fl-block-overlay' ).remove();
+			clone.removeAttr( 'data-node' );
 			col.after( clone );
 
 			FLBuilder._showNodeLoading( nodeId + '-clone' );
@@ -4593,9 +4880,6 @@
 			actions.deleteNode( id );
 
 			e.stopPropagation();
-
-			// Trigger the col-deleted hook.
-			FLBuilder.triggerHook( 'col-deleted' );
 		},
 
 		/**
@@ -4604,7 +4888,7 @@
 		_getColToDelete: function( initialCol ) {
 			var col            = initialCol,
 			parentGroup        = col.closest( '.fl-col-group' ),
-			parentCol          = col.parents( '.fl-col' ),
+			parentCol          = col.parents( '.fl-col:not(:has(.fl-builder-content-primary))' ),
 			hasParentCol       = parentCol.length > 0,
 			parentChildren     = parentCol.find( '> .fl-col-content > .fl-module, > .fl-col-content > .fl-col-group' ),
 			siblingCols        = col.siblings( '.fl-col' );
@@ -4639,7 +4923,7 @@
 				width  = 0;
 
 			col.remove();
-			rowCols   = row.find('.fl-row-content > .fl-col-group > .fl-col');
+			rowCols   = row.find('.fl-row-content > .fl-col-group > .fl-col, .fl-row-content > .fl-module');
 			groupCols = group.find(' > .fl-col');
 
 			if(0 === rowCols.length && 'row' != FLBuilderConfig.userTemplateType && 'column' != FLBuilderConfig.userTemplateType) {
@@ -4674,8 +4958,27 @@
 
 				FLBuilder._initDropTargets();
 				FLBuilder._initSortables();
+				FLBuilder.triggerHook( 'col-deleted' );
 				FLBuilder.triggerHook( 'didDeleteColumn', nodeId );
 			}
+		},
+
+		/**
+		 * Deletes a column group.
+		 *
+		 * @since 2.8
+		 * @param {Object} group A jQuery reference of the group to delete.
+		 */
+		_deleteColGroup: function( group )
+		{
+			var nodeId = group.attr( 'data-node' );
+
+			const actions = FL.Builder.data.getLayoutActions()
+			actions.deleteNode( nodeId )
+
+			group.empty();
+			group.remove();
+			FLBuilder.triggerHook( 'didDeleteColumnGroup', nodeId );
 		},
 
 		/**
@@ -4684,7 +4987,7 @@
 		 * @since 1.6.4
 		 * @access private
 		 * @method _addCols
-		 * @param {Object} col A jQuery reference of the column to insert before or after.
+		 * @param {Object|String} col A jQuery reference of the column to insert before or after.
 		 * @param {String} insert Either before or after.
 		 * @param {String} type The type of column(s) to insert.
 		 * @param {Boolean} nested Whether these columns are nested or not.
@@ -4692,7 +4995,8 @@
 		 */
 		_addCols: function( col, insert, type, nested, module )
 		{
-			var parent   = col.closest( '.fl-col-group' ),
+			var col      = 'string' === typeof col ? $( '.fl-node-' + col ) : col,
+				parent   = col.closest( '.fl-col-group' ),
 				position = parent.find( '.fl-col' ).index( col ),
 				id       = col.attr('data-node');
 
@@ -4836,12 +5140,15 @@
 		{
 			// Setup resize vars.
 			var handle 		   = $( ui.helper ),
+				overlay 	   = handle.closest( '.fl-block-overlay' ),
+				nodeId 		   = overlay.attr( 'data-node' ),
+				thisCol		   = $( `.fl-node-${ nodeId }` ).closest( '.fl-col' ),
 				direction 	   = '',
 				resizeParent   = handle.hasClass( 'fl-block-col-resize-parent' ),
-				parentCol      = resizeParent ? handle.closest( '.fl-col' ).parents( '.fl-col' ) : null,
-				group		   = resizeParent ? parentCol.parents( '.fl-col-group' ) : handle.closest( '.fl-col-group' ),
+				parentCol      = resizeParent ? thisCol.parents( '.fl-col' ) : null,
+				group		   = resizeParent ? parentCol.parents( '.fl-col-group' ) : thisCol.closest( '.fl-col-group' ),
 				cols 		   = group.find( '> .fl-col' ),
-				col 		   = resizeParent ? parentCol : handle.closest( '.fl-col' ),
+				col 		   = resizeParent ? parentCol : thisCol,
 				colId		   = col.attr( 'data-node' ),
 				colSetting	   = $( '[data-node=' + colId + '] #fl-field-size input', window.parent.document ),
 				sibling 	   = null,
@@ -4953,18 +5260,23 @@
 				siblingRound 	= minRound;
 			}
 
+			// Show the feedback divs. Race condition with requestAnimationFrame
+			// and drag stop requires it to be done here.
+			data.feedbackLeft.show();
+			data.feedbackRight.show();
+
 			requestAnimationFrame( () => {
 
 				// rapid DOM manipulations should generally happen inside a requestAnimationFrame
 
 				// Set the feedback values.
 				if ( directionRef == data.direction ) {
-					data.feedbackLeft.html( colRound.toFixed( 1 ) + '%'  ).show();
-					data.feedbackRight.html( siblingRound.toFixed( 1 ) + '%'  ).show();
+					data.feedbackLeft.html( colRound.toFixed( 1 ) + '%'  );
+					data.feedbackRight.html( siblingRound.toFixed( 1 ) + '%'  );
 				}
 				else {
-					data.feedbackLeft.html( siblingRound.toFixed( 1 ) + '%'  ).show();
-					data.feedbackRight.html( colRound.toFixed( 1 ) + '%'  ).show();
+					data.feedbackLeft.html( siblingRound.toFixed( 1 ) + '%'  );
+					data.feedbackRight.html( colRound.toFixed( 1 ) + '%'  );
 				}
 
 				// Set the width attributes.
@@ -4981,11 +5293,12 @@
 				}
 
 				// Dispatch to store
-				data.layoutActions.resizeColumn( data.id, colRound, data.siblingId, siblingRound, false )
-			} )
+				data.layoutActions.resizeColumn( data.id, colRound, data.siblingId, siblingRound, false );
 
-			// Build the overlay overflow menu if needed.
-			FLBuilder._buildOverlayOverflowMenu( overlay );
+				// Build the overlay overflow menu if needed.
+				FLBuilder._buildOverlayOverflowMenu( overlay );
+				FLBuilder._repositionOverlays();
+			} )
 
 			// Trigger the col-resize-drag hook.
 			FLBuilder.triggerHook( 'col-resize-drag' );
@@ -5138,146 +5451,6 @@
 		----------------------------------------------------------*/
 
 		/**
-		 * Shows an overlay with actions when the mouse enters a module.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _moduleMouseenter
-		 */
-		_moduleMouseenter: function( e )
-		{
-			if ( 'undefined' == typeof FLBuilderSettingsConfig.nodes ) {
-				return;
-			}
-			var module = $( this ),
-				id       = module.attr( 'data-node' ),
-				settings = FLBuilderSettingsConfig.nodes[ id ],
-				moduleType = module.attr( 'data-type' ),
-				moduleName    = module.attr( 'data-name' ),
-				global		  = module.hasClass( 'fl-node-global' ),
-				parentGlobal  = module.parents( '.fl-node-global' ).length > 0,
-				group         = module.parents( '.fl-col-group' ).last(),
-				groupLoading  = group.hasClass( 'fl-col-group-has-child-loading' ),
-				numCols		  = module.closest( '.fl-col-group' ).find( '> .fl-col' ).length,
-				col           = module.closest( '.fl-col' ),
-				colFirst      = 0 === col.index(),
-				colNode 	  = col.attr( 'data-node' ),
-				colSettings   = FLBuilderSettingsConfig.nodes[ colNode ],
-				colLast       = numCols === col.index() + 1,
-				parentCol     = col.parents( '.fl-col' ),
-				hasParentCol  = parentCol.length > 0,
-				numParentCols = hasParentCol ? parentCol.closest( '.fl-col-group' ).find( '> .fl-col' ).length : 0,
-				parentFirst   = hasParentCol ? 0 === parentCol.index() : false,
-				parentLast    = hasParentCol ? numParentCols === parentCol.index() + 1 : false,
-				isRootCol     = 'column' == FLBuilderConfig.userTemplateType && ! hasParentCol,
-				row			  = module.closest('.fl-row'),
-				isGlobalRow   = row.hasClass( 'fl-node-global' ),
-				rowIsFixedWidth = !! row.find('.fl-row-fixed-width').addBack('.fl-row-fixed-width').length,
-				userCanResizeRows = FLBuilderConfig.rowResize.userCanResizeRows,
-				hasRules	  = module.hasClass( 'fl-node-has-rules' ),
-				rulesTextModule     = module.attr('data-rules-text'),
-				rulesTypeModule     = module.attr('data-rules-type'),
-				rulesTextCol    = col.attr('data-rules-text'),
-				rulesTypeCol    = col.attr('data-rules-type'),
-				colHasRules	  = col.hasClass( 'fl-node-has-rules' ),
-				template	  = wp.template( 'fl-module-overlay' ),
-				overlay       = null;
-
-			if ( global && parentGlobal && 'row' != FLBuilderConfig.userTemplateType && isGlobalRow ) {
-				return;
-			}
-			else if ( global && parentGlobal && 'column' != FLBuilderConfig.userTemplateType && ! isGlobalRow  ) {
-				return;
-			}
-			else if ( module.closest( '.fl-builder-node-loading' ).length ) {
-				return;
-			}
-			else if ( module.find( '.fl-inline-editor:visible' ).length ) {
-				return;
-			}
-			else if ( ! module.hasClass( 'fl-block-overlay-active' ) ) {
-
-				// Remove existing overlays.
-				FLBuilder._removeColOverlays();
-				FLBuilder._removeModuleOverlays();
-				// Append the template.
-				overlay = FLBuilder._appendOverlay( module, template( {
-					global 		  		: global,
-					moduleType	  		: moduleType,
-					moduleName	  		: moduleName,
-					nodeLabel			: settings?.node_label,
-					colNodeLabel 		: colSettings?.node_label,
-					groupLoading  		: groupLoading,
-					numCols		  		: numCols,
-					colFirst      		: colFirst,
-					colLast       		: colLast,
-					isRootCol     		: isRootCol,
-					hasParentCol  		: hasParentCol,
-					numParentCols 		: numParentCols,
-					parentFirst   		: parentFirst,
-					parentLast    		: parentLast,
-					rowIsFixedWidth 	: rowIsFixedWidth,
-					userCanResizeRows : userCanResizeRows,
-					hasRules          : hasRules,
-					rulesTextModule   : rulesTextModule,
-					rulesTypeModule   : rulesTypeModule,
-					rulesTextCol      : rulesTextCol,
-					rulesTypeCol      : rulesTypeCol,
-					colHasRules       : colHasRules,
-				} ) );
-
-				// Build the overlay overflow menu if necessary.
-				FLBuilder._buildOverlayOverflowMenu( overlay );
-
-				// Init column resizing.
-				FLBuilder._initColDragResizing();
-			}
-
-			$( 'body' ).addClass( 'fl-block-overlay-muted' );
-		},
-
-		/**
-		 * Removes overlays when the mouse leaves a module.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _moduleMouseleave
-		 * @param {Object} e The event object.
-		 */
-		_moduleMouseleave: function(e)
-		{
-			var module          = $(this),
-				toElement       = $(e.toElement) || $(e.relatedTarget),
-				isTipTip        = toElement.is('#tiptip_holder'),
-				isTipTipChild   = toElement.closest('#tiptip_holder').length > 0;
-
-			if(isTipTip || isTipTipChild) {
-				return;
-			}
-
-			FLBuilder._removeModuleOverlays();
-			FLBuilder._removeColHighlightGuides();
-		},
-
-		/**
-		 * Removes all module overlays from the page.
-		 *
-		 * @since 1.6.4
-		 * @access private
-		 * @method _removeModuleOverlays
-		 */
-		_removeModuleOverlays: function()
-		{
-			var modules = $('.fl-module');
-
-			modules.removeClass('fl-block-overlay-active');
-			modules.find('.fl-module-overlay').remove();
-			$('body').removeClass('fl-block-overlay-muted');
-			FLBuilder._closeAllSubmenus();
-			FL.Builder.data.getOutlinePanelActions().setFocusNode( false );
-		},
-
-		/**
 		 * Returns a helper element for module drag operations.
 		 *
 		 * @since 1.0
@@ -5301,9 +5474,19 @@
 		_moduleDragInit: function( e )
 		{
 			var handle = $( e.target ),
+				content = $( FLBuilder._contentClass ),
+				overlay = handle.closest( '.fl-block-overlay' ),
+				nodeId = overlay.data( 'node' ),
 				helper = $( '.fl-module-sortable-proxy-item', window.parent.document ),
-				module = handle.closest( '.fl-module' );
+				module = content.find( '.fl-block-overlay-active[data-node="' + nodeId + '"]' );
 
+			if ( handle.closest( '.fl-block-move-menu' ).length ) {
+				return;
+			} else if ( handle.data( 'target-node' ) ) {
+				module = $( '.fl-module[data-node=' + handle.data( 'target-node' ) + ']' );
+			}
+
+			helper.data( 'type', module.data('type' ) );
 			module.addClass( 'fl-node-dragging' );
 
 			FLBuilder._blockDragInit( e );
@@ -5312,7 +5495,8 @@
 
 			helper.data( 'node', module.data( 'node' ) )
 			helper.data( 'name', module.data( 'name' ) )
-		    helper.trigger( e );
+			helper.data( 'type', module.data('type' ) )
+			helper.trigger( e );
 		},
 
 		/**
@@ -5325,6 +5509,10 @@
 				helper = $( '.fl-module-sortable-proxy-item', window.parent.document ),
 				module = handle.closest( '.fl-module' ),
 				moved  = false;
+
+			if ( handle.data( 'target-node' ) ) {
+				module = $( '.fl-module[data-node=' + handle.data( 'target-node' ) + ']' );
+			}
 
 			handle.on( 'touchmove', function( moveEvent ) {
 				if ( ! moved ) {
@@ -5355,6 +5543,11 @@
 		_moduleDragStart: function( e, ui )
 		{
 			var module = $( '.fl-node-dragging' );
+			var rows = $( FLBuilder._contentClass ).find( '.fl-row, .fl-module' );
+
+			if ( 1 === rows.length ) {
+				$( FLBuilder._contentClass ).addClass( 'fl-builder-empty' );
+			}
 
 			module.hide();
 
@@ -5373,9 +5566,28 @@
 		 */
 		_moduleDragStop: function(e, ui)
 		{
+			var dropCarrier = { intercepted: false, e: e, ui: ui };
+			FLBuilder.triggerHook( 'willDropModule', dropCarrier );
+			if ( dropCarrier.intercepted ) {
+				FLBuilder._blockDragStop( e, ui );
+				// ui.item is the throwaway .fl-builder-block proxy on content-panel drops
+				// (safe to remove). For in-layout module drags ui.item wraps the real
+				// module DOM — DS is responsible for only setting intercepted=true on
+				// proxy drops, but defense-in-depth: gate the remove on the same class.
+				if ( ui.item.hasClass( 'fl-builder-block' ) ) {
+					ui.item.remove();
+				}
+				FLBuilder._resizeLayout();
+				FLBuilder._initDropTargets();
+				FLBuilder.triggerHook( 'didDropModule' );
+				return;
+			}
+
 			FLBuilder._blockDragStop( e, ui );
 
 			var module	 = $( '.fl-node-dragging' ).removeClass( 'fl-node-dragging' ),
+				accepts  = module.attr( 'data-accepts' ),
+				topLevel = module.attr( 'data-top-level' ),
 				item     = ui.item,
 				parent   = ui.item.parent(),
 				node     = null,
@@ -5394,21 +5606,22 @@
 				if ( parent.hasClass( 'fl-sortable-disabled' ) ) {
 					item.remove();
 					FLBuilder._showPanel();
+					FLBuilder._setupEmptyLayout();
 					return;
 				}
 				// A new module was dropped into a row position.
 				else if ( parent.hasClass( 'fl-row-drop-target' ) ) {
 					parent   = item.closest('.fl-builder-content');
 					parentId = 0;
-					node     = item.closest('.fl-row');
-					position = parent.find( '.fl-row' ).index( node );
+					node     = item.closest('.fl-row, .fl-module');
+					position = parent.find( '.fl-row, > .fl-module' ).index( node );
 				}
 				// A new module was dropped into a column group position.
 				else if ( parent.hasClass( 'fl-col-group-drop-target' ) ) {
 					parent   = item.closest( '.fl-row-content' );
 					parentId = parent.closest( '.fl-row' ).attr( 'data-node' );
-					node     = item.closest( '.fl-col-group' );
-					position = parent.find( ' > .fl-col-group' ).index( node );
+					node     = item.closest( '.fl-col-group, .fl-module' );
+					position = parent.find( '> .fl-col-group, > .fl-module' ).index( node );
 				}
 				// A new module was dropped into a column position.
 				else if ( parent.hasClass( 'fl-col-drop-target' ) ) {
@@ -5416,6 +5629,22 @@
 					parentId = parent.attr( 'data-node' );
 					node     = item.closest( '.fl-col' );
 					position = parent.find( ' > .fl-col' ).index( node );
+				}
+				// A new module was dropped into a container module WITHOUT a wrapper.
+				else if ( parent.hasClass( 'fl-module' ) ) {
+					var layoutDirection = FLBuilder._getNodeLayoutDirection( item );
+					if ( 'layered' === layoutDirection ) {
+						// Drop as top most item in layers.
+						position = parent.find( '> .fl-module' ).length;
+					} else {
+						position = parent.find( '> .fl-module, .fl-builder-block' ).index( item );
+					}
+					parentId = parent.attr( 'data-node' );
+				}
+				// A new module was dropped into a container module WITH a wrapper.
+				else if ( parent.hasClass( 'fl-module-content' ) || parent.attr( 'data-children-wrapper' ) ) {
+					position = parent.find( '> .fl-module, .fl-builder-block' ).index( item );
+					parentId = item.closest( '.fl-module' ).attr( 'data-node' );
 				}
 				// A new module was dropped into a column.
 				else {
@@ -5444,19 +5673,30 @@
 				}
 				// A module was dropped into a row position.
 				else if ( parent.hasClass( 'fl-row-drop-target' ) ) {
-					node     = item.closest( '.fl-row' );
-					position = item.closest( '.fl-builder-content' ).children( '.fl-row' ).index( node );
+					node     = item.closest( '.fl-row, .fl-module' );
+					position = item.closest( '.fl-builder-content' ).children( '.fl-row, .fl-module' ).not( module ).index( node );
 					position = item.closest( '.fl-drop-target-last' ).length ? position + 1 : position;
-					FLBuilder._addRow( '1-col', position, module.attr( 'data-node' ) );
-					module.remove();
+					if ( accepts || topLevel ) {
+						FLBuilder._moveNode( 0, module.attr( 'data-node' ), position );
+						module.show();
+					} else {
+						FLBuilder._addRow( '1-col', position, module.attr( 'data-node' ) );
+						module.remove();
+					}
 				}
 				// A module was dropped into a column group position.
 				else if ( parent.hasClass( 'fl-col-group-drop-target' ) ) {
-					node     = item.closest( '.fl-col-group' );
-					position = item.closest( '.fl-row-content ').find( ' > .fl-col-group' ).index( node );
+					node     = item.closest( '.fl-col-group, .fl-module' );
+					position = item.closest( '.fl-row-content ').find( ' > .fl-col-group, > .fl-module' ).not( module ).index( node );
 					position = item.closest( '.fl-drop-target-last' ).length ? position + 1 : position;
-					FLBuilder._addColGroup( item.closest( '.fl-row' ).attr( 'data-node' ), '1-col', position, module.attr( 'data-node' ) );
-					module.remove();
+					parentId = item.closest( '.fl-row' ).attr( 'data-node' );
+					if ( accepts || topLevel ) {
+						FLBuilder._moveNode( parentId, module.attr( 'data-node' ), position );
+						module.show();
+					} else {
+						FLBuilder._addColGroup( parentId, '1-col', position, module.attr( 'data-node' ) );
+						module.remove();
+					}
 				}
 				// A module was dropped into a column position.
 				else if ( parent.hasClass( 'fl-col-drop-target' ) ) {
@@ -5465,19 +5705,30 @@
 					FLBuilder._addCols( node, position, '1-col', item.closest( '.fl-col-group-nested' ).length > 0, module.attr( 'data-node' ) );
 					module.remove();
 				}
-				// A module was dropped into another column.
+				// A module was dropped into another column or container module.
 				else {
-					ui.item.after( module );
-					ui.item.remove();
+					var isContainer = item.closest( '[data-accepts]' ).length;
+					var layoutDirection = FLBuilder._getNodeLayoutDirection( item );
+
+					if ( isContainer && 'layered' === layoutDirection ) {
+						// Drop as top most item in layers.
+						item.parent().append( module );
+					} else {
+						item.after( module );
+					}
+
+					item.remove();
 					module.show();
 					FLBuilder._reorderModule( module );
 				}
 
 				// Revert the proxy to its parent.
-				$( '.fl-module-sortable-proxy', window.parent.document ).append( ui.item );
+				$( '.fl-module-sortable-proxy', window.parent.document ).append( item );
 			}
 
 			FLBuilder._resizeLayout();
+			FLBuilder._initDropTargets();
+			FLBuilder.triggerHook( 'didDropModule' );
 		},
 
 		/**
@@ -5490,16 +5741,15 @@
 		 */
 		_reorderModule: function(module)
 		{
-			var newParent = module.closest('.fl-col').attr('data-node'),
+			var newParent = module.parents('.fl-row, .fl-col, .fl-module').eq(0).attr('data-node'),
 				oldParent = module.attr('data-parent'),
 				nodeId    = module.attr('data-node'),
-				position  = module.index();
+				position  = module.parent().find( '> .fl-col-group, > .fl-module' ).index( module );
 
 			if(newParent == oldParent) {
 				FLBuilder._reorderNode( nodeId, position );
 			}
 			else {
-				module.attr('data-parent', newParent);
 				FLBuilder._moveNode( newParent, nodeId, position );
 			}
 		},
@@ -5522,36 +5772,6 @@
 		},
 
 		/**
-		 * Returns a JQuery reference to the HTMLElement for particular node.
-		 *
-		 * @since 2.5
-		 * @access private
-		 * @method _getjQueryElement
-		 * @return {JQuery} dom reference.
-		 */
-		_getJQueryElement: function( id ) {
-			return $( FLBuilder._contentClass ).find( '[data-node="' + id + '"]' )
-		},
-
-		/**
-		 * Checks if a node requires a confirmation message before deleting.
-		 *
-		 * @since 2.5
-		 * @access private
-		 * @method _needsDeleteConfirmation
-		 * @return bool
-		 */
-		_needsDeleteConfirmation: function( node ) {
-			if ( 'module' === node.type ) {
-				return true
-			}
-
-			// Otherwise check if the container has modules
-			const el = FLBuilder._getJQueryElement( node.node )
-			return el.find( '.fl-module' ).length > 0
-		},
-
-		/**
 		 * Deletes a module.
 		 *
 		 * @since 1.0
@@ -5562,18 +5782,34 @@
 		_deleteModule: function(module)
 		{
 			var row    = module.closest('.fl-row'),
-				nodeId = module.attr('data-node');
+				rowNodes = row.find( '[data-node]' ),
+				nodeId = module.attr('data-node'),
+				parentId = module.parents('[data-node]').attr('data-node'),
+				acceptsChildren = module.attr('data-accepts');
+
+			FLBuilder.triggerHook( 'beforeDeleteModule', {
+				nodeId: nodeId,
+				parentId: parentId,
+				moduleType: module.attr( 'data-type' ),
+			} );
 
 			const actions = FL.Builder.data.getLayoutActions()
 			actions.deleteNode( nodeId )
 
+			// Delete the row if this is the last node in it.
+			if ( acceptsChildren && 1 === rowNodes.length ) {
+				FLBuilder._deleteRow( row );
+			}
+
 			module.empty();
 			module.remove();
 			row.removeClass('fl-block-overlay-muted');
+			FLBuilder._setupEmptyLayout();
 			FLBuilder._highlightEmptyCols();
 			FLBuilder._removeAllOverlays();
 			FLBuilder.triggerHook( 'didDeleteModule', {
 				nodeId: nodeId,
+				parentId: parentId,
 				moduleType: module.attr( 'data-type' ),
 			} );
 		},
@@ -5591,7 +5827,6 @@
 			const id = $( this ).closest( '.fl-module' ).data( 'node' );
 			const actions = FL.Builder.getActions()
 			actions.copyNode( id );
-
 			e.stopPropagation();
 		},
 
@@ -5604,7 +5839,8 @@
 				clone    = module.clone(),
 				parent   = module.parent(),
 				form	 = $( '.fl-builder-module-settings[data-node=' + id + ']', window.parent.document ),
-				settings = {};
+				settings = {},
+				elements = module.length;
 
 			if ( form.length ) {
 				settings = FLBuilder._getSettings( form );
@@ -5614,16 +5850,22 @@
 			// Setup clone
 			clone.addClass( 'fl-node-' + id + '-clone fl-builder-node-clone' );
 			clone.find( '.fl-block-overlay' ).remove();
-			module.after( clone );
+			clone.removeAttr( 'data-node' );
+
+			if( 1 == elements ) {
+				module.after( clone );
+			}
+
 			// Show Loader
 			FLBuilder._showNodeLoading( id + '-clone' );
-
-			// Animate scroll to new element
-			const el  = clone.get(0);
-			el.scrollIntoView( {
-				behavior: 'smooth',
-				block: 'center',
-			} );
+			if ( 1 == elements ) {
+				// Animate scroll to new element
+				const el  = clone.get(0);
+				el.scrollIntoView( {
+					behavior: 'smooth',
+					block: 'center',
+				} );
+			}
 
 			const actions = FL.Builder.data.getLayoutActions()
 			const callback = function( response ) {
@@ -5657,37 +5899,6 @@
 		},
 
 		/**
-		 * Shows the settings lightbox and loads the module settings
-		 * when the module settings button is clicked.
-		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _moduleSettingsClicked
-		 * @param {Object} e The event object.
-		 */
-		_moduleSettingsClicked: function(e)
-		{
-			var button   = $( this ),
-				type     = button.closest( '.fl-module' ).attr( 'data-type' ),
-				nodeId   = button.closest( '.fl-module' ).attr( 'data-node' ),
-				parentId = button.closest( '.fl-col' ).attr( 'data-node' ),
-				global 	 = button.closest( '.fl-block-overlay-global' ).length > 0;
-
-			e.stopPropagation();
-
-			if ( FLBuilder._colResizing ) {
-				return;
-			}
-			if ( global && ! FLBuilderConfig.userCanEditGlobalTemplates ) {
-				return;
-			}
-
-			// Show module settings
-			const actions = FL.Builder.getActions();
-			actions.openSettings( nodeId );
-		},
-
-		/**
 		 * Copy settings of a module.
 		 *
 		 * @since 2.6
@@ -5696,8 +5907,14 @@
 		 */
 		_moduleCopySettingsClicked: function () {
 			const menuEl = $(this);
-			const nodeId = menuEl.closest('.fl-module').data('node');
-			const type   = menuEl.closest('.fl-module').data('type');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-module-overlay').data('node');
+			}
+
+			const module = $( '.fl-node-' + nodeId );
+			const type = module.data('type');
 
 			// bind copy to the el
 			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, type, nodeId);
@@ -5713,8 +5930,14 @@
 		_modulePasteSettingsClicked: function () {
 			const menuEl   = $(this);
 			const menuText = menuEl.text();
-			const nodeId   = menuEl.closest('.fl-module').data('node');
-			const type     = menuEl.closest('.fl-module').data('type');
+			let nodeId = menuEl.data('target-node');
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-module-overlay').data('node');
+			}
+
+			const module = $( '.fl-node-' + nodeId );
+			const type = module.data('type');
 			const success  = FLBuilderSettingsCopyPaste._importFromClipboard(type, nodeId);
 
 			if (!success) {
@@ -5729,63 +5952,52 @@
 		},
 
 		/**
-		 * Shows the lightbox and loads the settings for a module.
+		 * Copy settings of a module from outline panel.
 		 *
-		 * @since 1.0
-		 * @access private
-		 * @method _showModuleSettings
-		 * @param {Object} data
-		 * @param {Function} callback
+		 * @method _moduleCopySettingsFromOutlinePanel
 		 */
-		_showModuleSettings: function( data, callback )
-		{
-			if ( ! FLBuilderSettingsConfig.modules ) {
-				return;
+		_moduleCopySettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl = $(this);
+			
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-module').data('node');
 			}
 
-			var config   = FLBuilderSettingsConfig.modules[ data.type ],
-				settings = data.settings ? data.settings : FLBuilderSettingsConfig.nodes[ data.nodeId ],
-				head 	 = $( 'head', window.parent.document ),
-				layout   = null;
+			const module = $( '.fl-node-' + nodeId );
+			const type = module.data('type');
 
-			// Add settings CSS and JS.
-			if ( -1 === $.inArray( data.type, FLBuilder._loadedModuleAssets ) ) {
-				if ( '' !== config.assets.css ) {
-					head.append( config.assets.css );
-				}
-				if ( '' !== config.assets.js ) {
-					head.append( config.assets.js );
-				}
-				FLBuilder._loadedModuleAssets.push( data.type );
-			}
-
-			// Render the form.
-			FLBuilderSettingsForms.render( {
-				type	  : 'module',
-				id        : data.type,
-				nodeId    : data.nodeId,
-				className : 'fl-builder-module-settings fl-builder-' + data.type + '-settings',
-				attrs     : 'data-node="' + data.nodeId + '" data-parent="' + data.parentId + '" data-type="' + data.type + '"',
-				buttons   : ! data.global && ! FLBuilderConfig.lite && ! FLBuilderConfig.simpleUi ? ['save-as'] : [],
-				badges    : data.global ? [ FLBuilderStrings.global ] : [],
-				settings  : settings,
-				legacy    : data.legacy,
-				helper    : FLBuilder._moduleHelpers[ data.type ],
-				rules     : FLBuilder._moduleHelpers[ data.type ] ? FLBuilder._moduleHelpers[ data.type ].rules : null,
-				messages  : FLBuilder._moduleHelpers[ data.type ] ? FLBuilder._moduleHelpers[ data.type ].messages : null,
-				hide      : ( ! FLBuilderConfig.userCanEditGlobalTemplates && data.global ) ? true : false,
-				preview   : {
-					type     : 'module',
-					layout   : data.layout,
-					callback : function() {
-						FLBuilder.triggerHook( 'didAddModule', {
-							nodeId: data.nodeId,
-							moduleType: settings.type,
-						} );
-					}
-				}
-			}, callback );
+			// bind copy to the el
+			FLBuilderSettingsCopyPaste._bindCopyToElement(menuEl, type, nodeId);
 		},
+
+		/**
+		 * Copy settings of a module from outline panel.
+		 *
+		 * @method _modulePasteSettingsFromOutlinePanel
+		 */
+		_modulePasteSettingsFromOutlinePanel: function ( nodeId ) {
+			const menuEl   = $(this);
+			const menuText = menuEl.text();
+
+			if ( ! nodeId ) {
+				nodeId = menuEl.closest('.fl-module').data('node');
+			}
+
+			const module = $( '.fl-node-' + nodeId );
+			const type = module.data('type');
+			const success  = FLBuilderSettingsCopyPaste._importFromClipboard(type, nodeId);
+
+			if (!success) {
+				// set button text
+				menuEl.text(FLBuilderStrings.module_import.error);
+
+				// restore button text
+				setTimeout(() => {
+					menuEl.text(menuText)
+				}, 1000);
+			}
+		},
+
 		/**
 		 * Validates the module settings and saves them if
 		 * the form is valid.
@@ -5853,7 +6065,7 @@
 			actions.addModule( type, parentId, position, {
 				widget: typeof widget === 'undefined' ? '' : widget,
 				alias: typeof alias === 'undefined' ? '' : alias,
-				nodePreview: 1
+				nodePreview: {}
 			} )
 		},
 
@@ -5866,15 +6078,24 @@
 		 * @method _addModuleComplete
 		 * @param {String} response The JSON encoded response.
 		 */
-		_addModuleComplete: function( response )
+		_addModuleComplete: function( response, showSettingsForm = null )
 		{
-			var data             = FLBuilder._jsonParse( response ),
-			    showSettingsForm = false;
+			var data = FLBuilder._jsonParse( response );
+			var renderedLayout = false;
+
+			const isDynamicGlobal = data.dynamic;
+			const dynamicFields = data.settings.dynamic_fields;
+
+			if ( false === data ) {
+				FLBuilder.alert( FLBuilderStrings.savedModuleNotExists );
+				FLBuilder._newModuleParent.find( '.fl-builder-node-loading-placeholder' ).remove();
+				return false;
+			}
 
 			// Setup a preview layout if we have one.
 			if ( data.layout ) {
 				if ( FLBuilder._newModuleParent ) {
-					FLBuilder._newModuleParent.find( '.fl-builder-node-loading-placeholder' ).hide();
+					FLBuilder._newModuleParent.find( '.fl-builder-node-loading-placeholder' ).remove();
 				}
 				data.layout.nodeParent 	 = FLBuilder._newModuleParent;
 				data.layout.nodePosition = FLBuilder._newModulePosition;
@@ -5885,20 +6106,35 @@
 				data.settings = FLBuilderSettingsConfig.defaults.modules[ data.type ];
 			}
 
-			// Render the module if a settings form is already open or if it's a global saved module.
-			if ( $( 'form.fl-builder-settings', window.parent.document ).length || data.global ) {
-				if ( data.layout ) {
-					FLBuilder._renderLayout( data.layout );
-					showSettingsForm = true;
+			// Render the module if a settings form is already open.
+			if ( $( 'form.fl-builder-settings', window.parent.document ).length && data.layout ) {
+				FLBuilder._renderLayout( data.layout );
+				showSettingsForm =  null === showSettingsForm ? true : showSettingsForm;
+				renderedLayout = true;
+			}
+			else if ( isDynamicGlobal ) {
+
+				data.dynamicEditing = true;
+
+				if ( ( typeof( dynamicFields ) === 'object' && ! dynamicFields ) || FLBuilderConfig.postType === 'fl-builder-template' ) {
+					showSettingsForm =  null === showSettingsForm ? true : showSettingsForm;
 				}
-			} else {
-				showSettingsForm = true;
+				else {
+					showSettingsForm = false;
+				}
+			}
+			else {
+				showSettingsForm =  null === showSettingsForm ? true : showSettingsForm;
 			}
 
 			if ( showSettingsForm ) {
+				data.isNewModule = true;
+				data.dynamicEditing = data.dynamic;
 				FLBuilder._showModuleSettings( data, function() {
 					$( '.fl-builder-module-settings', window.parent.document ).data( 'new-module', '1' );
 				} );
+			} else if ( ! renderedLayout ) {
+				FLBuilder._renderLayout( data.layout );
 			}
 		},
 
@@ -5913,10 +6149,25 @@
 		registerModuleHelper: function(type, obj)
 		{
 			var defaults = {
+				node: null,
+				form: null,
 				rules: {},
 				init: function(){},
+				initForComponent: function(){},
 				submit: function(){ return true; },
-				preview: function(){}
+				preview: function(){},
+				getForm: function() {
+					this.form = $( 'form.fl-builder-settings:visible', window.parent.document ).get(0)
+					return this.form
+				},
+				getSettings: function() { return FLBuilder._getSettings( $( this.getForm() ) ) },
+				getNodeID: function() { return this.getForm().dataset.node },
+				getNode: function() {
+					if ( ! this.node ) {
+						this.node = document.querySelector( `${FLBuilder._contentClass} .fl-module[data-node="${this.getNodeID()}"]` )
+					}
+					return this.node
+				},
 			};
 
 			FLBuilder._moduleHelpers[type] = $.extend({}, defaults, obj);
@@ -5936,33 +6187,97 @@
 			FLBuilder.registerModuleHelper(type, obj);
 		},
 
+		/**
+		 * Update the margin placeholders for modules inside containers
+		 * such as the box module that set different default margins.
+		 *
+		 * @since 2.8
+		 * @return void
+		 */
+		_initModuleMarginPlaceholders: function()
+		{
+			var form = $( '.fl-builder-module-settings:visible', window.parent.document );
+			var nodeId = form.data( 'node' );
+			var node = $( '.fl-node-' + nodeId );
+			var content = node.find( '> .fl-node-content' );
+			var sides = [ 'top', 'right', 'bottom', 'left' ];
+
+			if ( ! form.length ) {
+				return;
+			} else if ( node.closest( '[popover]' ).length ) {
+				return;
+			} else if ( ! node.closest( '.fl-module[data-accepts]' ).length ) {
+				return;
+			} else if ( ! content.length ) {
+				content = node;
+			}
+
+			for ( var key in sides ) {
+				var input = form.find( 'input[name="margin_' + sides[ key ] + '"]' );
+
+				node.removeClass( 'fl-node-' + nodeId );
+				input.attr( 'placeholder', parseInt( content.css( 'margin-' + sides[ key ] ) ) );
+				node.addClass( 'fl-node-' + nodeId );
+			}
+		},
+
 		/* Node Templates
 		----------------------------------------------------------*/
+
+		/**
+		 * @since 2.10
+		 */
+		_nodeOverlaySaveAsClicked: function()
+		{
+			if ( FLBuilderConfig.lite ) {
+				FLBuilder._showProMessage( 'Saving Templates' );
+				return
+			}
+
+			const button = $( this );
+			let nodeId = button.attr( 'data-target-node' );
+
+			if ( ! nodeId ) {
+				nodeId = button.parents( '[data-node]' ).attr( 'data-node' );
+			}
+
+			if ( ! FLBuilder._triggerSettingsSave( false, false, false ) ) {
+				return false;
+			}
+
+			FLBuilder._showNodeTemplateSettings( nodeId );
+		},
+
+		/**
+		 * @since 2.10
+		 */
+		_nodeSaveAsClicked: function()
+		{
+			const form = $( '.fl-builder-settings-lightbox .fl-builder-settings', window.parent.document );
+			const nodeId = form.attr( 'data-node' );
+
+			if ( ! FLBuilder._triggerSettingsSave( false, false, false ) ) {
+				return false;
+			}
+
+			FLBuilder._showNodeTemplateSettings( nodeId );
+		},
 
 		/**
 		 * Saves a node's settings and shows the node template settings
 		 * when the Save As button is clicked.
 		 *
 		 * @since 1.6.3
-		 * @access private
-		 * @method _showNodeTemplateSettings
-		 * @param {Object} e An event object.
 		 */
-		_showNodeTemplateSettings: function( e )
+		_showNodeTemplateSettings: function( nodeId )
 		{
-			var form     = $( '.fl-builder-settings-lightbox .fl-builder-settings', window.parent.document ),
-				nodeId   = form.attr( 'data-node' ),
-				title    = FLBuilderStrings.saveModule;
+			const node = FL.Builder.data.getNode( nodeId );
+			let title = FLBuilderStrings.saveModule;
 
-			if ( form.hasClass( 'fl-builder-row-settings' ) ) {
+			if ( 'row' === node.type ) {
 				title = FLBuilderStrings.saveRow;
-			}
-			else if ( form.hasClass( 'fl-builder-col-settings' ) ) {
+			} else if ( 'column' === node.type ) {
 				title = FLBuilderStrings.saveColumn;
-			}
-
-			if ( ! FLBuilder._triggerSettingsSave( false, false, false ) ) {
-				return false;
 			}
 
 			FLBuilderSettingsForms.render( {
@@ -5977,8 +6292,28 @@
 					}
 				}
 			}, function() {
+				var form = $( '.fl-builder-settings:visible' );
+				var cats = FLBuilderConfig.nodeCategories;
+				const select         = form.find('#fl-field-categories').find('select');
+				const desc           = select.parent().find( '.fl-field-description' ).hide();
+
+				$.each(cats, function (i, item) {
+					select.append($('<option>', {
+						value: item.id,
+						text : item.name
+					}
+					));
+				});
+				select.on('change', function(){
+					if ( 'add_new' === $(this).val() ) {
+						$( '<input type="text" name="categories" value="" class="text text-full">' ).insertBefore(select);
+						select.remove();
+						desc.show();
+					}
+				});
+
 				if ( ! FLBuilderConfig.userCanEditGlobalTemplates ) {
-					$( '#fl-field-global', window.parent.document ).hide();
+					$( '#fl-field-type', window.parent.document ).hide();
 				}
 			} );
 		},
@@ -6027,6 +6362,7 @@
 				newLibraryItem = {
 					name: data.name,
 					isGlobal: data.global,
+					isDynamicEditing: data.dynamic_editing,
 					content: data.type,
 					id: data.id,
 					postID: data.postID,
@@ -6037,7 +6373,14 @@
 						uncategorized: FLBuilderStrings.uncategorized
 					}
 				};
+			
+			// If the template is dynamic editing, open it in a new window to edit.
+			if ( data.dynamic_editing ) {
+				const win = window.parent.open( data.link );
+				win.FLBuilderGlobalNodeId = data.template_node_id;
+			}
 
+			// Add the new template to the library.
 			FLBuilderConfig.contentItems.template.push(newLibraryItem);
 			FLBuilder.triggerHook('contentItemsChanged');
 
@@ -6106,8 +6449,9 @@
 			}
 			// A saved row was dropped.
 			else if ( item.hasClass( 'fl-builder-block-saved-row' ) || item.hasClass( 'fl-builder-block-row-template' ) ) {
-				node     = item.closest( '.fl-row' );
-				position = ! node.length ? 0 : $( FLBuilder._contentClass + ' .fl-row' ).index( node );
+				node     = item.closest( '.fl-row, .fl-module' );
+				position = $( FLBuilder._contentClass ).find( '.fl-row, > .fl-module' ).index( node );
+				position = ! node.length ? 0 : position;
 				position = parent.hasClass( 'fl-drop-target-last' ) ? position + 1 : position;
 				parentId = null;
 				action	 = 'render_new_row_template';
@@ -6128,20 +6472,21 @@
 				if ( parent.hasClass( 'fl-sortable-disabled' ) ) {
 					item.remove();
 					FLBuilder._showPanel();
+					FLBuilder._setupEmptyLayout();
 					return;
 				}
 				// A column was dropped into a row position.
 				else if ( parent.hasClass( 'fl-row-drop-target' ) ) {
-					node     = item.closest( '.fl-row' ),
+					node     = item.closest( '.fl-row, .fl-module' ),
 					parentId = 0;
 					parent   = $( FLBuilder._contentClass );
-					position = ! node.length ? 0 : parent.find( '.fl-row' ).index( node );
+					position = ! node.length ? 0 : parent.find( '.fl-row, > .fl-module' ).index( node );
 				}
 				// A column was dropped into a column group position.
 				else if ( parent.hasClass( 'fl-col-group-drop-target' ) ) {
 					parent   = item.closest( '.fl-row-content' );
 					parentId = item.closest( '.fl-row' ).attr( 'data-node' );
-					position = item.closest( '.fl-row' ).find( '.fl-row-content > .fl-col-group' ).index( item.closest( '.fl-col-group' ) );
+					position = item.closest( '.fl-row' ).find( '.fl-row-content' ).find( ' > .fl-col-group,  > .fl-module' ).index( item.closest( '.fl-col-group, .fl-module' ) );
 				}
 				// A column was dropped into a column position.
 				else if ( parent.hasClass( 'fl-col-drop-target' ) ) {
@@ -6171,31 +6516,48 @@
 			else if ( item.hasClass( 'fl-builder-block-saved-module' ) || item.hasClass( 'fl-builder-block-module-template' ) ) {
 
 				action	 = 'render_new_module';
-				callback = FLBuilder._addModuleComplete;
+				callback = response => FLBuilder._addModuleComplete( response, false );
 
 				// Cancel the drop if the sortable is disabled?
 				if ( parent.hasClass( 'fl-sortable-disabled' ) ) {
 					item.remove();
 					FLBuilder._showPanel();
+					FLBuilder._setupEmptyLayout();
 					return;
 				}
 				// Dropped into a row position.
 				else if ( parent.hasClass( 'fl-row-drop-target' ) ) {
 					parent   = item.closest('.fl-builder-content');
 					parentId = 0;
-					position = parent.find( '.fl-row' ).index( item.closest('.fl-row') );
+					position = parent.find( '.fl-row, > .fl-module' ).index( item.closest('.fl-row, .fl-module') );
 				}
 				// Dropped into a column group position.
 				else if ( parent.hasClass( 'fl-col-group-drop-target' ) ) {
 					parent   = item.closest( '.fl-row-content' );
 					parentId = parent.closest( '.fl-row' ).attr( 'data-node' );
-					position = parent.find( ' > .fl-col-group' ).index( item.closest( '.fl-col-group' ) );
+					position = parent.find( ' > .fl-col-group, > .fl-module' ).index( item.closest( '.fl-col-group, .fl-module' ) );
 				}
 				// Dropped into a column position.
 				else if ( parent.hasClass( 'fl-col-drop-target' ) ) {
 					parent   = item.closest('.fl-col-group');
 					position = parent.children('.fl-col').index( item.closest('.fl-col') );
 					parentId = parent.attr('data-node');
+				}
+				// Dropped into a container module WITHOUT a wrapper.
+				else if ( parent.hasClass( 'fl-module' ) ) {
+					var layoutDirection = FLBuilder._getNodeLayoutDirection( item );
+					if ( 'layered' === layoutDirection ) {
+						// Drop as top most item in layers.
+						position = parent.find( '> .fl-module' ).length;
+					} else {
+						position = parent.find( '> .fl-module, .fl-builder-block' ).index( item );
+					}
+					parentId = parent.attr( 'data-node' );
+				}
+				// Dropped into a container module WITH a wrapper.
+				else if ( parent.hasClass( 'fl-module-content' ) || parent.attr( 'data-children-wrapper' ) ) {
+					position = parent.find( '> .fl-module, .fl-builder-block' ).index( item );
+					parentId = item.closest( '.fl-module' ).attr( 'data-node' );
 				}
 				// Dropped into a column.
 				else {
@@ -6225,15 +6587,15 @@
 			const templateId = item.attr( 'data-id' )
 			const templateType = item.attr( 'data-type' )
 			const ajaxCallback = function( response ) {
+				var data = FLBuilder._jsonParse( response );
 				if ( action.indexOf( 'row' ) > -1 ) {
-					var data = FLBuilder._jsonParse( response );
 					FLBuilder.triggerHook( 'didApplyRowTemplateComplete', data.config );
 					callback( data.layout );
 				} else if ( action.indexOf( 'col' ) > -1 ) {
-					var data = FLBuilder._jsonParse( response );
 					FLBuilder.triggerHook( 'didApplyColTemplateComplete', data.config );
 					callback( data.layout );
 				} else {
+					FLBuilder.triggerHook( 'didApplyModuleTemplateComplete', data.config );
 					callback( response );
 				}
 			}
@@ -6287,9 +6649,14 @@
 				blocks  	= panel.find( '.fl-builder-block' ),
 				block  		= button.closest( '.fl-builder-block' ),
 				global 		= block.hasClass( 'fl-builder-block-global' ),
-				message     = global ? FLBuilderStrings.deleteGlobalTemplate : FLBuilderStrings.deleteTemplate,
+				isDynamic   = global && block.hasClass( 'fl-builder-block-dynamic' ),
+				message     = FLBuilderStrings.deleteTemplate,
 				index       = null,
 				id          = block.attr( 'data-id' );
+
+			if ( global ) {
+				message = isDynamic ? FLBuilderStrings.deleteDynamicTemplate : FLBuilderStrings.deleteGlobalTemplate
+			}
 
 			if ( confirm( message ) ) {
 
@@ -6338,37 +6705,57 @@
 		 */
 		_initSettingsForms: function()
 		{
-			FLBuilder._initSettingsSections();
-			FLBuilder._initButtonGroupFields();
-			FLBuilder._initCompoundFields();
-			FLBuilder._CodeFieldSSLCheck();
-			FLBuilder._initCodeFields();
-			FLBuilder._initColorPickers();
-			FLBuilder._initGradientPickers();
-			FLBuilder._initIconFields();
-			FLBuilder._initPhotoFields();
-			FLBuilder._initSelectFields();
-			FLBuilder._initEditorFields();
-			FLBuilder._initMultipleFields();
-			FLBuilder._initAutoSuggestFields();
-			FLBuilder._initLinkFields();
-			FLBuilder._initFontFields();
-			FLBuilder._initPostTypeFields();
-			FLBuilder._initOrderingFields();
-			FLBuilder._initTimezoneFields();
-			FLBuilder._initDimensionFields();
-			FLBuilder._initFieldPopupSliders();
-			FLBuilder._initPresetFields();
-			FLBuilder._focusFirstSettingsControl();
-			FLBuilder._calculateSettingsTabsOverflow();
-			FLBuilder._lightbox._resizeEditors();
+			// Initialization that can wait until after the form paints
+			// allowing us to speed up the initial display...
+			requestAnimationFrame(() => {
+				const form = $( '.fl-builder-settings:visible', window.parent.document );
+				FL.Builder.settingsForms.initEvents( form );
 
-			$( '.fl-builder-settings-fields', window.parent.document ).css( 'visibility', 'visible' );
-			$( '.fl-builder-settings button', window.parent.document ).on( 'click', function( e ) { e.preventDefault() } )
-			/**
-		     * Hook for settings form init.
-		     */
-		    FLBuilder.triggerHook('settings-form-init');
+				FLBuilder._CodeFieldSSLCheck();
+				FLBuilder._initCodeFields();
+				FLBuilder._initColorPickers();
+				FLBuilder._initGradientPickers();
+				FLBuilder._initIconFields();
+				FLBuilder._initIconClassesFields();
+				FLBuilder._initPhotoFields();
+				FLBuilder._initSelectFields();
+				FLBuilder._initEditorFields();
+				FLBuilder._initMultipleFields();
+				FLBuilder._initAutoSuggestFields();
+				FLBuilder._initLinkFields();
+				FLBuilder._initFontFields();
+				FLBuilder._initPostTypeFields();
+				FLBuilder._initOrderingFields();
+				FLBuilder._initTimezoneFields();
+				FLBuilder._initDimensionFields();
+				FLBuilder._initFieldPopupSliders();
+				FLBuilder._initPresetFields();
+				FLBuilder._initModuleMarginPlaceholders();
+				FL.Builder.settingsForms.focusFirstSettingsControl();
+				FLBuilder._calculateSettingsTabsOverflow();
+				FLBuilder._lightbox._resizeEditors();
+
+				$( '.fl-builder-settings-fields', window.parent.document ).css( 'visibility', 'visible' );
+				$( '.fl-builder-settings button', window.parent.document ).on( 'click', function( e ) { e.preventDefault() } )
+				/**
+				 * Hook for settings form init.
+				 */
+				FLBuilder.triggerHook('settings-form-init');
+			})
+		},
+
+		/**
+		 * Reinitializes all active settings forms.
+		 *
+		 * @since 2.9
+		 * @access private
+		 * @method _reinitSettingsForms
+		 */
+		_reinitSettingsForms: function()
+		{
+			FLBuilder._reinitEditorFields();
+
+			FLBuilder.triggerHook('settings-form-init');
 		},
 
 		/**
@@ -6381,6 +6768,7 @@
 		_destroySettingsForms: function()
 		{
 			FLBuilder._destroyEditorFields();
+			FLBuilder._hideColorPicker();
 		},
 
 		/**
@@ -6427,7 +6815,7 @@
 				localStorage.setItem( 'fl-builder-settings-tab', '' );
 			}
 
-			FLBuilder._focusFirstSettingsControl();
+			FL.Builder.settingsForms.focusFirstSettingsControl();
 
 			e.preventDefault();
 		},
@@ -6440,6 +6828,23 @@
 			$lightbox.find('.fl-builder-settings-tabs .fl-active').removeClass('fl-active');
 			$lightbox.find('.fl-builder-settings-tabs-overflow-menu .fl-active').removeClass('fl-active');
 			$lightbox.find('.fl-contains-active').removeClass('fl-contains-active');
+		},
+
+		/**
+		* Calculate width of text from DOM element or string.
+		* Move from fl-builder-ui.js for 2.9 module blocks.
+		*
+		* @since 2.9
+		* @param {Object} ele
+		* @return {String}
+		*/
+		_calculateTextWidth: function(ele) {
+			var temp = $('<span>').hide().appendTo(document.body);
+			ele = $(ele);
+			temp.text(ele.val() || ele.text()).css('font', ele.css('font'));
+			var width = temp.width();
+			temp.remove();
+			return width;
 		},
 
 		/**
@@ -6460,9 +6865,9 @@
 				$overflowMenuBtn = $lightbox.find('.fl-builder-settings-tabs-more'),
 				$tabs = $tabWrap.find('a'),
 				shouldEjectRemainingTabs = false,
-				tabsAreaWidth = lightboxWidth - 60, /* 60 is size of "more" btn */
+				tabsAreaWidth = lightboxWidth - 44, /* 60 is size of "more" btn */
 				tabsWidthTotal = 0,
-				tabPadding = isSlim ? ( 8 * 2 ) : ( 15 * 2 );
+				tabPadding = isSlim ? ( 5 * 2 ) : ( 10 * 2 );
 
 			// Reset the menu
 			$overflowMenu.html('');
@@ -6481,7 +6886,8 @@
 				if ( !shouldEjectRemainingTabs ) {
 
 					// Width of text + padding + bumper space
-						var currentTabWidth = $(this).textWidth() + tabPadding + 12;
+					var textWidth = FLBuilder._calculateTextWidth(this);
+					var currentTabWidth = textWidth + tabPadding + 12;
 					tabsWidthTotal += currentTabWidth;
 
 					if ( tabsWidthTotal >= tabsAreaWidth ) {
@@ -6537,7 +6943,7 @@
 		},
 
 		/**
-		* Trigger the orignal tab when a menu item is clicked.
+		* Trigger the original tab when a menu item is clicked.
 		*
 		* @since 2.0
 		* @var {Event} e
@@ -6612,18 +7018,6 @@
 		},
 
 		/**
-		 * Setup section toggling for all sections
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initSettingsSections
-		 * @return void
-		 */
-		_initSettingsSections: function() {
-			$( '.fl-builder-settings:visible', window.parent.document ).find( '.fl-builder-settings-section' ).each( FLBuilder._initSection );
-		},
-
-		/**
 		 * Reverts an active preview and hides the lightbox when
 		 * the cancel button of a settings lightbox is clicked.
 		 *
@@ -6638,6 +7032,7 @@
 				moduleSettings = $( '.fl-builder-module-settings', window.parent.document ),
 				existingNodes  = null,
 				previewModule  = null,
+				previewContainer = null,
 				previewCol     = null,
 				existingCol    = null,
 				isRootCol      = 'column' == FLBuilderConfig.userTemplateType;
@@ -6652,10 +7047,11 @@
 
 				existingNodes = $(FLBuilder.preview.state.html);
 				previewModule = $('.fl-node-' + moduleSettings.data('node'));
+				previewContainer = previewModule.parents('.fl-module[data-accepts]');
 				previewCol    = previewModule.closest('.fl-col');
 				existingCol   = existingNodes.find('.fl-node-' + previewCol.data('node'));
 
-				if(existingCol.length > 0 || isRootCol) {
+				if(previewContainer.length > 0 || existingCol.length > 0 || isRootCol) {
 					FLBuilder._deleteModule(previewModule);
 				}
 				else {
@@ -6676,41 +7072,6 @@
 		},
 
 		/**
-		 * Focus the first visible control in a settings panel
-		 *
-		 * @since 2.0
-		 */
-		_focusFirstSettingsControl: function() {
-			var form   = $( '.fl-builder-settings:visible', window.parent.document ),
-				tab    = form.find( '.fl-builder-settings-tab.fl-active' ),
-				nodeId = form.data( 'node' ),
-				field  = tab.find('.fl-field').first(),
-				input  = field.find( 'input:not([type="hidden"]), textarea, select, button, a, .fl-editor-field' ).first();
-
-			// Don't focus fields that have an inline editor.
-			if ( nodeId && $( '.fl-node-' + nodeId + ' .fl-inline-editor' ).length ) {
-				return;
-			}
-
-			if ( 'undefined' !== typeof window.parent.tinyMCE && input.hasClass('fl-editor-field') ) {
-				// TinyMCE fields
-				var id = input.find('textarea.wp-editor-area').attr('id');
-				window.parent.tinyMCE.get( id ).focus();
-			} else {
-				// Everybody else
-				setTimeout(function() {
-					input.focus().css('animation-name', 'fl-grab-attention');
-				}, 300 );
-			}
-
-			// Grab attention
-			field.css('animation-name', 'fl-grab-attention');
-			field.on('animationend', function() {
-				field.css('animation-name', '');
-			});
-		},
-
-		/**
 		 * Initializes validation logic for a settings form.
 		 *
 		 * @since 1.0
@@ -6728,7 +7089,7 @@
 			}
 
 			form.validate({
-				ignore: '.fl-ignore-validation',
+				ignore: '.fl-ignore-validation, .fl-ds-field-control input, .fl-ds-field-control textarea, .fl-ds-field-control select',
 				rules: rules,
 				messages: messages,
 				errorPlacement: FLBuilder._settingsErrorPlacement
@@ -6805,6 +7166,11 @@
 				setting		= null,
 				settings 	= {};
 
+			const ignore = [
+				'fl_auto_style_',
+				'flrich'
+			];
+
 			// Loop through the form data.
 			for ( i = 0; i < data.length; i++ ) {
 
@@ -6815,8 +7181,8 @@
 					continue;
 				}
 
-				// Don't save text editor textareas.
-				if ( data[ i ].name.indexOf( 'flrich' ) > -1 ) {
+				// Ignore fields that start with a certain prefix.
+				if ( ignore.some( ( item ) => data[ i ].name.startsWith( item ) ) ) {
 					continue;
 				}
 
@@ -6900,15 +7266,76 @@
 			// In the case of multi-select or checkboxes we need to put the blank setting back in.
 			$.each( form.find( '[name]' ), function( key, input ) {
 				var name = $( input ).attr( 'name' ).replace( /\[(.*)\]/, '' );
-				if ( ! ( name in settings ) && 'undefined' !== name ) {
+				if ( 'undefined' === name ) {
+					return;
+				}
+				if ( ignore.some( ( item ) => name.startsWith( item ) ) ) {
+					return;
+				}
+				if ( ! ( name in settings ) ) {
 					settings[ name ] = '';
+					if ( name.startsWith( 'as_values_' ) ) {
+						settings[ name.replace( 'as_values_', '' ) ] = '';
+					}
 				}
 			});
+
+			var currentSuggestNames = [],
+				setNestedSuggestValue = function( name, val ) {
+					var topKey, keys, setting, k;
+					if ( name.indexOf( '[' ) > -1 ) {
+						topKey = name.replace( /\[(.*)\]/, '' );
+						keys  = name.replace( topKey, '' ).replace( '[', '' ).replaceAll( ']', '' ).split( '[' );
+						if ( 'undefined' === typeof settings[ topKey ] ) {
+							settings[ topKey ] = {};
+						}
+						setting = settings[ topKey ];
+						for ( k = 0; k < keys.length; k++ ) {
+							if ( keys.length - 1 === k ) {
+								setting[ keys[ k ] ] = val;
+							} else {
+								if ( $.inArray( typeof setting[ keys[ k ] ], [ 'undefined', 'string' ] ) > -1 ) {
+									setting[ keys[ k ] ] = {};
+								}
+								setting = setting[ keys[ k ] ];
+							}
+						}
+					} else {
+						settings[ name ] = val;
+					}
+				};
+			form.find( '.fl-suggest-field' ).each( function() {
+				var $field = $( this ),
+					name   = $field.attr( 'name' ),
+					$vals  = $field.siblings( '.as-values' ),
+					// Until autoSuggest initializes there is no .as-values sibling, so fall back to the stored value in data-value.
+					val    = $vals.length ? $vals.val() : FLBuilder._getStoredSuggestValue( $field );
+				if ( name ) {
+					currentSuggestNames.push( name );
+					val = $.grep( ( val || '' ).split( ',' ), function( n ) { return n !== ''; } ).join( ',' );
+					setNestedSuggestValue( name, val );
+				}
+			} );
 
 			// Merge in the original settings in case legacy fields haven't rendered yet.
 			settings = $.extend( {}, FLBuilder._getOriginalSettings( form ), settings );
 
-			// Return the settings.
+			// Clear suggest field values for fields that were removed from the form (e.g. filter row deleted).
+			var storedSuggestNames = form.data( 'suggest-field-names' ) || [];
+			$.each( storedSuggestNames, function( i, name ) {
+				if ( currentSuggestNames.indexOf( name ) === -1 ) {
+					setNestedSuggestValue( name, '' );
+				}
+			} );
+
+			for ( key in settings ) {
+				if ( key.startsWith( 'as_values_' ) ) {
+					try {
+						delete settings[ key ];
+					} catch ( e ) {}
+				}
+			}
+
 			return settings;
 		},
 
@@ -6924,6 +7351,39 @@
 		_getSettingsJSONForHTML: function( settings )
 		{
 			return JSON.stringify( settings ).replace( /\'/g, '&#39;' ).replace( '<wbr \/>', '<wbr>' );
+		},
+
+		/**
+		 * Returns an uninitialized suggest field's stored value from data-value.
+		 * Lookup JSON lands there uninitialized only when init never ran on this
+		 * form (a same-named field in another form, or an _initAutoSuggestField
+		 * throw); it is reduced to its ids, and anything unrecognized is kept as
+		 * stored rather than cleared.
+		 *
+		 * @since TBD
+		 * @param {Object} $field The .fl-suggest-field input.
+		 * @return {String} The stored value.
+		 */
+		_getStoredSuggestValue: function( $field )
+		{
+			var stored = $field.attr( 'data-value' ) || '',
+				items  = null;
+
+			if ( 0 !== stored.indexOf( '[' ) ) {
+				return stored;
+			}
+			try {
+				items = JSON.parse( stored );
+			} catch ( e ) {
+				console.error( 'FLBuilder: unparsable suggest field data-value, keeping it as stored.', stored, e );
+				return stored;
+			}
+
+			var isLookup = Array.isArray( items ) && items.every( function( item ) {
+				return item && undefined !== item.value;
+			} );
+
+			return isLookup ? $.map( items, function( item ) { return item.value; } ).join( ',' ) : stored;
 		},
 
 		/**
@@ -7011,6 +7471,11 @@
 				settings  = FLBuilder._getSettings( form ),
 				preview   = FLBuilder.preview;
 
+			if ( form.data( 'form-id' ) === 'dynamic_node_form' && settings.dynamic_node_settings === '' ) {
+				FLBuilder._lightbox.close();
+				return;
+			}
+
 			// Default to true for render.
 			if ( FLBuilder.isUndefined( render ) || ! FLBuilder.isBoolean( render ) ) {
 				render = true;
@@ -7034,6 +7499,7 @@
 				// Dispatch to store
 				const actions = FL.Builder.data.getLayoutActions()
 				const callback = FLBuilder._saveSettingsComplete.bind( this, render )
+
 				actions.updateNodeSettings( nodeId, settings, callback )
 
 				// Trigger the hook.
@@ -7053,10 +7519,13 @@
 				FLBuilder.ajax( {
 					action          : 'verify_settings',
 					settings        : settings,
+					node_id         : nodeId,
 				}, function( response ) {
-					if ( 'true' === response ) {
+					console.log(response)
+					if ( true === response ) {
 						finishSavingSettings()
 					} else {
+						console.log(response)
 						msg = '<p style="font-weight:bold;text-align:center;">' + FLBuilderStrings.noScriptWarn.heading + '</p>';
 						if ( FLBuilderConfig.userCaps.global_unfiltered_html ) {
 							msg += '<p>' + FLBuilderStrings.noScriptWarn.global + '</p>';
@@ -7068,7 +7537,7 @@
 						msg += '<p>' + FLBuilderStrings.noScriptWarn.footer + '</p>';
 						FLBuilderSettingsForms.hideLightboxLoader()
 						FLBuilder.alert( msg );
-						data = $.parseJSON(response);
+						data = FLBuilder._jsonParse(response);
 						if ( '' !== data.diff  ) {
 							$('.fl-diff', window.parent.document).html( data.diff );
 							$('.fl-diff', window.parent.document).prepend( '<p>' + FLBuilderStrings.codeErrorDetected + '</p>');
@@ -7103,16 +7572,24 @@
 		 */
 		_saveSettingsComplete: function( render, response )
 		{
+
+			if ( ! response || 'undefined' === typeof response ) {
+				return;
+			}
+
 			var data 	 	= FLBuilder._jsonParse( response ),
 				type	 	= data.layout.nodeType,
 				moduleType	= data.layout.moduleType,
 				hook	 	= 'didSave' + type.charAt(0).toUpperCase() + type.slice(1) + 'SettingsComplete',
 				preview		= FLBuilder.preview,
 				callback 	= function() {
-					if (preview && data.layout.partial && data.layout.nodeId === preview.nodeId && !FLBuilder._publishAndRemain ) {
+					var clearPreview = preview && data.layout.partial && data.layout.nodeId === preview.nodeId && !FLBuilder._publishAndRemain;
+
+					if ( clearPreview ) {
 						preview.clear();
 						FLBuilder.preview = null;
 					}
+
 					FLBuilder._publishAndRemain = false;
 				};
 
@@ -7121,6 +7598,10 @@
 			} else {
 				callback();
 			}
+
+			// Update Redux with any settings changes from the server
+			const actions = FL.Builder.data.getLayoutActions()
+			actions.refreshNodeSettings( data.node_id, data.settings )
 
 			FLBuilder.triggerHook( 'didSaveNodeSettingsComplete', {
 				nodeId   	: data.node_id,
@@ -7182,7 +7663,7 @@
 				}
 
 				// Do a validation check of the main form to see if we should save.
-				if ( valid && ! form.validate({ignore: '.fl-ignore-validation'}).form() ) {
+				if ( valid && ! form.validate({ignore: '.fl-ignore-validation, .fl-ds-field-control input, .fl-ds-field-control textarea, .fl-ds-field-control select'}).form() ) {
 					valid = false;
 				}
 
@@ -7232,6 +7713,7 @@
 			}
 
 			if ( ! valid ) {
+				FLBuilder._publishAndRemain = false; // Reset preview clearing
 				FLBuilder.triggerHook( 'didFailSettingsSave' );
 				FLBuilder._toggleSettingsTabErrors();
 				if ( showAlert && ! $( '.fl-builder-alert-lightbox:visible', window.parent.document ).length ) {
@@ -7240,9 +7722,6 @@
 			} else {
 				FLBuilder.triggerHook( 'didTriggerSettingsSave' );
 			}
-
-			// Reset preview clearing
-			FLBuilder._publishAndRemain = false;
 
 			return valid;
 		},
@@ -7323,6 +7802,15 @@
 				return
 			}
 
+			// Cancel any pending preview-save debounce in the nested form so it
+			// can't fire after close on a partially-unmounted DOM.
+			var nestedForm = nestedBoxWrap.find( '.fl-builder-settings' );
+			var pendingTimeout = nestedForm.data( 'timeout' );
+			if ( pendingTimeout ) {
+				clearTimeout( pendingTimeout );
+				nestedForm.removeData( 'timeout' );
+			}
+
 			nestedBoxObj.on( 'close', function() {
 				parentBox.attr( 'style', nestedBox.attr( 'style' ) );
 				parentBoxWrap.show();
@@ -7331,6 +7819,9 @@
 				parentBoxForm.validate().hideErrors();
 				FLBuilder._toggleSettingsTabErrors();
 				FLBuilder._initMultipleFields();
+
+				// Pop form state
+				FL?.Builder?.settingsForms.state.pop()
 			} );
 
 			nestedBoxObj.close();
@@ -7348,7 +7839,14 @@
 		 */
 		_showHelpTooltip: function()
 		{
-			$(this).siblings('.fl-help-tooltip-text').fadeIn();
+			const $el = $( this );
+
+			const timeout = setTimeout( () => {
+				$el.siblings( '.fl-help-tooltip-text' ).fadeIn();
+				$el.removeData( 'hoverTimeout' );
+			}, 500 );
+
+			$el.data( 'hoverTimeout', timeout );
 		},
 
 		/**
@@ -7360,179 +7858,15 @@
 		 */
 		_hideHelpTooltip: function()
 		{
-			$(this).siblings('.fl-help-tooltip-text').fadeOut();
-		},
+			const $el = $( this );
+			const timeout = $el.data( 'hoverTimeout' );
 
-		/**
-		 * Setup section toggling
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initSection
-		 * @return void
-		 */
-		_initSection: function() {
-			var wrap = $(this),
-				button = wrap.find('.fl-builder-settings-section-header');
+			if ( timeout ) {
+				clearTimeout( timeout );
+				$el.removeData( 'hoverTimeout' );
+			}
 
-			button.on('click', function() {
-				wrap.toggleClass('fl-builder-settings-section-collapsed')
-			});
-		},
-
-		/* Align Fields
-		----------------------------------------------------------*/
-
-		/**
-		 * Initializes all button group fields within a settings form.
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initButtonGroupFields
-		 */
-		_initButtonGroupFields: function()
-		{
-			$( '.fl-builder-settings:visible', window.parent.document )
-				.find( '.fl-button-group-field' ).each( FLBuilder._initButtonGroupField );
-		},
-
-		/**
-		 * Initializes a button group field within a settings form.
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initButtonGroupField
-		 */
-		_initButtonGroupField: function()
-		{
-			var wrap = $( this ),
-				options = wrap.find( '.fl-button-group-field-option' ),
-				multiple = wrap.data( 'multiple' ),
-				min = wrap.data( 'min' ),
-				max = wrap.data( 'max' ),
-				input = wrap.find( 'input' ),
-				value = function( format ) {
-					var val = [];
-
-					options.each(function(i, option) {
-						if ($(option).attr('data-selected') === '1') {
-							val.push($(option).attr('data-value'));
-						}
-					})
-
-					if ( 'array' == format ) {
-						return val;
-					}
-
-					return val.join(',');
-				};
-
-			options.on( 'click', function() {
-				var option = $( this ),
-					length = value( 'array' ).length;
-
-				if ( '1' == option.attr( 'data-selected' ) ) {
-					if ( false == min ) {
-						option.attr( 'data-selected', '0' );
-					} else {
-						if ( length - 1 >= min ) {
-							option.attr( 'data-selected', '0' );
-						}
-					}
-				} else {
-					// Unset other options
-					if ( multiple !== true ) {
-						options.attr( 'data-selected', '0' );
-					}
-
-					if ( false == max ) {
-						option.attr( 'data-selected', '1' );
-					} else {
-						if ( length + 1 <= max ) {
-							option.attr( 'data-selected', '1' );
-						}
-					}
-				}
-
-				input.val( value( '' ) ).trigger( 'change' );
-			} );
-
-			// Handle value being changed externally
-			input.on( 'change', function( e ) {
-				var value = input.val().split(',');
-
-				// Unset other options
-				if (multiple !== true) {
-					options.attr('data-selected', '0' );
-				}
-
-				$.each(value, function(i, val) {
-					var option = options.filter( '[data-value="' + val + '"]' );
-
-					// Set the matching one.
-					option.attr( 'data-selected', '1' );
-				});
-			});
-		},
-
-		/* Compound Fields
-		----------------------------------------------------------*/
-
-		/**
-		 * Initializes all compound fields within a settings form.
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initCompoundFields
-		 */
-		_initCompoundFields: function()
-		{
-			$( '.fl-builder-settings:visible', window.parent.document )
-				.find( '.fl-compound-field' ).each( FLBuilder._initCompoundField );
-		},
-
-		/**
-		 * Initializes a compound field within a settings form.
-		 *
-		 * @since 2.2
-		 * @access private
-		 * @method _initCompoundField
-		 */
-		_initCompoundField: function()
-		{
-			var wrap = $( this ),
-				sections = wrap.find( '.fl-compound-field-section' ),
-				toggles = wrap.find( '.fl-compound-field-section-toggle' ),
-				dimensions = wrap.find( '.fl-compound-field-setting' ).has( '.fl-dimension-field-units' );
-
-			sections.each( function() {
-				var section = $( this );
-				if ( ! section.find( '.fl-compound-field-section-toggle' ).length ) {
-					section.addClass( 'fl-compound-field-section-visible' );
-				}
-			} );
-
-			toggles.on( 'click', function() {
-				var toggle = $( this ),
-					field = toggle.closest( '.fl-field' ),
-					section = toggle.closest( '.fl-compound-field-section' ),
-					className = '.' + section.attr( 'class' ).split( ' ' ).join( '.' );
-
-				field.find( className ).toggleClass( 'fl-compound-field-section-visible' );
-			} );
-
-			// Init linking for compound dimension fields.
-			dimensions.each( function() {
-				var field = $( this ),
-					label = field.find( '.fl-compound-field-label' ),
-					icon = '<i class="fl-dimension-field-link fl-tip dashicons dashicons-admin-links" title="Link Values"></i>';
-
-				if ( ! label.length || field.find( '.fl-shadow-field' ).length ) {
-					return;
-				}
-
-				label.append( icon );
-			} );
+			$el.siblings( '.fl-help-tooltip-text' ).fadeOut();
 		},
 
 		/* Auto Suggest Fields
@@ -7548,10 +7882,19 @@
 		_initAutoSuggestFields: function()
 		{
 			var fields = $('.fl-builder-settings:visible .fl-suggest-field', window.parent.document),
+				form   = fields.length ? fields.first().closest( '.fl-builder-settings' ) : $( '.fl-builder-settings:visible', window.parent.document ),
 				field  = null,
 				values = null,
 				name   = null,
 				data   = [];
+
+			FLBuilder._autoSuggestInitializing = true;
+
+			if ( form.length ) {
+				form.data( 'suggest-field-names', fields.map( function() {
+					return $( this ).attr( 'name' );
+				} ).get() );
+			}
 
 			fields.each( function() {
 				field = $( this );
@@ -7577,10 +7920,18 @@
 							.attr( 'data-value', values[ name ] );
 					}
 					fields.each( FLBuilder._initAutoSuggestField );
+					FLBuilder._clearAutoSuggestInitializing();
 				} );
 			} else {
 				fields.each( FLBuilder._initAutoSuggestField );
+				FLBuilder._clearAutoSuggestInitializing();
 			}
+		},
+
+		_clearAutoSuggestInitializing: function() {
+			setTimeout( function() {
+				FLBuilder._autoSuggestInitializing = false;
+			}, 0 );
 		},
 
 		/**
@@ -7636,6 +7987,13 @@
 
 			$(this).siblings('.as-values').val(selections.join(',')).trigger('change');
 
+			if ( ! FLBuilder._autoSuggestInitializing ) {
+				FLBuilder._autoSuggestValueChanged = true;
+				if ( FLBuilder.preview ) {
+					FLBuilder.preview.delayPreview();
+				}
+			}
+
 			// sortable stuff.
 			$(this).parents( '.as-selections').sortable({
 				items : ':not(.as-original)',
@@ -7646,6 +8004,12 @@
 						selected.push($(n).attr('data-value'));
 					});
 					$(that).siblings('.as-values').val(selected.join(',')).trigger('change');
+					if ( ! FLBuilder._autoSuggestInitializing ) {
+						FLBuilder._autoSuggestValueChanged = true;
+						if ( FLBuilder.preview ) {
+							FLBuilder.preview.delayPreview();
+						}
+					}
 				}
 			})
 		},
@@ -7720,6 +8084,21 @@
 
 			editor.getSession().on( 'change', function( e ) {
 				textarea.val( editor.getSession().getValue() ).trigger( 'change' );
+
+				// Handle node code settings when shortcodes are enabled.
+				saveBtn  = settings.find( '.fl-builder-settings-save' );
+				val = editor.getSession().getValue();
+
+				if ( settings.find( '#fl-builder-settings-section-bb_js_code' ).length > 0 && 'fl-field-bb_js_code' === field.closest( '.fl-field' ).attr('ID') ) {
+
+					if ( null !== val.match( /<\/iframe>|<\/script>|<meta/gm ) ) {
+						saveBtn.addClass( 'fl-builder-settings-error' );
+						saveBtn.on( 'click', FLBuilder._showCodeFieldCriticalError );
+					} else {
+						saveBtn.removeClass( 'fl-builder-settings-error' );
+						saveBtn.off( 'click', FLBuilder._showCodeFieldCriticalError );
+					}
+				}
 			} );
 
 			/**
@@ -7731,6 +8110,27 @@
 				var saveBtn = settings.find( '.fl-builder-settings-save' );
 				var errorBtn = settings.find( '.fl-builder-settings-error' );
 				var hasError = false;
+
+				// Strip annotations caused by shortcode syntax — scan forward
+				// from the annotation row to the end of the CSS block for a `[`.
+				var filtered = annot.filter( function( a ) {
+					var session = editor.getSession();
+					var len     = session.getLength();
+					for ( var r = a.row; r < Math.min( a.row + 20, len ); r++ ) {
+						var ln = session.getLine( r );
+						if ( ln && /\[/.test( ln ) ) {
+							return false;
+						}
+						if ( r > a.row && ln && ln.indexOf( '}' ) > -1 ) {
+							break;
+						}
+					}
+					return true;
+				} );
+				if ( filtered.length < annot.length ) {
+					editor.getSession().setAnnotations( filtered );
+					annot = filtered;
+				}
 
 				for ( var i = 0; i < annot.length; i++ ) {
 					if ( annot[ i ].text.indexOf( 'DOCTYPE' ) > -1 ) {
@@ -7747,11 +8147,20 @@
 						hasError = true;
 						break;
 					}
+					if ( annot[ i ].text.indexOf( 'Expected (<color>) but found' ) > -1 ) {
+						annot.splice(i, 1);
+						editor.getSession().setAnnotations(annot);
+					}
 				}
 
 				val = editor.getSession().getValue();
 
-				if( global_layout && hasError && null !== val.match( /<\/iframe>|<\/script>/gm ) ) {
+				if( global_layout && hasError && null !== val.match( /<\/iframe>|<\/script>|<meta/gm ) ) {
+					saveBtn.addClass( 'fl-builder-settings-error' );
+					saveBtn.on( 'click', FLBuilder._showCodeFieldCriticalError );
+				}
+
+				if ( hasError && settings.find( '#fl-builder-settings-section-bb_js_code' ).length > 0 && 'fl-field-bb_js_code' === field.closest( '.fl-field' ).attr('ID') ) {
 					saveBtn.addClass( 'fl-builder-settings-error' );
 					saveBtn.on( 'click', FLBuilder._showCodeFieldCriticalError );
 				}
@@ -7877,12 +8286,28 @@
 			clone.find('.fl-form-field-before').remove();
 			clone.find('.fl-form-field-after').remove();
 			clone.find('input, textarea, select').val('');
+
+			// clear color
+			clone.find('.fl-color-picker-color').css('background-color', 'transparent');
+			clone.find('.fl-color-picker-color').addClass('fl-color-picker-empty');
+
+			// global color
+			if ( clone.find('.fl-global-color-field-uid') ) {
+				clone.find('.fl-global-color-field-uid').val( FLBuilder._uniqueColorID() );
+			}
+
+			// Remove react-based color picker dom
+			clone.find('.picker-mount').empty()
+
 			fieldRow.after(clone);
+			const table = clone.closest( '.fl-field' );
 			FLBuilder._initMultipleFields();
+			FLBuilder._renumberFields( table );
 
 			if ( form.length ) {
 				formType = form.find( '.fl-form-field-edit' ).data( 'type' );
 				form.find( 'input' ).val( JSON.stringify( FLBuilderSettingsConfig.defaults.forms[ formType ] ) );
+				form.find( 'input' ).trigger( 'change' )
 			}
 			else {
 				form = button.closest('form.fl-builder-settings');
@@ -7891,10 +8316,12 @@
 				if ( formType && form.hasClass( 'fl-builder-module-settings' ) ) {
 					defaultVal = FLBuilderSettingsConfig.defaults.modules[ formType ][ fieldName ][0];
 					clone.find('input, textarea, select').val( defaultVal );
+				} else {
+					button.parents( '.fl-field' ).find('input').trigger('change');
 				}
-
-				FLBuilder._renumberFields( clone.closest( '.fl-field' ) );
 			}
+
+			FLBuilder._updateRepeaterFormState( table )
 		},
 
 		/**
@@ -7907,15 +8334,32 @@
 		 */
 		_copyFieldClicked: function()
 		{
-			var button      = $(this),
-				row         = button.closest('tr'),
-				clone       = row.clone(),
-				index       = parseInt(row.find('label span.fl-builder-field-index').html(), 10) + 1;
+			var row       = $(this).closest('tr'),
+				fieldName = row.data('field'),
+				parent    = row.parent(),
+				clone     = row.clone(),
+				index     = parseInt(row.find('label span.fl-builder-field-index').html(), 10) + 1;
 
 			clone.find('th label span.fl-builder-field-index').html(index);
+
+			// global color - remove input id for cloned field
+			if ( clone.find('.fl-global-color-field-uid') ) {
+				clone.find('.fl-global-color-field-uid').val( FLBuilder._uniqueColorID() );
+				clone_name = clone.find( '.fl-global-color-field-input.text').val() + ' (' + FLBuilderStrings.copy + ')';
+				clone.find( '.fl-global-color-field-input.text').attr( 'value', clone_name );
+				clone.find( '.fl-global-color-field-input.text').text( clone_name );
+			}
+
+			// Remove react-based color picker dom
+			clone.find('.picker-mount').empty()
+
 			row.after(clone);
+
 			FLBuilder._renumberFields(row.parent());
 			FLBuilder._initMultipleFields();
+			parent.find('input').trigger('change');
+			FLBuilder._updateRepeaterFormState( row.parent() );
+
 			if ( FLBuilder.preview ) {
 				FLBuilder.preview.delayPreview();
 			}
@@ -7933,16 +8377,83 @@
 		{
 			var row     = $(this).closest('tr'),
 				parent  = row.parent(),
-				result  = confirm(FLBuilderStrings.deleteFieldMessage);
+				global  = parent.closest('.fl-builder-settings').hasClass('fl-builder-global-styles'),
+				result  = confirm(global ? FLBuilderStrings.deleteGlobalColorsWarning : FLBuilderStrings.deleteFieldMessage);
 
 			if(result) {
 				row.remove();
 				FLBuilder._renumberFields(parent);
 				FLBuilder._initMultipleFields();
+
+				parent.find('input').trigger('change');
+				FLBuilder._updateRepeaterFormState( parent );
+
 				if ( FLBuilder.preview ) {
 					FLBuilder.preview.delayPreview();
 				}
 			}
+		},
+
+		/**
+		 * Get the settings object from multiple form inputs with the same key
+		 *
+		 * @since 2.9
+		 * @access private
+		 * @method _getRepeaterSetting
+		 * @param String name - base name of the setting key
+		 * @param HTMLElement form
+		 */
+		_getRepeaterSetting( name, form ) {
+			const formData = new FormData( form )
+			const obj = []
+			const items = Array.from( formData.entries() ).filter( ( [ key ] ) => key.startsWith( name + "[" ) )
+
+			items.map( ( [ key, value ], i ) => {
+
+				// Convert the name into a key path array
+				const path = key.split('][').map( string => string.replaceAll(']', '').replaceAll('[', '') )
+				const [ _, ...keyPath ] = path
+
+				if ( 0 === keyPath.length ) {
+					obj[i] = value
+				} else {
+					keyPath.reduce( ( acc = {}, key, i ) => {
+						acc[key] = undefined !== acc[key] ? acc[key] : {}
+
+						// Last key
+						if ( keyPath.length - 1 === i ) {
+							acc[key] = value
+						}
+
+						return acc[key]
+					}, obj )
+				}
+			} )
+
+			return obj
+		},
+
+		/**
+		 * @since 2.9
+		 * @access private
+		 * @method _updateRepeaterFormState
+		 * @param HTMLElement table - A table element with multiple fields
+		 */
+		_updateRepeaterFormState( table ) {
+			const { getSnapshot, setCurrentForm } = FL.Builder.settingsForms.state
+			const settingName = table.attr('id').replace( 'fl-field-', '' )
+			const forms = getSnapshot()
+			const currentForm = forms[forms.length - 1 ]
+			const settingValue = FLBuilder._getRepeaterSetting( settingName, table.closest('form').get(0) )
+
+			const newForm = {
+				...currentForm,
+				settings: {
+					...currentForm.settings,
+					[settingName]: settingValue
+				}
+			}
+			setCurrentForm( newForm )
 		},
 
 		/**
@@ -8007,6 +8518,9 @@
 		{
 			FLBuilder._renumberFields(ui.item.parent());
 
+			ui.item.find('input').trigger('change');
+			FLBuilder._updateRepeaterFormState( ui.item.parent() );
+
 			if ( FLBuilder.preview ) {
 				FLBuilder.preview.delayPreview();
 			}
@@ -8025,7 +8539,7 @@
 		_initSelectFields: function()
 		{
 			var selects = $( '.fl-builder-settings:visible', window.parent.document )
-				.find( 'select' );
+				.find( 'select:not(.fl-preview-ignore)' );
 
 			selects.on( 'change', FLBuilder._settingsSelectChanged );
 			selects.trigger( 'change' );
@@ -8033,11 +8547,15 @@
 
 			// Button groups use the same options and toggling behavior as selects.
 			var buttonGroups = $( '.fl-builder-settings:visible', window.parent.document )
-				.find( '.fl-button-group-field input[type=hidden]' );
+				.find( '.fl-button-group-field input[type=hidden]:not(.fl-preview-ignore)' );
 
 			buttonGroups.on( 'change', FLBuilder._settingsSelectChanged );
 			buttonGroups.trigger( 'change' );
 			buttonGroups.on( 'change', FLBuilder._calculateSettingsTabsOverflow );
+
+			// Remove hook first, just in case.
+			FLBuilder.removeHook('settings-form-init', FLBuilder._initSelectFieldSetFields );
+			FLBuilder.addHook('settings-form-init', FLBuilder._initSelectFieldSetFields );
 		},
 
 		/**
@@ -8049,26 +8567,39 @@
 		 * @access private
 		 * @method _settingsSelectChanged
 		 */
-		_settingsSelectChanged: function()
+		_settingsSelectChanged: function( e )
 		{
 			var select  = $(this),
+				name    = select.attr('data-root-name'),
 				toggle  = select.attr('data-toggle'),
 				hide    = select.attr('data-hide'),
 				trigger = select.attr('data-trigger'),
+				set     = select.attr('data-set'),
 				val     = select.val(),
+				rawVal  = val,
 				i       = 0,
 				mode = FLBuilderResponsiveEditing._mode,
 				responsive = select.closest( '.fl-field-responsive-setting' ),
 				modeClass = 'fl-field-responsive-setting-' + mode,
 				allowToggle = false;
 
+			if ( '' === val && name ) {
+				const field = FLBuilderSettingsForms.getField( name )
+				const inheritedVal = field?.getInheritedValue( mode )
+				val = inheritedVal ? inheritedVal : val
+			}
+
 			if ( responsive.length ) {
-				if(!select.parent().hasClass(modeClass)) {
+				if(
+					! select.parent().hasClass( modeClass ) &&
+					! select.parent().parent().hasClass( modeClass )
+				) {
 					return;
 				}
 			}
+
  			// TOGGLE sections, fields or tabs.
-			if(typeof toggle !== 'undefined') {
+			if( typeof toggle !== 'undefined' ) {
 
 				toggle = FLBuilder._jsonParse(toggle);
 				allowToggle = true;
@@ -8091,7 +8622,7 @@
 			}
 
 			// HIDE sections, fields or tabs.
-			if(typeof hide !== 'undefined') {
+			if( typeof hide !== 'undefined' ) {
 
 				hide = FLBuilder._jsonParse(hide);
 
@@ -8109,7 +8640,7 @@
 			}
 
 			// TRIGGER select inputs.
-			if(typeof trigger !== 'undefined') {
+			if( typeof trigger !== 'undefined' ) {
 
 				trigger = FLBuilder._jsonParse(trigger);
 
@@ -8146,12 +8677,110 @@
 
 					// Resize code editor fields.
 					$( prefix + inputArray[i] + suffix ).parent().find( '.fl-field[data-type="code"]' ).each( function() {
-						if ( ! FLBuilder._codeDisabled ) {
+						if ( ! FLBuilder._codeDisabled && $( this ).data( 'editor' ) ) {
 							$( this ).data( 'editor' ).resize();
 						}
 					} );
 				}
 			}
+		},
+
+		/**
+		 * Setup field 'set' configuration. Sets other fields when the value of a selector button group changes.
+		 * This is set up after the form is done rendering to avoid initial change event.
+		 *
+		 * @since 2.8
+		 * @access private
+		 * @method _initSelectFieldSetFields
+		 * @return void
+		 */
+		_initSelectFieldSetFields: function()
+		{
+			var selects = $( '.fl-builder-settings:visible', window.parent.document )
+			.find( 'select:not(.fl-preview-ignore)' );
+			var buttonGroups = $( '.fl-builder-settings:visible', window.parent.document )
+			.find( '.fl-button-group-field input[type=hidden]:not(.fl-preview-ignore)' );
+
+			selects.on( 'change', FLBuilder._settingsSelectSetFields );
+			buttonGroups.on( 'change', FLBuilder._settingsSelectSetFields );
+		},
+
+		_settingsSelectSetFields: function()
+		{
+			var select = $(this),
+				set    = select.attr('data-set'),
+				val    = select.val();
+
+			// SET other fields based on value
+			if ( undefined !== set ) {
+				set = FLBuilder._jsonParse(set)
+
+				if ( typeof set[val] !== 'undefined' ) {
+
+					// Handle setting fields
+					for( let name in set[val] ) {
+						const field = FLBuilderSettingsForms.getField( name )
+						const value = set[val][name]
+
+						if ( 'object' === typeof value ) {
+							FLBuilderSettingsForms.traverseCompoundFields( value, '', field )
+						} else {
+							field.setValue( value, FLBuilderResponsiveEditing._mode )
+						}
+					}
+				}
+			}
+		},
+
+		_toggleForm: function() {
+			const form = $( '.fl-builder-settings:visible', window.parent.document )
+			const fields = form.find('select:visible, .fl-button-group-field:visible input[type=hidden]:not(.fl-preview-ignore)')
+
+			fields.each( function() {
+				if ( this.hasAttribute('data-toggle') ) {
+					const toggle = FLBuilder._jsonParse( this.getAttribute('data-toggle') )
+					const hide = FLBuilder._jsonParse( this.getAttribute('data-hide') )
+					const name = this.getAttribute('data-root-name')
+					let val = this.value
+
+					if ( '' === val && name ) {
+						const field = FLBuilderSettingsForms.getField( name )
+						const inheritedVal = field?.getInheritedValue( FLBuilderResponsiveEditing._mode )
+						val = inheritedVal ? inheritedVal : val
+					}
+
+					// Hide everything
+					if ( toggle ) {
+						for( let i in toggle ) {
+							FLBuilder._settingsSelectToggle(toggle[i].fields, 'hide', '#fl-field-');
+							FLBuilder._settingsSelectToggle(toggle[i].sections, 'hide', '#fl-builder-settings-section-');
+							FLBuilder._settingsSelectToggle(toggle[i].tabs, 'hide', 'a[href*=fl-builder-settings-tab-', ']');
+						}
+
+						// Toggle things on
+						if( typeof toggle[val] !== 'undefined' ) {
+							FLBuilder._settingsSelectToggle(toggle[val].fields, 'show', '#fl-field-');
+							FLBuilder._settingsSelectToggle(toggle[val].sections, 'show', '#fl-builder-settings-section-');
+							FLBuilder._settingsSelectToggle(toggle[val].tabs, 'show', 'a[href*=fl-builder-settings-tab-', ']');
+						}
+					}
+
+					if ( hide ) {
+						for( let i in hide ) {
+							FLBuilder._settingsSelectToggle(hide[i].fields, 'show', '#fl-field-');
+							FLBuilder._settingsSelectToggle(hide[i].sections, 'show', '#fl-builder-settings-section-');
+							FLBuilder._settingsSelectToggle(hide[i].tabs, 'show', 'a[href*=fl-builder-settings-tab-', ']');
+						}
+
+						if( typeof hide[val] !== 'undefined' ) {
+							FLBuilder._settingsSelectToggle(hide[val].fields, 'hide', '#fl-field-');
+							FLBuilder._settingsSelectToggle(hide[val].sections, 'hide', '#fl-builder-settings-section-');
+							FLBuilder._settingsSelectToggle(hide[val].tabs, 'hide', 'a[href*=fl-builder-settings-tab-', ']');
+						}
+					}
+				}
+			} )
+
 		},
 
 		/* Color Pickers
@@ -8166,12 +8795,24 @@
 		 */
 		_initColorPickers: function()
 		{
+			if ( FLBuilder.colorPicker ) {
+				FLBuilder.colorPicker._init();
+				return;
+			}
 
-			var colorPresets 	   = FLBuilderConfig.colorPresets ? FLBuilderConfig.colorPresets : [];
 			FLBuilder.colorPicker  = new FLBuilderColorPicker({
 				mode: 'hsv',
 				elements: '.fl-color-picker .fl-color-picker-value',
-				presets: colorPresets,
+				presets: FLBuilderConfig.colorPresets ? FLBuilderConfig.colorPresets : [],
+				globals: function () {
+					var styles = FLBuilderConfig.styles;
+					var themeJSON = FLBuilderConfig.themeJSON;
+					return {
+							bb: styles ? styles.colors : [],
+							wp: themeJSON && themeJSON.color.palette.default ? themeJSON.color.palette.default : [],
+							theme: themeJSON && themeJSON.color.palette.theme ? themeJSON.color.palette.theme : []
+					}
+				},
 				labels: {
 					colorPresets 		: FLBuilderStrings.colorPresets,
 					colorPicker 		: FLBuilderStrings.colorPicker,
@@ -8193,7 +8834,18 @@
 
 		},
 
-		/* Color Pickers
+		/**
+		 * Hides the color picker UI.
+		 *
+		 * @since 2.9
+		 */
+		_hideColorPicker: function()
+		{
+			$( '.fl-color-picker-ui.fl-color-picker-active', window.parent.document )
+				.removeClass( 'fl-color-picker-active' );
+		},
+
+		/* Gradient Pickers
 		----------------------------------------------------------*/
 
 		/**
@@ -8232,6 +8884,24 @@
 					position.show();
 				}
 			} );
+		},
+
+		/**
+		 * Create unique color ID.
+		 *
+		 * @access private
+		 * @method _uniqueColorID
+		 */
+		_uniqueColorID: function() {
+			const characters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+			let uid = '';
+
+			for ( let i = 0; i < 9; i++ ) {
+				const randomIndex = Math.floor( Math.random() * characters.length );
+				uid += characters.charAt( randomIndex );
+			}
+
+			return uid;
 		},
 
 		/* Single Photo Fields
@@ -8283,6 +8953,10 @@
 		 */
 		_selectSinglePhoto: function()
 		{
+			if ( ! FLBuilderConfig.userCaps.canUpload ) {
+				FLBuilder.alert( FLBuilderStrings.uploadBlocked );
+				return false;
+			}
 			FLBuilder._initSinglePhotoSelector();
 			FLBuilder._singlePhotoSelector.once('open', $.proxy(FLBuilder._singlePhotoOpened, this));
 			FLBuilder._singlePhotoSelector.once('select', $.proxy(FLBuilder._singlePhotoSelected, this));
@@ -8523,6 +9197,11 @@
 				i              = null,
 				ids            = [];
 
+			if ( ! FLBuilderConfig.userCaps.canUpload ) {
+				FLBuilder.alert( FLBuilderStrings.uploadBlocked );
+				return false;
+			}
+
 			// Builder the gallery shortcode.
 			if ( 'object' == typeof parsedVal ) {
 				for ( i in parsedVal ) {
@@ -8654,6 +9333,10 @@
 		 */
 		_selectSingleVideo: function()
 		{
+			if ( ! FLBuilderConfig.userCaps.canUpload ) {
+				FLBuilder.alert( FLBuilderStrings.uploadBlocked );
+				return false;
+			}
 			FLBuilder._initSingleVideoSelector();
 			FLBuilder._singleVideoSelector.once('select', $.proxy(FLBuilder._singleVideoSelected, this));
 			FLBuilder._singleVideoSelector.open();
@@ -8709,6 +9392,43 @@
 			videoField.val('').trigger('change');
 		},
 
+		/**
+		 * Resolves video attachment filenames for fields that have a
+		 * numeric ID but no attachment data in the config.
+		 *
+		 * @since 2.10
+		 * @access private
+		 * @method _resolveVideoFieldAttachments
+		 */
+		_resolveVideoFieldAttachments: function()
+		{
+			$( '.fl-video-field', window.parent.document ).each( function() {
+				var wrap     = $( this ),
+					input    = wrap.find( 'input[type=hidden]' ),
+					id       = input.val(),
+					filename = wrap.find( '.fl-video-preview-filename' );
+
+				if ( ! id || isNaN( id ) || FLBuilderSettingsConfig.attachments[ id ] ) {
+					return;
+				}
+
+				if ( filename.length && ( ! filename.html() || filename.html() == id ) ) {
+					var attachment = wp.media.attachment( id );
+					attachment.fetch().then( function() {
+						var name = attachment.get( 'filename' );
+						if ( name ) {
+							filename.html( name );
+							FLBuilderSettingsConfig.attachments[ id ] = {
+								id: id,
+								url: attachment.get( 'url' ),
+								filename: name
+							};
+						}
+					} );
+				}
+			} );
+		},
+
 		/* Multiple Audios Field
 		----------------------------------------------------------*/
 
@@ -8733,6 +9453,12 @@
 			if(_.isUndefined(shortcode.get('id')) && !_.isUndefined(defaultPostId)) {
 				shortcode.set('id', defaultPostId);
 			}
+			if ( ! FLBuilderConfig.userCaps.canUpload ) {
+				FLBuilder.alert( FLBuilderStrings.uploadBlocked );
+				return false;
+			}
+
+			window.parent._wpPluploadSettings['defaults']['multipart_params']['fl_upload_type'] = 'audio';
 
 			attachments = wp.media.playlist.attachments(shortcode);
 
@@ -8783,7 +9509,7 @@
 		},
 
 		/**
-		 * Callback for when a single/multiple audo is selected.
+		 * Callback for when a single/multiple audio is selected.
 		 *
 		 * @since 1.0
 		 * @access private
@@ -8924,6 +9650,195 @@
 			wrap.addClass('fl-icon-empty');
 		},
 
+		/**
+		 * Initializes all icon "extra classes" chip inputs in a settings form
+		 * and sets up the shared outside-click handler that closes suggestions.
+		 *
+		 * @since 2.10
+		 * @access private
+		 * @method _initIconClassesFields
+		 */
+		_initIconClassesFields: function()
+		{
+			var $doc = $( window.parent.document );
+
+			$( '.fl-builder-settings:visible .fl-icon-classes-field', window.parent.document )
+				.each( FLBuilder._initIconClassesField );
+
+			// Single namespaced document listener — closes any open suggestions on outside click.
+			$doc.off( 'mousedown.fl-icon-classes' ).on( 'mousedown.fl-icon-classes', function( e ) {
+				var $target = $( e.target );
+				if ( ! $target.closest( '.fl-icon-classes-field' ).length ) {
+					$( '.fl-icon-classes-suggestions--open', window.parent.document )
+						.removeClass( 'fl-icon-classes-suggestions--open' )
+						.empty();
+				}
+			} );
+		},
+
+		/**
+		 * Initializes a single icon "extra classes" chip input — chips, typing,
+		 * suggestions dropdown, keyboard navigation.
+		 *
+		 * @since 2.10
+		 * @access private
+		 * @method _initIconClassesField
+		 */
+		_initIconClassesField: function()
+		{
+			var field         = $( this ),
+				input         = field.find( '.fl-icon-classes-input' ),
+				tagsContainer = field.find( '.fl-icon-classes-tags' ),
+				suggestionsEl = field.find( '.fl-icon-classes-suggestions' ),
+				hiddenInput   = field.find( '.fl-icon-classes-value' ),
+				suggestions   = field.data( 'suggestions' ) || [],
+				activeIndex   = -1;
+
+			function getClasses() {
+				var val = hiddenInput.val().trim();
+				return val.length > 0 ? val.split( /\s+/ ) : [];
+			}
+
+			function syncValue() {
+				var tags = [];
+				tagsContainer.find( '.fl-icon-classes-tag-text' ).each( function() {
+					tags.push( $( this ).text() );
+				} );
+				hiddenInput.val( tags.join( ' ' ) ).trigger( 'change' );
+			}
+
+			function addTag( className ) {
+				className = className.trim().toLowerCase();
+				if ( ! className || getClasses().indexOf( className ) !== -1 ) {
+					return;
+				}
+				var tag = $(
+					'<span class="fl-icon-classes-tag">' +
+						'<span class="fl-icon-classes-tag-text">' + $( '<span>' ).text( className ).html() + '</span>' +
+						'<button type="button" class="fl-icon-classes-tag-remove" aria-label="Remove">&times;</button>' +
+					'</span>'
+				);
+				input.before( tag );
+				input.val( '' );
+				syncValue();
+				closeSuggestions();
+			}
+
+			function removeTag( tagEl ) {
+				tagEl.remove();
+				syncValue();
+			}
+
+			function showSuggestions( filter ) {
+				var html            = '',
+					currentClasses  = getClasses(),
+					hasResults      = false;
+
+				for ( var g = 0; g < suggestions.length; g++ ) {
+					var group          = suggestions[ g ],
+						groupHtml      = '',
+						groupHasVisible = false;
+
+					for ( var i = 0; i < group.items.length; i++ ) {
+						var item          = group.items[ i ],
+							isAdded       = currentClasses.indexOf( item ) !== -1,
+							matchesFilter = ! filter || item.indexOf( filter.toLowerCase() ) !== -1;
+
+						if ( matchesFilter ) {
+							var addedClass = isAdded ? ' fl-icon-classes-suggestion-item--added' : '';
+							groupHtml += '<div class="fl-icon-classes-suggestion-item' + addedClass + '" data-value="' + item + '">' + item + '</div>';
+							groupHasVisible = true;
+						}
+					}
+
+					if ( groupHasVisible ) {
+						html += '<div class="fl-icon-classes-suggestion-group">' + group.group + '</div>';
+						html += groupHtml;
+						hasResults = true;
+					}
+				}
+
+				if ( hasResults ) {
+					suggestionsEl.html( html ).addClass( 'fl-icon-classes-suggestions--open' );
+					activeIndex = -1;
+				} else {
+					closeSuggestions();
+				}
+			}
+
+			function closeSuggestions() {
+				suggestionsEl.removeClass( 'fl-icon-classes-suggestions--open' ).empty();
+				activeIndex = -1;
+			}
+
+			function setActiveItem( index ) {
+				var items = suggestionsEl.find( '.fl-icon-classes-suggestion-item:not(.fl-icon-classes-suggestion-item--added)' );
+				items.removeClass( 'fl-icon-classes-suggestion-item--active' );
+				if ( index >= 0 && index < items.length ) {
+					activeIndex = index;
+					items.eq( index ).addClass( 'fl-icon-classes-suggestion-item--active' );
+				} else {
+					activeIndex = -1;
+				}
+			}
+
+			tagsContainer.on( 'click', function( e ) {
+				if ( $( e.target ).closest( '.fl-icon-classes-tag-remove' ).length === 0 ) {
+					input.focus();
+				}
+			} );
+
+			tagsContainer.on( 'click', '.fl-icon-classes-tag-remove', function() {
+				removeTag( $( this ).closest( '.fl-icon-classes-tag' ) );
+			} );
+
+			input.on( 'focus', function() {
+				showSuggestions( input.val() );
+			} );
+
+			input.on( 'input', function() {
+				showSuggestions( input.val() );
+			} );
+
+			input.on( 'keydown', function( e ) {
+				var items = suggestionsEl.find( '.fl-icon-classes-suggestion-item:not(.fl-icon-classes-suggestion-item--added)' );
+
+				if ( e.keyCode === 40 ) {
+					e.preventDefault();
+					setActiveItem( Math.min( activeIndex + 1, items.length - 1 ) );
+				} else if ( e.keyCode === 38 ) {
+					e.preventDefault();
+					setActiveItem( Math.max( activeIndex - 1, -1 ) );
+				} else if ( e.keyCode === 13 ) {
+					e.preventDefault();
+					if ( activeIndex >= 0 && items.eq( activeIndex ).length ) {
+						addTag( items.eq( activeIndex ).data( 'value' ) );
+					} else if ( input.val().trim() ) {
+						addTag( input.val() );
+					}
+				} else if ( e.keyCode === 32 ) {
+					var val = input.val().trim();
+					if ( val.length > 0 ) {
+						e.preventDefault();
+						addTag( val );
+					}
+				} else if ( e.keyCode === 8 && input.val() === '' ) {
+					var lastTag = tagsContainer.find( '.fl-icon-classes-tag' ).last();
+					if ( lastTag.length ) {
+						removeTag( lastTag );
+					}
+				} else if ( e.keyCode === 27 ) {
+					closeSuggestions();
+				}
+			} );
+
+			suggestionsEl.on( 'mousedown', '.fl-icon-classes-suggestion-item:not(.fl-icon-classes-suggestion-item--added)', function( e ) {
+				e.preventDefault();
+				addTag( $( this ).data( 'value' ) );
+				input.focus();
+			} );
+		},
+
 		/* Settings Form Fields
 		----------------------------------------------------------*/
 
@@ -8937,17 +9852,52 @@
 		 */
 		_formFieldClicked: function()
 		{
-			var link      = $( this ),
-				form      = link.closest( '.fl-builder-settings' ),
-				type      = link.attr( 'data-type' ),
-				settings  = link.siblings( 'input' ).val(),
-				helper    = FLBuilder._moduleHelpers[ type ],
-				config    = FLBuilderSettingsConfig.forms[ type ],
-				lightbox  = FLBuilder._openNestedSettings( { className: 'fl-builder-lightbox fl-form-field-settings' } );
+			var link = $( this );
+			var type = link.attr( 'data-type' );
+			var input = link.siblings( 'input' );
+			var key = input.attr( 'name' ).replace( /\[(.*)\]/, '' );
+			var settings = input.val();
+			var multiple = link.closest( '.fl-builder-field-multiple' );
+			var index = ! multiple.length ? null : multiple.index( '.fl-builder-field-multiple' );
+			var defaults = FLBuilderSettingsConfig.defaults.forms[ type ];
+
+			if ( FLBuilder.isBlockEditor() ) {
+				settings = JSON.parse( settings );
+				settings = JSON.stringify( { ...defaults, ...settings } );
+				FLBuilder.triggerHook( 'renderFormFieldSettings', [ type, settings, input, key, index ] );
+				return;
+			}
 
 			if ( '' === settings ) {
-				settings = JSON.stringify( FLBuilderSettingsConfig.forms[ type ] );
+				settings = JSON.stringify( defaults );
+				input.val( settings );
 			}
+
+			var lightbox = FLBuilder._openNestedSettings( {
+				className: 'fl-builder-lightbox fl-form-field-settings'
+			} );
+
+			var callback = function() {
+				FLBuilderResponsiveEditing._switchAllSettingsToCurrentMode();
+			}
+
+			FLBuilder._renderFormFieldSettings( type, settings, input, lightbox, callback );
+		},
+
+		/**
+		 * Renders the settings for a nested form field.
+		 *
+		 * @since 2.9
+		 * @return void
+		 */
+		_renderFormFieldSettings: function( type, settings, input, lightbox, callback )
+		{
+			var form = $( '.fl-builder-settings:visible' );
+			var link = input.siblings( 'a' );
+			var helper = FLBuilder._moduleHelpers[ type ];
+
+			// Trigger refresh preview
+			FLBuilder.preview?.preview()
 
 			FLBuilderSettingsForms.render( {
 				id        		: type,
@@ -8958,17 +9908,29 @@
 				rules 			: helper ? helper.rules : null,
 				helper			: {
 					init: function () {
+						var subform = $( '.fl-builder-settings:visible' );
+
+						link.attr( 'id', 'fl-' + subform.attr( 'data-instance-id' ) );
+						subform.attr( 'data-type', type );
+
 						if ( helper ) {
 							helper.init();
 						}
-						FLBuilder._initFormFieldSettingsPreview( lightbox );
+
+						FLBuilder._initFormFieldSettingsPreview();
+						// Initialize custom attribute field types			
+						if ( type === 'custom_attributes' ) {
+							FLBuilder._initCustomAttributeFields( subform );
+							// Remove target and selector fields for row and column nodes
+							const instance = subform.closest( '.fl-lightbox-wrap' ).data( 'parent' );
+							const node = $( 'form[data-instance-id="' + instance + '"]' ).data( 'form-id' );
+							if ( [ 'row', 'col', 'box', 'loop' ].includes( node ) ) {
+								subform.find( '#fl-field-target, #fl-field-selector' ).remove();
+							}
+						}
 					}
 				},
-			}, function() {
-				link.attr( 'id', 'fl-' + lightbox._node.attr( 'data-instance-id' ) );
-				lightbox._node.find( 'form.fl-builder-settings' ).attr( 'data-type', type );
-				FLBuilderResponsiveEditing._switchAllSettingsToCurrentMode();
-			} );
+			}, callback );
 		},
 
 		/**
@@ -8983,6 +9945,16 @@
 		_saveFormFieldClicked: function()
 		{
 			var form = $( this ).closest( '.fl-builder-settings' );
+
+			// Cancel any pending preview-save debounce before closing the form.
+			// Otherwise it fires after close on a partially-unmounted DOM (React
+			// color/background fields are gone by then) and wipes connections.
+			var pendingTimeout = form.data( 'timeout' );
+			if ( pendingTimeout ) {
+				clearTimeout( pendingTimeout );
+				form.removeData( 'timeout' );
+			}
+
 			var saved = FLBuilder._saveFormFieldSettings( form );
 
 			if ( saved ) {
@@ -8998,19 +9970,19 @@
 		 * @since 2.5
 		 * @access private
 		 * @method _initFormFieldSettingsPreview
-		 * @param {Object} lightbox
 		 */
-		_initFormFieldSettingsPreview: function( lightbox )
+		_initFormFieldSettingsPreview: function()
 		{
-			var fields = lightbox._node.find( '.fl-field' );
-			var editors = lightbox._node.find( 'textarea.wp-editor-area' );
+			var form = $( '.fl-builder-settings:visible' );
+			var fields = form.find( '.fl-field' );
+			var editors = form.find( 'textarea.wp-editor-area' );
 
+			form.on( 'input', 'input:not([type=hidden]), textarea', FLBuilder._previewFormFieldSettings );
+			form.on( 'change', 'input[type=hidden], select', FLBuilder._previewFormFieldSettings );
 
-			fields.find( 'input:not([type=hidden]), textarea' ).on( 'input', FLBuilder._previewFormFieldSettings );
-			fields.find( 'input[type=hidden], select' ).on( 'change', FLBuilder._previewFormFieldSettings );
+			var shapename = fields.find('input[name=shape_name]');
+			var shapeorig = fields.find('input[name=shape_original]');
 
-			shapename = fields.find('input[name=shape_name]');
-			shapeorig = fields.find('input[name=shape_original]');
 			if ( shapename.length > 0 ) {
 				shapeorig.hide();
 				shapename.on( 'keyup', function() {
@@ -9066,21 +10038,52 @@
 		 */
 		_saveFormFieldSettings: function( form )
 		{
-			var lightboxId    = form.closest( '.fl-lightbox-wrap' ).attr( 'data-instance-id' ),
+			// Guard against orphan saves on a detached form. A debounced preview
+			// save can fire after the nested lightbox closes; by then deferred
+			// React fields have unmounted and serializing would drop their
+			// connection inputs.
+			if ( ! form || ! form.length || ! form[0].isConnected ) {
+				return false;
+			}
+
+			var lightboxId    = form.attr( 'data-instance-id' ),
 				type          = form.attr( 'data-type' ),
 				settings      = FLBuilder._getSettings( form ),
 				oldSettings   = {},
 				helper        = FLBuilder._moduleHelpers[ type ],
 				link          = $( '.fl-builder-settings #fl-' + lightboxId, window.parent.document ),
 				preview       = link.parent().attr( 'data-preview-text' ),
-				previewField  = form.find( '#fl-field-' + preview ),
-				previewText   = settings[ preview ],
-				selectPreview = $( 'select[name="' + preview + '"]', window.parent.document ),
+				preview_img   = link.parent().attr( 'data-preview-image' ),
+				previewOptions = [],
+				activePreview = '',
+				previewField  = null,
+				previewText   = '',
+				selectPreview = null,
 				tmp           = document.createElement( 'div' ),
 				valid         = true;
 
-			if ( selectPreview.length > 0 ) {
-				previewText = selectPreview.find( 'option[value="' + settings[ preview ] + '"]' ).text();
+			if ( preview ) {
+				previewOptions = preview.split(',');
+			}
+
+			// Handle 'preview_text' fields
+			for ( var i = 0; i < previewOptions.length; i++ ) {
+				if ( settings[ previewOptions[i] ] ) {
+					activePreview = previewOptions[i];
+					previewText = settings[ activePreview ];
+					previewField = form.find( '#fl-field-' + activePreview );
+					selectPreview = $( 'select[name="' + activePreview + '"]', window.parent.document )
+					break;
+				}
+			}
+
+			// Handle preview_img
+			if ( preview_img ) {
+				preview_img = settings[ preview_img ];
+			}
+
+			if ( selectPreview && selectPreview.length > 0 ) {
+				previewText = selectPreview.find( 'option[value="' + previewText + '"]' ).text();
 			}
 
 			if ( typeof helper !== 'undefined' ) {
@@ -9094,20 +10097,24 @@
 
 			if ( valid ) {
 				if ( typeof preview !== 'undefined' && typeof previewText !== 'undefined' ) {
-					if ( 'icon' === previewField.data( 'type' ) ) {
-						previewText = '<i class="' + previewText + '"></i>';
+					if ( 'icon' === previewField?.data( 'type' ) ) {
+						previewText = '<i class="' + FLBuilderSettingsForms.escapeHTML( previewText ) + '"></i>';
 					}
 					else if ( previewText.length > 35 ) {
 						tmp.innerHTML = previewText;
 						previewText = ( tmp.textContent || tmp.innerText || '' ).replace( /^(.{35}[^\s]*).*/, "$1" ) + '...';
+						previewText = FLBuilderSettingsForms.escapeHTML( previewText );
 					}
 					if( 'filter_meta_label' == preview && ! previewText ) {
-						previewText = settings[ 'filter_meta_key' ];
+						previewText = FLBuilderSettingsForms.escapeHTML( settings[ 'filter_meta_key' ] );
+					}
+					if ( preview_img ) {
+						previewText = '<img style="max-width: 60px" src="' + FLBuilderSettingsForms.escapeHTML( preview_img ) + '" />&nbsp;' + previewText;
 					}
 					link.siblings( '.fl-form-field-preview-text' ).html( previewText );
 				}
 
-				if ( link.length > 0 ) {
+				if ( link.length > 0 && ! FLBuilder.isBlockEditor() ) {
 					oldSettings = link.siblings( 'input' ).val().replace( /&#39;/g, "'" );
 
 					if ( '' != oldSettings ) {
@@ -9295,9 +10302,25 @@
 		 */
 		_initFontField: function(){
 			var wrap   = $( this ),
+				section = wrap.closest( '.fl-compound-field-section' ),
 				value  = wrap.attr( 'data-value' ),
 				font   = wrap.find( '.fl-font-field-font' ),
 				weight = wrap.find( '.fl-font-field-weight' );
+
+			// Lazy render font fields in compound fields to prevent family options
+			// from being rendered multiple times and slowing down rendering.
+			if ( section.length && ! section.hasClass( 'fl-font-field-lazy-init' ) ) {
+				section.addClass( 'fl-font-field-lazy-init' )
+				section.one( 'click', () => FLBuilder._initFontField.apply( this ) );
+				if ( value.indexOf( 'family' ) > -1 ) {
+					value = FLBuilder._jsonParse( value );
+					font.append( '<option value="' + value.family + '" selected>' + value.family + '</option>' );
+					weight.append( '<option value="' + value.weight + '" selected>' + value.weight + '</option>' );
+				}
+				return;
+			} else {
+				FLBuilder._initFontFamilyOptions(font); // Render the full family options list.
+			}
 
 			if ( FLBuilderConfig.select2Enabled ) {
 				font.select2({width:'100%'})
@@ -9312,12 +10335,12 @@
 						group = jQuery(this).parent().parent().attr("aria-label"),
 						head = jQuery("head", window.parent.document),
 						url = 'https://fonts.googleapis.com/css?family=' + highlighted_item,
-						link_id = highlighted_item.toLowerCase().replace( ' ', '-' ),
+						link_id = highlighted_item.toLowerCase().replaceAll( ' ', '-' ),
 						parent_id = $(this).parent().parent().parent().attr('id');
 						if ( ! parent_id ) {
 							return false;
 						}
-						if( parent_id.indexOf('select2-typographyfont_family') < 0 ) {
+						if( parent_id.indexOf('typographyfont_family') < 0 ) {
 							return false;
 						}
 						if ( 'Google' === group ) {
@@ -9327,6 +10350,10 @@
 								return false;
 							}
 							head.append(linkElement);
+						} else if ( FLBuilderStrings.wpFonts === group ) {
+							// WP Font Library fonts have @font-face emitted server-side in
+							// builder mode, so no fetch is needed — just apply the preview.
+							jQuery(this).css('font-family', '"' + highlighted_item + '"' );
 						}
 					}
 				}, '.select2-results__option.select2-results__option--highlighted');
@@ -9354,6 +10381,14 @@
 					}
 				});
 
+				if ( fonts.wp ) {
+					Object.keys(fonts.wp).forEach(function(name){
+						if ( name === value.family ) {
+							valid = true
+						}
+					});
+				}
+
 				if ( ! valid && 'Default' !== value.family ) {
 					value = {
 						'family' : 'Default',
@@ -9362,7 +10397,14 @@
 				}
 
 				font.val( value.family );
-				font.trigger( 'change' );
+
+				if ( 'Default' === value.family ) {
+					// Don't trigger change event when set to Default
+					// to prevent overwriting theme font.
+					FLBuilder._getFontWeights( font );
+				} else {
+					font.trigger( 'change' );
+				}
 
 				if ( weight.find( 'option[value=' + value.weight + ']' ).length ) {
 					weight.val( value.weight );
@@ -9371,10 +10413,71 @@
 		},
 
 		/**
+		 * Initializes the font family options for a font field.
+		 *
+		 * @since  2.9
+		 */
+		_initFontFamilyOptions: function(fontSelect) {
+			if (!FLBuilder._fontFamilyCache) {
+				const fonts = FLBuilderFontFamilies;
+				const recent = FLBuilderConfig.recentFonts || {};
+
+				const createOption = (value, label) => {
+					const opt = document.createElement('option');
+					opt.value = value;
+					opt.textContent = label;
+					return opt;
+				};
+
+				const fragment = document.createDocumentFragment();
+
+				fragment.appendChild(createOption('Default', 'Default'));
+
+				const recentKeys = Object.keys(recent).filter(f => f !== 'Default');
+				if (recentKeys.length) {
+					const group = document.createElement('optgroup');
+					group.label = 'Recently Used';
+					group.className = 'recent-fonts';
+					recentKeys.forEach(name => group.appendChild(createOption(name, name)));
+					fragment.appendChild(group);
+				}
+
+				if (fonts.wp && Object.keys(fonts.wp).length) {
+					const wpGroup = document.createElement('optgroup');
+					wpGroup.label = FLBuilderStrings.wpFonts || 'WordPress Fonts';
+					wpGroup.className = 'wp-fonts';
+					Object.keys(fonts.wp).forEach(name => {
+						wpGroup.appendChild(createOption(name, name));
+					});
+					fragment.appendChild(wpGroup);
+				}
+
+				const systemGroup = document.createElement('optgroup');
+				systemGroup.label = 'System';
+				Object.keys(fonts.system).forEach(name => {
+					systemGroup.appendChild(createOption(name, name));
+				});
+				fragment.appendChild(systemGroup);
+
+				const googleGroup = document.createElement('optgroup');
+				googleGroup.label = 'Google';
+				Object.keys(fonts.google).forEach(name => {
+					googleGroup.appendChild(createOption(name, name));
+				});
+				fragment.appendChild(googleGroup);
+
+				FLBuilder._fontFamilyCache = fragment;
+			}
+
+			fontSelect.empty();
+			fontSelect.append(FLBuilder._fontFamilyCache.cloneNode(true)); // Clone cached
+		},
+
+		/**
 		 * Renders the correct weights list for a respective font.
 		 *
 		 * @since  1.6.3
-		 * @acces  private
+		 * @access  private
 		 * @method _getFontWeights
 		 * @param  {Object} currentFont The font field element.
 		 */
@@ -9402,7 +10505,9 @@
 			}
 
 
-			if ( 'undefined' != typeof FLBuilderFontFamilies.system[ font ] ) {
+			if ( 'undefined' != typeof FLBuilderFontFamilies.wp && 'undefined' != typeof FLBuilderFontFamilies.wp[ font ] ) {
+				weights = FLBuilderFontFamilies.wp[ font ].weights;
+			} else if ( 'undefined' != typeof FLBuilderFontFamilies.system[ font ] ) {
 				weights = FLBuilderFontFamilies.system[ font ].weights;
 			} else if ( 'undefined' != typeof FLBuilderFontFamilies.google[ font ] ) {
 				weights = FLBuilderFontFamilies.google[ font ];
@@ -9436,7 +10541,7 @@
 				FLBuilder._initEditorField.call( this, window.parent );
 			} );
 
-			if ( FLBuilder.UIIFrame.isEnabled() ) {
+			if ( 'undefined' !== typeof FLBuilder.UIIFrame && FLBuilder.UIIFrame.isEnabled() ) {
 				$( '.fl-builder-hidden-editor' ).each( function() {
 					FLBuilder._initEditorField.call( this, window );
 				} );
@@ -9484,8 +10589,7 @@
 				init     = null,
 				wrap     = null;
 
-			html = html.replace( /flbuildereditor/g , editorId );
-			config = FLBuilder._jsonParse( JSON.stringify( config ).replace( /flbuildereditor/g , editorId ) );
+			html   = html.replace( /flbuildereditor/g , editorId );
 			config = JSONfn.parse( JSONfn.stringify( config ).replace( /flbuildereditor/g , editorId ) );
 
 			textarea.after( html ).remove();
@@ -9531,7 +10635,7 @@
 		 */
 		_reinitEditorFields: function()
 		{
-			if ( ! $( '.fl-lightbox-resizable:visible', window.parent.document ).length ) {
+			if ( ! $( 'form.fl-builder-settings:visible', window.parent.document ).length ) {
 				return;
 			}
 
@@ -9659,7 +10763,7 @@
 		 * @method _initPostTypeFields
 		 */
 		_initPostTypeFields: function(){
-			$('.fl-builder-settings:visible #fl-field-post_type').each( FLBuilder._initPostTypeField );
+			$('.fl-builder-settings:visible .fl-field[data-type="post-type"]').each( FLBuilder._initPostTypeField );
 		},
 
 		/**
@@ -9898,7 +11002,7 @@
 			var field = $( this ),
 				label = field.find( '.fl-field-label label' ),
 				wrap = field.find( '.fl-field-control-wrapper' ),
-				icon = '<i class="fl-dimension-field-link fl-tip dashicons dashicons-admin-links" title="Link Values"></i>';
+				icon = '<i class="fl-dimension-field-link fl-tip dashicons dashicons-admin-links" title="' + FLBuilderStrings.linkValues + '"></i>';
 
 			label.append( icon );
 			wrap.prepend( icon );
@@ -10154,7 +11258,7 @@
 				parent = wrapper.parent().parent(),
 				select = parent.find( 'select.fl-field-unit-select' ),
 				unit = select.val(),
-				data = wrapper.data( 'slider' ),
+				data = JSON.parse( wrapper.attr( 'data-slider' ) ),
 				min = 0,
 				max = 100,
 				step = 1;
@@ -10226,6 +11330,39 @@
 		},
 
 
+		/* Custom Attributes Fields
+		----------------------------------------------------------*/
+
+		/**
+		 * Initializes all custom attributes fields in a settings form.
+		 *
+		 * @since 2.11
+		 * @method _initCustomAttributeFields
+		 * @access private
+		 * @param {Object} form The settings subform jQuery object.
+		 */
+		_initCustomAttributeFields: function( form ) {
+			this._validateCustomAttributeField( form.find( 'input[name="key"]' ), '^[a-z]{1}[a-z0-9_.:\\-]*' );
+			this._validateCustomAttributeField( form.find( 'input[name="selector"]' ), '[a-zA-Z0-9_\\-\\*\\s\\.>]+' );
+		},
+
+		/**
+		 * Validates the custom attribute field by checking for invalid characters.
+		 *
+		 * @since 2.11
+		 * @method _validateCustomAttributeField
+		 * @access private
+		 * @param {Object} field The key field jQuery object.
+		 * @param {String} pattern The pattern to use for sanitization.
+		 */
+		_validateCustomAttributeField: function( field, pattern ) {
+			field.attr('pattern', pattern );
+			field.on( 'input', function( event ) {
+				event.target.reportValidity();
+			} );
+		},
+
+
 		/* AJAX
 		----------------------------------------------------------*/
 
@@ -10273,30 +11410,32 @@
 			// Append the builder namespace to the action.
 			data.fl_action = data.action;
 
-			// Prevent ModSecurity false positives if our fix is enabled.
-			if ( 'undefined' != typeof data.settings ) {
-				data.settings = FLBuilder._ajaxModSecFix( $.extend( true, {}, data.settings ) );
-			}
-			if ( 'undefined' != typeof data.node_settings ) {
-				data.node_settings = FLBuilder._ajaxModSecFix( $.extend( true, {}, data.node_settings ) );
-			}
-
-			if ( 'undefined' != typeof data.node_preview ) {
-				data.node_preview = FLBuilder._ajaxModSecFix( $.extend( true, {}, data.node_preview ) );
-			}
-
-			data.settings      = FLBuilder._inputVarsCheck( data.settings );
-			data.node_settings = FLBuilder._inputVarsCheck( data.node_settings );
-
-			if ( 'error' === data.settings || 'error' === data.node_settings ) {
-				return 0;
-			}
+			// JSON-encode settings objects to a single POST var to avoid max_input_vars limits.
+			// On ModSec sites, also base64-encode the JSON string to avoid false positives.
+			var _settingsKeys = [ 'settings', 'node_settings', 'node_preview', 'global_settings', 'data' ];
+			_settingsKeys.forEach( function( key ) {
+				if ( data[ key ] && 'object' === typeof data[ key ] ) {
+					data[ key ] = JSON.stringify( data[ key ] );
+					if ( FLBuilderConfig.modSecFix ) {
+						data[ key ] = FLBuilder._ajaxModSecFix( data[ key ] );
+					}
+				}
+			} );
 
 			// Store the data in a single variable to avoid conflicts.
 			data = { fl_builder_data: data };
 
 			// Do the ajax call.
 			FLBuilder._ajaxRequest = $.post(FLBuilder._ajaxUrl(), data, function(response) {
+				try {
+					debugdata = $.parseJSON(response) || false;
+				} catch(e) {
+					debugdata = response;
+				}
+
+				if ( debugdata && 'undefined' !== typeof debugdata.mem_usage ) {
+					console.log( 'AJAX: ' + debugdata.mem_usage );
+				}
 				if(typeof callback !== 'undefined') {
 					callback.call(this, response);
 				}
@@ -10330,10 +11469,15 @@
 
 		_inputVarsCheck: function( o ) {
 
-			var maxInput = FLBuilderConfig.MaxInputVars || 0;
+			let maxInput = FLBuilderConfig.MaxInputVars || 0;
+			let debug    = FLBuilderConfig.debug || false;
+			let data     = JSON.stringify(o).match(/[^\\]":/g) || {};
+			let count    = data.length;
 
-			if ( 'undefined' != typeof o && maxInput > 0 ) {
-				count = $.map( o, function(n, i) { return i; }).length;
+			if ( 'undefined' != typeof count ) {
+				if ( debug ) {
+					console.log('Debug: Input Vars ' + count + '/' + maxInput );
+				}
 				if ( count > maxInput ) {
 					FLBuilder.alert( '<h1 style="font-size:2em;text-align:center">Critical Issue</h1><br />The number of settings being saved (' + count + ') exceeds the PHP Max Input Vars setting (' + maxInput + ').<br />Please contact your host to have this value increased, the default is 1000.' );
 					console.log( 'Vars Count: ' + count );
@@ -10425,7 +11569,6 @@
 
 			node.addClass( 'fl-builder-node-loading' );
 
-			FLBuilder._removeAllOverlays();
 			FLBuilder.triggerHook( 'didStartNodeLoading', node );
 		},
 
@@ -10463,11 +11606,11 @@
 
 			// Get sibling rows.
 			if ( parent.hasClass( 'fl-builder-content' ) ) {
-				siblings = parent.find( ' > .fl-row' );
+				siblings = parent.find( ' > .fl-row, > .fl-module' );
 			}
 			// Get sibling column groups.
 			else if ( parent.hasClass( 'fl-row-content' ) ) {
-				siblings = parent.find( ' > .fl-col-group' );
+				siblings = parent.find( ' > .fl-col-group, > .fl-module' );
 			}
 			// Get sibling columns.
 			else if ( parent.hasClass( 'fl-col-group' ) ) {
@@ -10532,6 +11675,9 @@
 
 						if ( 'string' == type || 'number' == type ) {
 							settings[ prop ] = FLBuilder._btoa( settings[ prop ] );
+						}
+						else if ( 'boolean' == type ) {
+							settings[ prop ] = FLBuilder._btoa( settings[ prop ] ? '1' : '' );
 						}
 						else if( 'object' == type ) {
 							settings[ prop ] = FLBuilder._ajaxModSecFix( settings[ prop ] );
@@ -10769,6 +11915,7 @@
 		confirm: function( o )
 		{
 			var defaults = {
+					cssClass: '',
 					message : '',
 					ok      : function(){},
 					cancel  : function(){},
@@ -10779,7 +11926,7 @@
 				},
 				config = $.extend( {}, defaults, ( 'undefined' == typeof o ? {} : o ) )
 				lightbox = new FLLightbox({
-					className: 'fl-builder-confirm-lightbox fl-builder-alert-lightbox',
+					className: 'fl-builder-confirm-lightbox fl-builder-alert-lightbox' + config.cssClass,
 					destroyOnClose: true
 				}),
 				template = wp.template( 'fl-confirm-lightbox' );
@@ -10787,48 +11934,6 @@
 			lightbox.open( template( config ) );
 			lightbox._node.find( '.fl-builder-confirm-ok' ).on( 'click', config.ok );
 			lightbox._node.find( '.fl-builder-confirm-cancel' ).on( 'click', config.cancel );
-		},
-
-		/* Simple JS hooks similar to WordPress PHP hooks.
-		----------------------------------------------------------*/
-
-		/**
-		 * Trigger a hook.
-		 *
-		 * @since 1.8
-		 * @method triggerHook
-		 * @param {String} hook The hook to trigger.
-		 * @param {Array} args An array of args to pass to the hook.
-		 */
-		triggerHook: function( hook, args )
-		{
-			$( 'body' ).trigger( 'fl-builder.' + hook, args );
-		},
-
-		/**
-		 * Add a hook.
-		 *
-		 * @since 1.8
-		 * @method addHook
-		 * @param {String} hook The hook to add.
-		 * @param {Function} callback A function to call when the hook is triggered.
-		 */
-		addHook: function( hook, callback )
-		{
-			$( 'body' ).on( 'fl-builder.' + hook, callback );
-		},
-
-		/**
-		 * Remove a hook.
-		 *
-		 * @since 1.8
-		 * @method removeHook
-		 * @param {String} hook The hook to remove.
-		 * @param {Function} callback The callback function to remove.
-		 */
-		removeHook: function( hook, callback )
-		{
-			$( 'body' ).off( 'fl-builder.' + hook, callback );
 		},
 
 		/* Console Logging
@@ -10920,9 +12025,56 @@
 		 * @param {string} data JSON data
 		 */
 		_jsonParse: function( data ) {
+
+			if ( typeof data !== 'string' ) {
+				data = JSON.stringify(data)
+			}
 			try {
 					data = JSON.parse( data );
 					} catch (e) {
+						if ( data.indexOf('</b> on line ') > 0 || data.indexOf( ' in <b>') > 0 ) {
+							type  = 'Unknown';
+							regex = new RegExp( '<b>(Notice|Warning|Fatal error)<\/b>:(.*) in <b>', 'm');
+							error = regex.exec(data);
+
+							if ( ! FLBuilder.isUndefined( error[1] ) ) {
+								type = error[1]
+							}
+
+							if ( ! FLBuilder.isUndefined( error[2] ) ) {
+								error = error[2]
+							} else {
+								error = 'Unknown PHP error';
+							}
+							// handle fatal first
+							if ( data.indexOf('Fatal error') > 0 ) {
+								regex = new RegExp('<b>Fatal error<\\\/b>:\\s+Allowed\\smemory\\ssize of\\s([0-9]+)', 'gm');
+								m = regex.exec(data);
+								if ( ! FLBuilder.isUndefined( m[1] ) ) {
+									ram = m[1] / 1024 / 1024;
+									msg = '<p style="font-weight:bold;text-align:center;"><strong>PHP ' + type + ' detected in AJAX response</strong></p>';
+									msg += '<p>' + window.crash_vars.strings.fatal.content.replace('[MEM]', ram ) + '</p>';
+									msg += '<p>' + window.crash_vars.strings.fatal.footer + '</p>';
+									FLLightbox.closeAll();
+									FLBuilder.alert(msg);
+									return false;
+								} else {
+									msg = '<p style="font-weight:bold;text-align:center;"><strong>PHP ' + type + ' detected in AJAX response</strong></p>';
+									msg += '<p>' + error + '</p>';
+									msg += '<p>' + window.crash_vars.strings.fatal.footer + '</p>';
+									FLLightbox.closeAll();
+									FLBuilder.alert(msg);
+									return false;
+								}
+							} else {
+								msg = '<p style="font-weight:bold;text-align:center;"><strong>PHP ' + type + ' detected in AJAX response</strong></p>';
+								msg += '<p>' + error + '</p>';
+								msg += '<p>' + window.crash_vars.strings.fatal.footer + '</p>';
+								FLLightbox.closeAll();
+								FLBuilder.alert(msg);
+								return false;
+							}
+						}
 						FLBuilder.logError( e, FLBuilder._parseError( data ) );
 					}
 					return data;
@@ -10946,107 +12098,6 @@
 				return $(txt).text();
 			}
 			return false;
-		},
-		/**
-		 * Helper taken from lodash
-		 * @since 2.2.2
-		 */
-		isUndefined: function(obj) {
-			return obj === void 0;
-		},
-
-		/**
-		 * Helper taken from lodash
-		 * @since 2.2.2
-		 */
-		isBoolean: function(value) {
-			return value === true || value === false
-		},
-
-		/**
-		 * Check if the operating system is set to dark mode.
-		 *
-		 * @since 2.6
-		 * @return bool
-		 */
-		_isSystemColorSchemeDark: function() {
-			return window.matchMedia && window.matchMedia( '( prefers-color-scheme: dark )' ).matches
-		},
-
-		/**
-		 * Get the static color scheme value even if matching the operating system.
-		 *
-		 * @since 2.6
-		 * @return string (light|dark)
-		 */
-		_getComputedColorScheme: function() {
-			const colorScheme = FL.Builder.data.getSystemState().colorScheme
-			if ( 'auto' === colorScheme ) {
-				return FLBuilder._isSystemColorSchemeDark() ? 'dark' : 'light'
-			}
-			return colorScheme
-		},
-
-		/**
-		 * Setup color scheme handling
-		 *
-		 * @since 2.6
-		 * @param {string} key
-		 * @param {any} data
-		 * @return void
-		 */
-		_initColorScheme: function() {
-			FLBuilder._setColorSchemeBodyClasses( FLBuilder._getComputedColorScheme() )
-
-			// Listen for system color scheme changes
-			window.matchMedia( '(prefers-color-scheme: dark)' )
-				.addEventListener( 'change', FLBuilder._systemColorSchemeChanged )
-		},
-
-		/**
-		 * Listen for changes to the operating system color scheme value.
-		 *
-		 * @since 2.6
-		 * @param MediaQueryListEvent e
-		 * @param {any} data
-		 * @return void
-		 */
-		_systemColorSchemeChanged: function( e ) {
-			const colorScheme = FL.Builder.data.getSystemState().colorScheme
-
-			if ( 'auto' !== colorScheme ) {
-				return
-			}
-			if ( e.matches ) {
-				FLBuilder._setColorSchemeBodyClasses( 'dark' )
-			} else {
-				FLBuilder._setColorSchemeBodyClasses( 'light' )
-			}
-		},
-
-		/**
-		 * Add/Remove appropriate color scheme body classes.
-		 *
-		 * @since 2.6
-		 * @param String name (light|dark|auto)
-		 * @return void
-		 */
-		_setColorSchemeBodyClasses: function( name ) {
-			const parentClasses = window.parent.document.body.classList
-			const childClasses = document.body.classList
-			let add = name
-
-			// Handle 'auto' value
-			if ( 'auto' === name ) {
-				add = FLBuilder._getComputedColorScheme()
-			}
-
-			const remove = 'dark' === add ? 'light' : 'dark'
-
-			parentClasses.remove( `fl-builder-ui-skin--${remove}`, `fluid-color-scheme-${remove}` );
-			childClasses.remove( `fl-builder-ui-skin--${remove}`, `fluid-color-scheme-${remove}` );
-			parentClasses.add( `fl-builder-ui-skin--${add}`, `fluid-color-scheme-${add}` );
-			childClasses.add( `fl-builder-ui-skin--${add}`, `fluid-color-scheme-${add}` );
 		},
 
 		/**
@@ -11083,6 +12134,54 @@
 			delete this._sandbox[key];
 		},
 	};
+
+	/**
+	 * Setup Proxy to redirect properties
+	 */
+	FLBuilder = new Proxy( FLBuilder, {
+
+		deprecated: {
+
+			// Conditional Utils
+			isBlockEditor: FL.Builder.utils.isBlockEditor,
+			isBoolean: FL.Builder.utils.isBoolean,
+			isUndefined: FL.Builder.utils.isUndefined,
+
+			// Hooks
+			addHook: FL.Builder.utils.hooks.add,
+			removeHook: FL.Builder.utils.hooks.remove,
+			triggerHook: FL.Builder.utils.hooks.trigger,
+
+			// Color Scheme
+			_initColorScheme: FL.Builder.utils.colorScheme.init,
+			_isSystemColorSchemeDark: FL.Builder.utils.colorScheme.isSystemDark,
+			_getComputedColorScheme: FL.Builder.utils.colorScheme.getComputedColorScheme,
+			_systemColorSchemeChanged: FL.Builder.utils.colorScheme.systemColorSchemeChanged,
+			_setColorSchemeBodyClasses: FL.Builder.utils.colorScheme.setBodyClasses,
+
+			// Settings Form Events
+			_focusFirstSettingsControl: FL.Builder.settingsForms.focusFirstSettingsControl,
+
+			/**
+			 * I've chosen not to proxy these methods because they don't seem to be called directly in BB
+			 * If you run into an error just restore the proxy and export the function from its new file.
+			 * Keeping them here for now for the sake of notes.
+			 */
+			//_initCompoundFields: FL.Builder.settingsForms.compoundFields.init,
+			//_initCompoundField: FL.Builder.settingsForms.compoundFields.initField,
+			//_initButtonGroupFields: FL.Builder.settingsForms.buttonGroups.init,
+			//_initButtonGroupField: FL.Builder.settingsForms.buttonGroups.initField,
+			//_initSettingsSections: FL.Builder.settingsForms.sections.init,
+			//_initSection: FL.Builder.settingsForms.sections.initSection,
+		},
+
+		get( target, prop, receiver ) {
+			if ( prop in this.deprecated ) {
+				return this.deprecated[prop]
+			}
+			return Reflect.get( ...arguments )
+		},
+	} )
 
 	/* Start the party!!! */
 	$(function(){

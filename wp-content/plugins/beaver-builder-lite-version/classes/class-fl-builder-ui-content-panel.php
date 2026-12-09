@@ -16,8 +16,8 @@ class FLBuilderUIContentPanel {
 	 */
 	public static function get_panel_data() {
 
-		// Don't load the panel for module templates.
-		if ( FLBuilderModel::is_post_user_template( 'module' ) ) {
+		// Don't load the panel for leaf module templates.
+		if ( FLBuilderModel::is_post_leaf_module_template() ) {
 			return array();
 		}
 
@@ -76,7 +76,7 @@ class FLBuilderUIContentPanel {
 	private static function get_modules_tab_data() {
 
 		$data = array(
-			'should_display' => ! FLBuilderModel::is_post_user_template( 'module' ),
+			'should_display' => true,
 			'views'          => array(),
 		);
 
@@ -90,7 +90,58 @@ class FLBuilderUIContentPanel {
 				'group'       => 'standard',
 			),
 			'orderedSectionNames' => array_keys( FLBuilderModel::get_module_categories() ),
+			'templateName'        => 'fl-content-panel-modules-view',
 		);
+
+		$templates          = FLBuilderModel::get_module_templates_data();
+		$is_module_template = FLBuilderModel::is_post_user_template( 'module' );
+
+		if ( ! $is_module_template && isset( $templates['groups'] ) && ! empty( $templates['groups'] ) ) {
+
+			$data['views'][] = array(
+				'type' => 'separator',
+			);
+
+			foreach ( $templates['groups'] as $slug => $group ) {
+
+				$data['views'][] = array(
+					'handle'       => $slug,
+					'name'         => $group['name'],
+					'hasChildren'  => 0,
+					'query'        => array(
+						'kind'        => 'template',
+						'type'        => 'core',
+						'group'       => $slug,
+						'content'     => 'module',
+						'categorized' => true,
+					),
+					'templateName' => 'fl-content-panel-node-templates-view',
+				);
+
+				if ( count( $group['categories'] ) < 2 ) {
+					continue;
+				}
+
+				foreach ( $group['categories'] as $cat_slug => $category ) {
+					$data['views'][] = array(
+						'handle'       => $slug . '-' . $cat_slug,
+						'name'         => $category['name'],
+						'isSubItem'    => true,
+						'parent'       => $slug,
+						'parentName'   => $group['name'],
+						'query'        => array(
+							'kind'        => 'template',
+							'type'        => 'core',
+							'content'     => 'module',
+							'group'       => $slug,
+							'category'    => $cat_slug,
+							'categorized' => true,
+						),
+						'templateName' => 'fl-content-panel-node-templates-view',
+					);
+				}
+			}
+		}
 
 		// Third Party Module Groups
 		$groups = FLBuilderModel::get_module_groups();
@@ -127,9 +178,11 @@ class FLBuilderUIContentPanel {
 	 * @return array
 	 */
 	private static function get_rows_tab_data() {
+		$is_module = FLBuilderModel::is_post_user_template( 'module' );
+		$is_popup  = class_exists( 'FLThemeBuilderLayoutData' ) && FLThemeBuilderLayoutData::current_post_is( 'popup' );
 
 		$data = array(
-			'should_display' => true, /* rows tab shows even if row template */
+			'should_display' => ! $is_module && ! $is_popup,
 			'views'          => array(),
 		);
 
@@ -157,16 +210,17 @@ class FLBuilderUIContentPanel {
 			foreach ( $templates['groups'] as $slug => $group ) {
 
 				$data['views'][] = array(
-					'handle'      => $slug,
-					'name'        => $group['name'],
-					'hasChildren' => count( $group['categories'] ) > 1,
-					'query'       => array(
+					'handle'       => $slug,
+					'name'         => $group['name'],
+					'hasChildren'  => 0,
+					'query'        => array(
 						'kind'        => 'template',
 						'type'        => 'core',
 						'group'       => $slug,
 						'content'     => 'row',
 						'categorized' => true,
 					),
+					'templateName' => 'fl-content-panel-node-templates-view',
 				);
 
 				if ( count( $group['categories'] ) < 2 ) {
@@ -175,11 +229,12 @@ class FLBuilderUIContentPanel {
 
 				foreach ( $group['categories'] as $cat_slug => $category ) {
 					$data['views'][] = array(
-						'handle'    => $cat_slug,
-						'name'      => $category['name'],
-						'isSubItem' => true,
-						'parent'    => $slug,
-						'query'     => array(
+						'handle'       => $slug . '-' . $cat_slug,
+						'name'         => $category['name'],
+						'isSubItem'    => true,
+						'parent'       => $slug,
+						'parentName'   => $group['name'],
+						'query'        => array(
 							'kind'        => 'template',
 							'type'        => 'core',
 							'content'     => 'row',
@@ -187,6 +242,7 @@ class FLBuilderUIContentPanel {
 							'category'    => $cat_slug,
 							'categorized' => true,
 						),
+						'templateName' => 'fl-content-panel-node-templates-view',
 					);
 				}
 			}
@@ -230,7 +286,7 @@ class FLBuilderUIContentPanel {
 		foreach ( $templates['groups'] as $slug => $group ) {
 
 			$data['views'][] = array(
-				'handle'      => $slug,
+				'handle'      => 'layout-' . $slug,
 				'name'        => $group['name'],
 				'hasChildren' => count( $group['categories'] ) > 1,
 				'query'       => array(
@@ -248,10 +304,10 @@ class FLBuilderUIContentPanel {
 
 			foreach ( $group['categories'] as $cat_slug => $category ) {
 				$data['views'][] = array(
-					'handle'    => $cat_slug,
+					'handle'    => 'layout-' . $slug . '-' . $cat_slug,
 					'name'      => $category['name'],
 					'isSubItem' => true,
-					'parent'    => $slug,
+					'parent'    => 'layout-' . $slug,
 					'query'     => array(
 						'kind'        => 'template',
 						'type'        => 'core',
@@ -260,6 +316,94 @@ class FLBuilderUIContentPanel {
 						'category'    => $cat_slug,
 						'categorized' => true,
 					),
+				);
+			}
+		}
+
+		// Prebuilt node templates views
+		$data['views'][30] = array(
+			'type' => 'separator',
+		);
+
+		$row_templates    = FLBuilderModel::get_row_templates_data();
+		$module_templates = FLBuilderModel::get_module_templates_data();
+
+		foreach ( $module_templates['groups'] as $slug => $group ) {
+
+			$data['views'][] = array(
+				'handle'       => 'module-' . $slug,
+				'name'         => $group['name'],
+				'hasChildren'  => 0,
+				'query'        => array(
+					'kind'        => 'template',
+					'type'        => 'core',
+					'group'       => $slug,
+					'content'     => 'module',
+					'categorized' => true,
+				),
+				'templateName' => 'fl-content-panel-node-templates-view',
+			);
+
+			if ( count( $group['categories'] ) < 2 ) {
+				continue;
+			}
+
+			foreach ( $group['categories'] as $cat_slug => $category ) {
+				$data['views'][] = array(
+					'handle'       => 'module-' . $slug . '-' . $cat_slug,
+					'name'         => $category['name'],
+					'isSubItem'    => true,
+					'parent'       => 'module-' . $slug,
+					'parentName'   => $group['name'],
+					'query'        => array(
+						'kind'        => 'template',
+						'type'        => 'core',
+						'content'     => 'module',
+						'group'       => $slug,
+						'category'    => $cat_slug,
+						'categorized' => true,
+					),
+					'templateName' => 'fl-content-panel-node-templates-view',
+				);
+			}
+		}
+
+		foreach ( $row_templates['groups'] as $slug => $group ) {
+
+			$data['views'][] = array(
+				'handle'       => 'row-' . $slug,
+				'name'         => $group['name'],
+				'hasChildren'  => 0,
+				'query'        => array(
+					'kind'        => 'template',
+					'type'        => 'core',
+					'group'       => $slug,
+					'content'     => 'row',
+					'categorized' => true,
+				),
+				'templateName' => 'fl-content-panel-node-templates-view',
+			);
+
+			if ( count( $group['categories'] ) < 2 ) {
+				continue;
+			}
+
+			foreach ( $group['categories'] as $cat_slug => $category ) {
+				$data['views'][] = array(
+					'handle'       => 'row-' . $slug . '-' . $cat_slug,
+					'name'         => $category['name'],
+					'isSubItem'    => true,
+					'parent'       => 'row-' . $slug,
+					'parentName'   => $group['name'],
+					'query'        => array(
+						'kind'        => 'template',
+						'type'        => 'core',
+						'content'     => 'row',
+						'group'       => $slug,
+						'category'    => $cat_slug,
+						'categorized' => true,
+					),
+					'templateName' => 'fl-content-panel-node-templates-view',
 				);
 			}
 		}

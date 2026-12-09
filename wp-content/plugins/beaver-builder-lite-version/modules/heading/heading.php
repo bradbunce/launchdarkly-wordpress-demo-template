@@ -14,8 +14,10 @@ class FLHeadingModule extends FLBuilderModule {
 			'name'            => __( 'Heading', 'fl-builder' ),
 			'description'     => __( 'Display a title/page heading.', 'fl-builder' ),
 			'category'        => __( 'Basic', 'fl-builder' ),
-			'partial_refresh' => true,
 			'icon'            => 'text.svg',
+			'partial_refresh' => true,
+			'include_wrapper' => false,
+			'element_setting' => false,
 		));
 	}
 
@@ -115,26 +117,6 @@ class FLHeadingModule extends FLBuilderModule {
 		// Return the filtered settings.
 		return $settings;
 	}
-
-	/**
-	 * Returns link rel based on settings.
-	 * @since 2.2
-	 * @return string
-	 */
-	public function get_rel() {
-		$rel = array();
-		if ( '_blank' == $this->settings->link_target ) {
-			$rel[] = 'noopener';
-		}
-		if ( isset( $this->settings->link_nofollow ) && 'yes' == $this->settings->link_nofollow ) {
-			$rel[] = 'nofollow';
-		}
-		$rel = implode( ' ', $rel );
-		if ( $rel ) {
-			$rel = ' rel="' . $rel . '" ';
-		}
-		return $rel;
-	}
 }
 
 /**
@@ -153,15 +135,16 @@ FLBuilder::register_module('FLHeadingModule', array(
 						'default'     => '',
 						'preview'     => array(
 							'type'     => 'text',
-							'selector' => '.fl-heading-text',
+							'selector' => '{node}.fl-heading-text, .fl-heading-text', // Use {node} for v2 markup
 						),
 						'connections' => array( 'string' ),
 					),
 					'tag'     => array(
-						'type'    => 'select',
-						'label'   => __( 'HTML Tag', 'fl-builder' ),
-						'default' => 'h2',
-						'options' => array(
+						'type'     => 'select',
+						'label'    => __( 'HTML Tag', 'fl-builder' ),
+						'default'  => 'h2',
+						'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h2' ),
+						'options'  => array(
 							'h1' => 'h1',
 							'h2' => 'h2',
 							'h3' => 'h3',
@@ -169,7 +152,7 @@ FLBuilder::register_module('FLHeadingModule', array(
 							'h5' => 'h5',
 							'h6' => 'h6',
 						),
-						'preview' => array(
+						'preview'  => array(
 							'type' => 'refresh',
 						),
 					),
@@ -178,6 +161,7 @@ FLBuilder::register_module('FLHeadingModule', array(
 						'label'         => __( 'Link', 'fl-builder' ),
 						'show_target'   => true,
 						'show_nofollow' => true,
+						'show_download' => true,
 						'preview'       => array(
 							'type' => 'none',
 						),
@@ -198,10 +182,11 @@ FLBuilder::register_module('FLHeadingModule', array(
 						'connections' => array( 'color' ),
 						'show_reset'  => true,
 						'show_alpha'  => true,
+						'responsive'  => true,
 						'label'       => __( 'Color', 'fl-builder' ),
 						'preview'     => array(
 							'type'      => 'css',
-							'selector'  => '.fl-module-content *',
+							'selector'  => '{node}.fl-module-heading, {node}.fl-module-heading :not(.fl-block-overlay *)',
 							'property'  => 'color',
 							'important' => true,
 						),
@@ -211,9 +196,8 @@ FLBuilder::register_module('FLHeadingModule', array(
 						'label'      => __( 'Typography', 'fl-builder' ),
 						'responsive' => true,
 						'preview'    => array(
-							'type'      => 'css',
-							'selector'  => '{node}.fl-module-heading .fl-heading',
-							'important' => true,
+							'type'     => 'css',
+							'selector' => '{node}.fl-module-heading, {node}.fl-module-heading :not(.fl-block-overlay :where(a, q, p, span))',
 						),
 					),
 				),

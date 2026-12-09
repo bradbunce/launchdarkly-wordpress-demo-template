@@ -2,15 +2,19 @@
 
 namespace WPForms\Integrations\Gutenberg;
 
+use WP_Post;
 use WPForms\Frontend\CSSVars;
+use WPForms\Frontend\EmbedContext;
+use WPForms\Frontend\ThemesEditor;
+use WPForms\Frontend\ThemesEditor\Support;
 use WPForms\Integrations\IntegrationInterface;
 
 /**
- * Form Selector Gutenberg block with live preview.
+ * Form Selector Gutenberg block with a live preview.
  *
  * @since 1.4.8
  */
-class FormSelector implements IntegrationInterface {
+abstract class FormSelector implements IntegrationInterface {
 
 	/**
 	 * Default attributes.
@@ -19,25 +23,68 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @var array
 	 */
-	const DEFAULT_ATTRIBUTES = [
+	private const DEFAULT_ATTRIBUTES = [
 		'formId'                => '',
 		'displayTitle'          => false,
 		'displayDesc'           => false,
+		'theme'                 => '',
+		'themeName'             => '',
 		'fieldSize'             => 'medium',
+		'backgroundImage'       => CSSVars::ROOT_VARS['background-image'],
+		'backgroundPosition'    => CSSVars::ROOT_VARS['background-position'],
+		'backgroundRepeat'      => CSSVars::ROOT_VARS['background-repeat'],
+		'backgroundSizeMode'    => CSSVars::ROOT_VARS['background-size'],
+		'backgroundSize'        => CSSVars::ROOT_VARS['background-size'],
+		'backgroundWidth'       => CSSVars::ROOT_VARS['background-width'],
+		'backgroundHeight'      => CSSVars::ROOT_VARS['background-height'],
+		'backgroundUrl'         => CSSVars::ROOT_VARS['background-url'],
+		'backgroundColor'       => CSSVars::ROOT_VARS['background-color'],
 		'fieldBorderRadius'     => CSSVars::ROOT_VARS['field-border-radius'],
+		'fieldBorderStyle'      => CSSVars::ROOT_VARS['field-border-style'],
+		'fieldBorderSize'       => CSSVars::ROOT_VARS['field-border-size'],
 		'fieldBackgroundColor'  => CSSVars::ROOT_VARS['field-background-color'],
 		'fieldBorderColor'      => CSSVars::ROOT_VARS['field-border-color'],
 		'fieldTextColor'        => CSSVars::ROOT_VARS['field-text-color'],
+		'fieldMenuColor'        => CSSVars::ROOT_VARS['field-menu-color'],
 		'labelSize'             => 'medium',
 		'labelColor'            => CSSVars::ROOT_VARS['label-color'],
 		'labelSublabelColor'    => CSSVars::ROOT_VARS['label-sublabel-color'],
 		'labelErrorColor'       => CSSVars::ROOT_VARS['label-error-color'],
 		'buttonSize'            => 'medium',
+		'buttonBorderStyle'     => CSSVars::ROOT_VARS['button-border-style'],
+		'buttonBorderSize'      => CSSVars::ROOT_VARS['button-border-size'],
 		'buttonBorderRadius'    => CSSVars::ROOT_VARS['button-border-radius'],
 		'buttonBackgroundColor' => CSSVars::ROOT_VARS['button-background-color'],
 		'buttonTextColor'       => CSSVars::ROOT_VARS['button-text-color'],
+		'buttonBorderColor'     => CSSVars::ROOT_VARS['button-border-color'],
+		'pageBreakColor'        => CSSVars::ROOT_VARS['page-break-color'],
+		'containerPadding'      => CSSVars::ROOT_VARS['container-padding'],
+		'containerBorderStyle'  => CSSVars::ROOT_VARS['container-border-style'],
+		'containerBorderWidth'  => CSSVars::ROOT_VARS['container-border-width'],
+		'containerBorderColor'  => CSSVars::ROOT_VARS['container-border-color'],
+		'containerBorderRadius' => CSSVars::ROOT_VARS['container-border-radius'],
+		'containerShadowSize'   => CSSVars::CONTAINER_SHADOW_SIZE['none']['box-shadow'],
+		'customCss'             => '',
 		'copyPasteJsonValue'    => '',
 	];
+
+	/**
+	 * Rest API class instance.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var RestApi
+	 */
+	protected $rest_api_obj;
+
+	/**
+	 * Rest API class instance.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var ThemesData
+	 */
+	protected $themes_data_obj;
 
 	/**
 	 * Render engine.
@@ -76,13 +123,22 @@ class FormSelector implements IntegrationInterface {
 	private $callbacks = [];
 
 	/**
-	 * Indicate if current integration is allowed to load.
+	 * Block CSS printer.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @var BlockStyles
+	 */
+	private $block_styles;
+
+	/**
+	 * Indicate if the current integration is allowed to load.
 	 *
 	 * @since 1.4.8
 	 *
 	 * @return bool
 	 */
-	public function allow_load() {
+	public function allow_load(): bool {
 
 		return function_exists( 'register_block_type' );
 	}
@@ -96,7 +152,10 @@ class FormSelector implements IntegrationInterface {
 
 		$this->render_engine       = wpforms_get_render_engine();
 		$this->disable_css_setting = (int) wpforms_setting( 'disable-css', '1' );
-		$this->css_vars_obj        = wpforms()->get( 'css_vars' );
+		$this->css_vars_obj        = wpforms()->obj( 'css_vars' );
+		$this->block_styles        = new BlockStyles( $this->themes_data_obj, $this->css_vars_obj, self::DEFAULT_ATTRIBUTES );
+
+		wpforms()->register_instance( 'formselector_themes_data', $this->themes_data_obj );
 
 		$this->hooks();
 	}
@@ -111,8 +170,27 @@ class FormSelector implements IntegrationInterface {
 		add_action( 'init', [ $this, 'register_block' ] );
 		add_action( 'enqueue_block_editor_assets', [ $this, 'enqueue_block_editor_assets' ] );
 		add_action( 'wpforms_frontend_output_container_after', [ $this, 'replace_wpforms_frontend_container_class_filter' ] );
-		add_action( 'init', [ $this, 'enable_block_translations' ] );
+		add_filter( 'wpforms_frontend_form_action', [ $this, 'form_action_filter' ], 10, 2 );
+		add_filter( 'wpforms_forms_anti_spam_v3_is_honeypot_enabled', [ $this, 'filter_is_honeypot_enabled' ] );
+		add_filter( 'wpforms_field_richtext_display_editor_is_media_enabled', [ $this, 'disable_richtext_media' ], 10, 2 );
+	}
 
+	/**
+	 * Disable honeypot in Gutenberg/Block editor.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @param bool|mixed $is_enabled True if the honeypot is enabled, false otherwise.
+	 *
+	 * @return bool Whether to disable the honeypot.
+	 */
+	public function filter_is_honeypot_enabled( $is_enabled ): bool {
+
+		if ( wpforms_is_wpforms_rest() ) {
+			return false;
+		}
+
+		return (bool) $is_enabled;
 	}
 
 	/**
@@ -124,7 +202,7 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @return void
 	 */
-	public function replace_wpforms_frontend_container_class_filter( $form_data ) { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	public function replace_wpforms_frontend_container_class_filter( array $form_data ): void { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		if ( empty( $this->callbacks[ $form_data['id'] ] ) ) {
 			return;
@@ -144,81 +222,76 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @since 1.4.8
 	 */
-	public function register_block() {
+	public function register_block(): void {
+
+		$type_string  = [ 'type' => 'string' ];
+		$type_boolean = [ 'type' => 'boolean' ];
 
 		$attributes = [
-			'clientId'              => [
-				'type' => 'string',
-			],
-			'formId'                => [
-				'type' => 'string',
-			],
-			'displayTitle'          => [
-				'type' => 'boolean',
-			],
-			'displayDesc'           => [
-				'type' => 'boolean',
-			],
-			'className'             => [
-				'type' => 'string',
-			],
-			'fieldSize'             => [
-				'type' => 'string',
-			],
-			'fieldBorderRadius'     => [
-				'type' => 'string',
-			],
-			'fieldBackgroundColor'  => [
-				'type' => 'string',
-			],
-			'fieldBorderColor'      => [
-				'type' => 'string',
-			],
-			'fieldTextColor'        => [
-				'type' => 'string',
-			],
-			'labelSize'             => [
-				'type' => 'string',
-			],
-			'labelColor'            => [
-				'type' => 'string',
-			],
-			'labelSublabelColor'    => [
-				'type' => 'string',
-			],
-			'labelErrorColor'       => [
-				'type' => 'string',
-			],
-			'buttonSize'            => [
-				'type' => 'string',
-			],
-			'buttonBorderRadius'    => [
-				'type' => 'string',
-			],
-			'buttonBackgroundColor' => [
-				'type' => 'string',
-			],
-			'buttonTextColor'       => [
-				'type' => 'string',
-			],
-			'copyPasteJsonValue'        => [
-				'type' => 'string',
-			],
+			'clientId'              => $type_string,
+			'formId'                => $type_string,
+			'displayTitle'          => $type_boolean,
+			'displayDesc'           => $type_boolean,
+			'className'             => $type_string,
+			'theme'                 => $type_string,
+			'themeName'             => $type_string,
+			'fieldSize'             => $type_string,
+			'fieldBorderRadius'     => $type_string,
+			'fieldBorderStyle'      => $type_string,
+			'fieldBorderSize'       => $type_string,
+			'fieldBackgroundColor'  => $type_string,
+			'fieldBorderColor'      => $type_string,
+			'fieldTextColor'        => $type_string,
+			'fieldMenuColor'        => $type_string,
+			'labelSize'             => $type_string,
+			'labelColor'            => $type_string,
+			'labelSublabelColor'    => $type_string,
+			'labelErrorColor'       => $type_string,
+			'buttonSize'            => $type_string,
+			'buttonBorderStyle'     => $type_string,
+			'buttonBorderSize'      => $type_string,
+			'buttonBorderRadius'    => $type_string,
+			'buttonBackgroundColor' => $type_string,
+			'buttonBorderColor'     => $type_string,
+			'buttonTextColor'       => $type_string,
+			'pageBreakColor'        => $type_string,
+			'backgroundImage'       => $type_string,
+			'backgroundPosition'    => $type_string,
+			'backgroundRepeat'      => $type_string,
+			'backgroundSizeMode'    => $type_string,
+			'backgroundSize'        => $type_string,
+			'backgroundWidth'       => $type_string,
+			'backgroundHeight'      => $type_string,
+			'backgroundUrl'         => $type_string,
+			'backgroundColor'       => $type_string,
+			'containerPadding'      => $type_string,
+			'containerBorderStyle'  => $type_string,
+			'containerBorderWidth'  => $type_string,
+			'containerBorderColor'  => $type_string,
+			'containerBorderRadius' => $type_string,
+			'containerShadowSize'   => $type_string,
+			'customCss'             => $type_string,
+			'copyPasteJsonValue'    => $type_string,
 		];
 
 		$this->register_styles();
 
+		/**
+		 * Modify WPForms block attributes.
+		 *
+		 * @since 1.5.8.2
+		 *
+		 * @param array $attributes Attributes.
+		 */
+		$attributes = apply_filters( 'wpforms_gutenberg_form_selector_attributes', $attributes ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+
+		$this->block_styles->declare_attributes( $attributes );
+
 		register_block_type(
 			'wpforms/form-selector',
 			[
-				/**
-				 * Modify WPForms block attributes.
-				 *
-				 * @since 1.5.8.2
-				 *
-				 * @param array $attributes Attributes.
-				 */
-				'attributes'      => apply_filters( 'wpforms_gutenberg_form_selector_attributes', $attributes ), // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+				'api_version'     => $this->get_block_api_version(),
+				'attributes'      => $attributes,
 				'style'           => 'wpforms-gutenberg-form-selector',
 				'editor_style'    => 'wpforms-integrations',
 				'render_callback' => [ $this, 'get_form_html' ],
@@ -242,7 +315,7 @@ class FormSelector implements IntegrationInterface {
 		wp_register_style(
 			'wpforms-integrations',
 			WPFORMS_PLUGIN_URL . "assets/css/admin-integrations{$min}.css",
-			[],
+			[ 'dashicons' ],
 			WPFORMS_VERSION
 		);
 
@@ -251,13 +324,21 @@ class FormSelector implements IntegrationInterface {
 		}
 
 		$css_file = $this->disable_css_setting === 2 ? 'base' : 'full';
+		$handle   = 'wpforms-gutenberg-form-selector';
 
 		wp_register_style(
-			'wpforms-gutenberg-form-selector',
+			$handle,
 			WPFORMS_PLUGIN_URL . "assets/css/frontend/{$this->render_engine}/wpforms-{$css_file}{$min}.css",
 			[ 'wp-edit-blocks', 'wpforms-integrations' ],
 			WPFORMS_VERSION
 		);
+
+		// Add root CSS variables for the Modern Markup mode for full styles.
+		if ( empty( $this->css_vars_obj ) || $this->render_engine !== 'modern' || $css_file !== 'full' ) {
+			return;
+		}
+
+		wp_add_inline_style( $handle, $this->css_vars_obj->get_root_vars_css() );
 	}
 
 	/**
@@ -271,31 +352,57 @@ class FormSelector implements IntegrationInterface {
 
 		wp_enqueue_style( 'wpforms-integrations' );
 
-		$script = version_compare( $GLOBALS['wp_version'], '6.0', '>=' ) ? "formselector.es5{$min}.js" : "formselector-legacy.es5{$min}.js";
+		wp_set_script_translations( 'wpforms-gutenberg-form-selector', 'wpforms-lite' );
+
+		// jQuery.Confirm Reloaded.
+		wp_enqueue_style(
+			'jquery-confirm',
+			WPFORMS_PLUGIN_URL . 'assets/lib/jquery.confirm/jquery-confirm.min.css',
+			null,
+			'1.0.0'
+		);
 
 		wp_enqueue_script(
-			'wpforms-gutenberg-form-selector',
-			WPFORMS_PLUGIN_URL . 'assets/js/components/admin/gutenberg/' . $script,
-			[ 'wp-blocks', 'wp-i18n', 'wp-element', 'jquery' ],
-			WPFORMS_VERSION,
-			true
+			'jquery-confirm',
+			WPFORMS_PLUGIN_URL . 'assets/lib/jquery.confirm/jquery-confirm.min.js',
+			[ 'jquery' ],
+			'1.0.0',
+			false
 		);
 
-		wp_localize_script(
-			'wpforms-gutenberg-form-selector',
-			'wpforms_gutenberg_form_selector',
-			$this->get_localize_data()
-		);
+		// Support for the legacy form selector.
+		// It is located in the common namespace.
+		if ( $this->is_legacy_block() ) {
+			wp_enqueue_script(
+				'wpforms-gutenberg-form-selector',
+				WPFORMS_PLUGIN_URL . "assets/js/integrations/gutenberg/formselector-legacy.es5{$min}.js",
+				[ 'wp-blocks', 'wp-i18n', 'wp-element', 'wp-data', 'wp-url', 'jquery' ],
+				WPFORMS_VERSION,
+				true
+			);
+
+			return;
+		}
 
 		if ( $this->render_engine === 'modern' ) {
 			wp_enqueue_script(
 				'wpforms-modern',
-				WPFORMS_PLUGIN_URL . "assets/js/wpforms-modern{$min}.js",
+				WPFORMS_PLUGIN_URL . "assets/js/frontend/wpforms-modern{$min}.js",
 				[ 'wpforms-gutenberg-form-selector' ],
 				WPFORMS_VERSION,
 				true
 			);
 		}
+	}
+
+	/**
+	 * Whether the block is legacy.
+	 *
+	 * @since 1.8.8
+	 */
+	protected function is_legacy_block() {
+
+		return ! wpforms_is_wp_version_at_least( '6.0' );
 	}
 
 	/**
@@ -305,113 +412,145 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @return array
 	 */
-	private function get_localize_data() {
+	public function get_localize_data(): array {
 
 		$strings = [
-			'title'                        => esc_html__( 'WPForms', 'wpforms-lite' ),
-			'description'                  => esc_html__( 'Select and display one of your forms.', 'wpforms-lite' ),
-			'form_keywords'                => [
+			'title'                      => esc_html__( 'WPForms', 'wpforms-lite' ),
+			'description'                => esc_html__( 'Select and display one of your forms.', 'wpforms-lite' ),
+			'form_keywords'              => [
 				esc_html__( 'form', 'wpforms-lite' ),
 				esc_html__( 'contact', 'wpforms-lite' ),
 				esc_html__( 'survey', 'wpforms-lite' ),
-				'the dude',
 			],
-			'form_select'                  => esc_html__( 'Select a Form', 'wpforms-lite' ),
-			'form_settings'                => esc_html__( 'Form Settings', 'wpforms-lite' ),
-			'field_styles'                 => esc_html__( 'Field Styles', 'wpforms-lite' ),
-			'label_styles'                 => esc_html__( 'Label Styles', 'wpforms-lite' ),
-			'button_styles'                => esc_html__( 'Button Styles', 'wpforms-lite' ),
-			'button_color_notice'          => esc_html__( 'Also used for other fields like Multiple Choice, Checkboxes, Rating, and NPS Survey.', 'wpforms-lite' ),
-			'advanced'                     => esc_html__( 'Advanced', 'wpforms-lite' ),
-			'additional_css_classes'       => esc_html__( 'Additional CSS Classes', 'wpforms-lite' ),
-			'form_selected'                => esc_html__( 'Form', 'wpforms-lite' ),
-			'show_title'                   => esc_html__( 'Show Title', 'wpforms-lite' ),
-			'show_description'             => esc_html__( 'Show Description', 'wpforms-lite' ),
-			'panel_notice_head'            => esc_html__( 'Heads up!', 'wpforms-lite' ),
-			'panel_notice_text'            => esc_html__( 'Do not forget to test your form.', 'wpforms-lite' ),
-			'panel_notice_link'            => esc_url( wpforms_utm_link( 'https://wpforms.com/docs/how-to-properly-test-your-wordpress-forms-before-launching-checklist/', 'gutenberg' ) ),
-			'panel_notice_link_text'       => esc_html__( 'Check out our complete guide!', 'wpforms-lite' ),
-			'update_wp_notice_head'        => esc_html__( 'Want to customize your form styles without editing CSS?', 'wpforms-lite' ),
-			'update_wp_notice_text'        => esc_html__( 'Update WordPress to the latest version to use our modern markup and unlock the controls below.', 'wpforms-lite' ),
-			'update_wp_notice_link'        => esc_url( wpforms_utm_link( 'https://wpforms.com/docs/styling-your-forms/', 'Block Settings', 'Form Styles Documentation' ) ),
-			'learn_more'                   => esc_html__( 'Learn more', 'wpforms-lite' ),
-			'use_modern_notice_head'       => esc_html__( 'Want to customize your form styles without editing CSS?', 'wpforms-lite' ),
-			'use_modern_notice_text'       => esc_html__( 'Enable modern markup in your WPForms settings to unlock the controls below.', 'wpforms-lite' ),
-			'use_modern_notice_link'       => esc_url( wpforms_utm_link( 'https://wpforms.com/docs/styling-your-forms/', 'Block Settings', 'Form Styles Documentation' ) ),
-			'lead_forms_panel_notice_head' => esc_html__( 'Form Styles are disabled because Lead Form Mode is turned on.', 'wpforms-lite' ),
-			'lead_forms_panel_notice_text' => esc_html__( 'To change the styling for this form, open it in the form builder and edit the options in the Lead Forms settings.', 'wpforms-lite' ),
-			'size'                         => esc_html__( 'Size', 'wpforms-lite' ),
-			'background'                   => esc_html__( 'Background', 'wpforms-lite' ),
-			'border'                       => esc_html__( 'Border', 'wpforms-lite' ),
-			'text'                         => esc_html__( 'Text', 'wpforms-lite' ),
-			'border_radius'                => esc_html__( 'Border Radius', 'wpforms-lite' ),
-			'colors'                       => esc_html__( 'Colors', 'wpforms-lite' ),
-			'label'                        => esc_html__( 'Label', 'wpforms-lite' ),
-			'sublabel_hints'               => esc_html__( 'Sublabel & Hint', 'wpforms-lite' ),
-			'error_message'                => esc_html__( 'Error Message', 'wpforms-lite' ),
-			'small'                        => esc_html__( 'Small', 'wpforms-lite' ),
-			'medium'                       => esc_html__( 'Medium', 'wpforms-lite' ),
-			'large'                        => esc_html__( 'Large', 'wpforms-lite' ),
-			'reset_style_settings'         => esc_html__( 'Reset Style Settings', 'wpforms-lite' ),
-			'reset_settings_confirm_text'  => esc_html__( 'Are you sure you want to reset the style settings for this form? All your current styling will be removed and canʼt be recovered.', 'wpforms-lite' ),
-			'btn_yes_reset'                => esc_html__( 'Yes, Reset', 'wpforms-lite' ),
-			'btn_no'                       => esc_html__( 'No', 'wpforms-lite' ),
-			'copy_paste_settings'          => esc_html__( 'Copy / Paste Style Settings', 'wpforms-lite' ),
-			'copy_paste_error'             => esc_html__( 'There was an error parsing your JSON code. Please check your code and try again.', 'wpforms-lite' ),
-			'copy_paste_notice'            => esc_html__( 'If you\'ve copied style settings from another form, you can paste them here to add the same styling to this form. Any current style settings will be overwritten.', 'wpforms-lite' ),
+			'form_select'                => esc_html__( 'Select a Form', 'wpforms-lite' ),
+			'form_settings'              => esc_html__( 'Form Settings', 'wpforms-lite' ),
+			'form_edit'                  => esc_html__( 'Edit Form', 'wpforms-lite' ),
+			'form_entries'               => esc_html__( 'View Entries', 'wpforms-lite' ),
+			'form_selected'              => esc_html__( 'Form', 'wpforms-lite' ),
+			'show_title'                 => esc_html__( 'Show Title', 'wpforms-lite' ),
+			'show_description'           => esc_html__( 'Show Description', 'wpforms-lite' ),
+			'panel_notice_head'          => esc_html__( 'Heads up!', 'wpforms-lite' ),
+			'panel_notice_text'          => esc_html__( 'Do not forget to test your form.', 'wpforms-lite' ),
+			'panel_notice_link'          => esc_url( wpforms_utm_link( 'https://wpforms.com/docs/how-to-properly-test-your-wordpress-forms-before-launching-checklist/', 'gutenberg' ) ),
+			'panel_notice_link_text'     => esc_html__( 'Check out our complete guide!', 'wpforms-lite' ),
+			'learn_more'                 => esc_html__( 'Learn more', 'wpforms-lite' ),
 			// Translators: %1$s: Opening strong tag, %2$s: Closing strong tag.
-			'wpforms_empty_info'           => sprintf( esc_html__( 'You can use %1$sWPForms%2$s to build contact forms, surveys, payment forms, and more with just a few clicks.', 'wpforms-lite' ), '<strong>','</strong>' ),
-			// Translators: %1$s: Opening anchor tag, %2$s: Closing achor tag.
-			'wpforms_empty_help'           => sprintf( esc_html__( 'Need some help? Check out our %1$scomprehensive guide.%2$s', 'wpforms-lite' ), '<a target="_blank" href="' . esc_url( wpforms_utm_link( 'https://wpforms.com/docs/creating-first-form/', 'gutenberg', 'Create Your First Form Documentation' ) ) . '">','</a>' ),
+			'wpforms_empty_info'         => sprintf( esc_html__( 'You can use %1$sWPForms%2$s to build contact forms, surveys, payment forms, and more with just a few clicks.', 'wpforms-lite' ), '<strong>','</strong>' ),
+			// Translators: %1$s: Opening anchor tag, %2$s: Closing anchor tag.
+			'wpforms_empty_help'         => sprintf( esc_html__( 'Need some help? Check out our %1$scomprehensive guide.%2$s', 'wpforms-lite' ), '<a target="_blank" href="' . esc_url( wpforms_utm_link( 'https://wpforms.com/docs/creating-first-form/', 'gutenberg', 'Create Your First Form Documentation' ) ) . '">','</a>' ),
+			'form_not_available_message' => esc_html__( 'It looks like the form you had selected is in the Trash or has been permanently deleted.', 'wpforms-lite' ),
 		];
 
-		if ( version_compare( $GLOBALS['wp_version'], '5.1.1', '<=' ) ) {
-			array_pop( $strings['form_keywords'] );
-		}
-
-		$forms = wpforms()->get( 'form' )->get( '', [ 'order' => 'DESC' ] );
-		$forms = ! empty( $forms ) ? $forms : [];
-		$forms = array_map(
-			static function( $form ) {
-
-				$form->post_title = htmlspecialchars_decode( $form->post_title, ENT_QUOTES );
-
-				return $form;
-			},
-			$forms
-		);
+		$editor = wpforms()->obj( 'themes_editor' );
 
 		return [
-			'logo_url'          => WPFORMS_PLUGIN_URL . 'assets/images/sullie-alt.png',
+			'logo_url'          => WPFORMS_PLUGIN_URL . 'assets/images/wpforms-logo.svg',
 			'block_preview_url' => WPFORMS_PLUGIN_URL . 'assets/images/integrations/gutenberg/block-preview.png',
 			'block_empty_url'   => WPFORMS_PLUGIN_URL . 'assets/images/empty-states/no-forms.svg',
-			'wpnonce'           => wp_create_nonce( 'wpforms-gutenberg-form-selector' ),
-			'forms'             => $forms,
+			'urls'              => [
+				'form_url'    => admin_url( 'admin.php?page=wpforms-builder&view=fields&form_id={ID}' ),
+				'entries_url' => admin_url( 'admin.php?view=list&page=wpforms-entries&form_id={ID}' ),
+			],
+			'forms'             => $this->get_form_list(),
 			'strings'           => $strings,
+			'canViewForms'      => $this->current_user_can_view_forms(),
+			'canCreateForms'    => wpforms_current_user_can( 'create_forms' ),
+			'isPro'             => wpforms()->is_pro(),
+			// The attribute defaults the block declares; they must not change, or saved blocks would lose values.
 			'defaults'          => self::DEFAULT_ATTRIBUTES,
-			'is_modern_markup'  => $this->render_engine === 'modern',
-			'is_full_styling'   => $this->disable_css_setting === 1,
+			'is_full_styling'   => $this->render_engine === 'modern' && $this->disable_css_setting === 1,
 			'wpforms_guide'     => esc_url( wpforms_utm_link( 'https://wpforms.com/docs/creating-first-form/', 'gutenberg', 'Create Your First Form Documentation' ) ),
 			'get_started_url'   => esc_url( admin_url( 'admin.php?page=wpforms-builder' ) ),
-			'sizes'             => [
-				'field-size'  => CSSVars::FIELD_SIZE,
-				'label-size'  => CSSVars::LABEL_SIZE,
-				'button-size' => CSSVars::BUTTON_SIZE,
-			],
-
+			'themesEditor'      => $editor instanceof ThemesEditor ? $editor->get_support()->get_editor_launch_data() : Support::get_unavailable_launch_data(),
 		];
 	}
 
 	/**
-	 * Let's WP know that we have translation strings on our block script.
+	 * Get the form list.
 	 *
-	 * @since 1.8.3
+	 * @since 1.8.8
 	 *
-	 * @return void
+	 * @return array
+	 * @noinspection NullPointerExceptionInspection
 	 */
-	public function enable_block_translations() {
+	public function get_form_list(): array {
 
-		wp_set_script_translations( 'wpforms-gutenberg-form-selector', 'wpforms-lite' );
+		// Restrict the form list to users entitled to view forms.
+		if ( ! $this->current_user_can_view_forms() ) {
+			return [];
+		}
+
+		$forms = wpforms()->obj( 'form' )->get( '', [ 'order' => 'DESC' ] );
+
+		if ( empty( $forms ) ) {
+			return [];
+		}
+
+		return array_map( [ $this, 'get_form_list_item' ], $forms );
+	}
+
+	/**
+	 * Get the form list item data exposed to the block editor.
+	 *
+	 * Only the data the block editor consumes is included. The form definition
+	 * (fields, notifications, confirmations, integrations) must never reach the page source.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param object $form Form post object.
+	 *
+	 * @return array
+	 */
+	private function get_form_list_item( $form ): array {
+
+		$max_length = 47;
+		$title      = htmlspecialchars_decode( $form->post_title, ENT_QUOTES );
+		$title      = trim( mb_substr( trim( $title ), 0, $max_length ) );
+		$title      = mb_strlen( $title ) === $max_length ? $title . '…' : $title;
+		$editor     = wpforms()->obj( 'themes_editor' );
+
+		return [
+			'ID'         => $form->ID,
+			'post_title' => $title,
+			'isLeadForm' => $editor instanceof ThemesEditor && $form instanceof WP_Post && $editor->get_support()->is_unstyled_lead_form_post( $form ),
+			'canEdit'    => $editor instanceof ThemesEditor && $editor->can_edit( (int) $form->ID ),
+		];
+	}
+
+	/**
+	 * Determine whether the current user is entitled to view forms.
+	 *
+	 * See wpforms_current_user_can_view_forms() for the Lite and Pro difference.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return bool
+	 */
+	private function current_user_can_view_forms(): bool {
+
+		return wpforms_current_user_can_view_forms();
+	}
+
+	/**
+	 * Filter form action.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param string|mixed $action    Form action.
+	 * @param array|mixed  $form_data Form data.
+	 *
+	 * @return string
+	 * @noinspection PhpUnusedParameterInspection
+	 */
+	public function form_action_filter( $action, $form_data ): string {
+
+		if ( $this->is_gb_editor() ) {
+
+			// Remove inappropriate form action URL that contains all the block attributes.
+			$action = '';
+		}
+
+		return (string) $action;
 	}
 
 	/**
@@ -419,11 +558,13 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @since 1.4.8
 	 *
-	 * @param array $attr Attributes passed by WPForms Gutenberg block.
+	 * @param array|mixed $attr Attributes passed by WPForms Gutenberg block.
 	 *
 	 * @return string
 	 */
-	public function get_form_html( $attr ) {
+	public function get_form_html( $attr ): string {
+
+		$attr = (array) $attr;
 
 		$id = ! empty( $attr['formId'] ) ? absint( $attr['formId'] ) : 0;
 
@@ -431,16 +572,42 @@ class FormSelector implements IntegrationInterface {
 			return '';
 		}
 
-		$title        = ! empty( $attr['displayTitle'] );
-		$desc         = ! empty( $attr['displayDesc'] );
-		$is_gb_editor = $this->is_gb_editor();
+		// Core's block-renderer REST endpoint is open to anyone who can edit posts,
+		// so the render must enforce the same gate as get_form_list().
+		if ( $this->is_block_renderer_request() && ! $this->current_user_can_view_forms() ) {
+			return '';
+		}
 
-		if ( $is_gb_editor ) {
+		// The editor preview sends every declared attribute with its default; keep the saved shape only.
+		$attr = $this->block_styles->strip_defaults( $attr );
+
+		if ( $this->is_gb_editor() ) {
 			$this->disable_fields_in_gb_editor();
 		}
 
+		$title = ! empty( $attr['displayTitle'] );
+		$desc  = ! empty( $attr['displayDesc'] );
+
 		$this->add_class_callback( $id, $attr );
 
+		// Maybe override block attributes with the theme settings.
+		$attr = $this->block_styles->resolve_attributes( $attr );
+
+		$embed_context = wpforms()->obj( 'embed_context' );
+
+		// The resolved attributes are the styles the block prints; the panel reads them, the render does not.
+		if ( $embed_context instanceof EmbedContext ) {
+			$embed_context->set(
+				[
+					'type'    => EmbedContext::TYPE_BLOCK,
+					'id'      => (string) ( $attr['clientId'] ?? '' ),
+					'form_id' => $id,
+					'legacy'  => $attr,
+				]
+			);
+		}
+
+		// Get block content.
 		$content = $this->get_content( $id, $title, $desc, $attr );
 
 		// phpcs:disable WPForms.PHP.ValidateHooks.InvalidHookName
@@ -453,7 +620,7 @@ class FormSelector implements IntegrationInterface {
 		 * @param string $content Block content.
 		 * @param int    $id      Form id.
 		 */
-		return apply_filters( 'wpforms_gutenberg_block_form_content', $content, $id );
+		return (string) apply_filters( 'wpforms_gutenberg_block_form_content', $content, $id );
 
 		// phpcs:enable WPForms.PHP.ValidateHooks.InvalidHookName
 	}
@@ -468,7 +635,7 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @return void
 	 */
-	private function add_class_callback( $id, $attr ) { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	private function add_class_callback( int $id, array $attr ): void { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		$class_callback = static function ( $classes, $form_data ) use ( $id, $attr ) {
 
@@ -511,8 +678,22 @@ class FormSelector implements IntegrationInterface {
 	 * @param array $attr  Form attributes.
 	 *
 	 * @return string
+	 * @noinspection JSUnresolvedReference
 	 */
-	private function get_content( $id, $title, $desc, $attr ) {
+	private function get_content( int $id, bool $title, bool $desc, array $attr ): string {
+
+		/**
+		 * Filter allow render block content flag.
+		 *
+		 * @since 1.8.8
+		 *
+		 * @param bool $allow_render Allow render flag. Defaults to `true`.
+		 */
+		$allow_render = (bool) apply_filters( 'wpforms_integrations_gutenberg_form_selector_allow_render', true );
+
+		if ( ! $allow_render ) {
+			return '';
+		}
 
 		ob_start();
 
@@ -533,7 +714,7 @@ class FormSelector implements IntegrationInterface {
 		 * @param bool $title Title display flag.
 		 * @param int  $id    Form id.
 		 */
-		$title = apply_filters( 'wpforms_gutenberg_block_form_title', $title, $id );
+		$title = (bool) apply_filters( 'wpforms_gutenberg_block_form_title', $title, $id );
 
 		/**
 		 * Filter block description display flag.
@@ -543,11 +724,9 @@ class FormSelector implements IntegrationInterface {
 		 * @param bool $desc Description display flag.
 		 * @param int  $id   Form id.
 		 */
-		$desc = apply_filters( 'wpforms_gutenberg_block_form_desc', $desc, $id );
+		$desc = (bool) apply_filters( 'wpforms_gutenberg_block_form_desc', $desc, $id );
 
-		$this->output_css_vars( $attr );
-
-		$is_gb_editor = $this->is_gb_editor();
+		$this->block_styles->print( $id, $attr );
 
 		wpforms_display( $id, $title, $desc );
 
@@ -560,23 +739,27 @@ class FormSelector implements IntegrationInterface {
 
 		// phpcs:enable WPForms.PHP.ValidateHooks.InvalidHookName
 
-		$content = ob_get_clean();
+		$content = (string) ob_get_clean();
 
-		if ( ! $is_gb_editor ) {
+		if ( ! $this->is_gb_editor() ) {
 			return $content;
 		}
 
 		if ( empty( $content ) ) {
 			return '<div class="components-placeholder"><div class="components-placeholder__label"></div>' .
-			           '<div class="components-placeholder__fieldset">' .
-			           esc_html__( 'The form cannot be displayed.', 'wpforms-lite' ) .
-			           '</div></div>';
+						'<div class="components-placeholder__fieldset">' .
+						esc_html__( 'The form cannot be displayed.', 'wpforms-lite' ) .
+						'</div></div>';
 		}
 
+		/**
+		 * Unfortunately, the inline 'script' tag cannot be executed in the GB editor.
+		 * This is the hacky way to trigger custom event on form loaded in the Block Editor / GB / FSE.
+		 */
+
 		// phpcs:disable WordPress.PHP.DevelopmentFunctions.error_log_var_export
-		// Unfortunately, the inline <script> tag doesn't execute in GB editor.
-		// This is the hacky way to trigger custom event on form loaded in the Block Editor / GB / FSE.
 		$content .= sprintf(
+			// language=JavaScript
 			'<img src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" onLoad="
 				window.top.dispatchEvent(
 					new CustomEvent(
@@ -593,8 +776,8 @@ class FormSelector implements IntegrationInterface {
 				);
 			" class="wpforms-pix-trigger" alt="">',
 			absint( $id ),
-			var_export( (bool) $title, true ),
-			var_export( (bool) $desc, true )
+			var_export( $title, true ),
+			var_export( $desc, true )
 		);
 
 		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
@@ -609,11 +792,33 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @return bool True if is Gutenberg REST API call.
 	 */
-	public function is_gb_editor() {
+	public function is_gb_editor(): bool {
 
 		// TODO: Find a better way to check if is GB editor API call.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		return defined( 'REST_REQUEST' ) && REST_REQUEST && ! empty( $_REQUEST['context'] ) && $_REQUEST['context'] === 'edit';
+	}
+
+	/**
+	 * Determine whether the current request is a REST block-renderer request.
+	 *
+	 * Core exposes dynamic blocks via the /wp/v2/block-renderer/ REST endpoint.
+	 * The context query argument is not checked on purpose: it defaults to `view`
+	 * and can be set freely by the requester, unlike the route itself.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return bool
+	 */
+	private function is_block_renderer_request(): bool {
+
+		if ( ! wpforms_is_rest() ) {
+			return false;
+		}
+
+		$rest_route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
+
+		return strpos( (string) $rest_route, '/block-renderer/' ) !== false;
 	}
 
 	/**
@@ -623,7 +828,7 @@ class FormSelector implements IntegrationInterface {
 	 *
 	 * @return void
 	 */
-	private function disable_fields_in_gb_editor() { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	private function disable_fields_in_gb_editor(): void { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		add_filter(
 			'wpforms_frontend_container_class',
@@ -653,48 +858,39 @@ class FormSelector implements IntegrationInterface {
 	}
 
 	/**
-	 * Output CSS variables for the particular form.
+	 * Disable loading media for the richtext editor for edit action to prevent script conflicts.
 	 *
-	 * @since 1.8.1
+	 * @since 1.9.1
 	 *
-	 * @param array $attr Attributes passed by WPForms Gutenberg block.
+	 * @param bool|mixed $media_enabled Whether to enable media.
+	 * @param array      $field         Field data.
+	 *
+	 * @return bool
+	 * @noinspection PhpUnusedParameterInspection
 	 */
-	private function output_css_vars( $attr ) {
+	public function disable_richtext_media( $media_enabled, array $field ): bool {
 
-		if ( empty( $this->css_vars_obj ) || ! method_exists( $this->css_vars_obj, 'get_vars' ) ) {
-			return;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! empty( $_REQUEST['action'] ) && $_REQUEST['action'] === 'edit' && is_admin() ) {
+			return false;
 		}
 
-		$this->css_vars_obj->output_root();
+		return (bool) $media_enabled;
+	}
 
-		if ( $this->render_engine === 'classic' || $this->disable_css_setting !== 1 ) {
-			return;
+	/**
+	 * Get block API version based on WP core version.
+	 *
+	 * @since 1.9.3
+	 *
+	 * @return int Block API version.
+	 */
+	private function get_block_api_version(): int {
+
+		if ( $this->is_legacy_block() ) {
+			return 1;
 		}
 
-		$css_vars = $this->css_vars_obj->get_customized_css_vars( $attr );
-
-		if ( empty( $css_vars ) ) {
-			return;
-		}
-
-		$style_id = "#wpforms-css-vars-{$attr['formId']}-block-{$attr['clientId']}";
-
-		/**
-		 * Filter the CSS selector for output CSS variables for styling the GB block form.
-		 *
-		 * @since 1.8.1
-		 *
-		 * @param string $selector The CSS selector for output CSS variables for styling the GB block form.
-		 * @param array  $attr     Attributes passed by WPForms Gutenberg block.
-		 * @param array  $css_vars CSS variables data.
-		 */
-		$vars_selector = apply_filters(
-			'wpforms_integrations_gutenberg_form_selector_output_css_vars_selector',
-			"#wpforms-{$attr['formId']}.wpforms-block-{$attr['clientId']}",
-			$attr,
-			$css_vars
-		);
-
-		$this->css_vars_obj->output_selector_vars( $vars_selector, $css_vars, $style_id );
+		return wpforms_is_wp_version_at_least( '6.3' ) ? 3 : 2;
 	}
 }

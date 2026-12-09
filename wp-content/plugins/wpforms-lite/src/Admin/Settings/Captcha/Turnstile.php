@@ -47,12 +47,12 @@ class Turnstile extends Captcha {
 
 		return /** @lang JavaScript */
 			'const wpformsCaptcha = jQuery( ".wpforms-captcha" );
-			if ( wpformsCaptcha.length > 0 ) { 
-				var widgetID = ' . static::$api_var . '.render( ".wpforms-captcha", { 
-					"refresh-expired": "never" 
-				} ); 
-				wpformsCaptcha.attr( "data-captcha-id", widgetID); 
-				jQuery( document ).trigger( "wpformsSettingsCaptchaLoaded" ); 
+			if ( wpformsCaptcha.length > 0 ) {
+				var widgetID = ' . static::$api_var . '.render( ".wpforms-captcha", {
+					"refresh-expired": "auto"
+				} );
+				wpformsCaptcha.attr( "data-captcha-id", widgetID);
+				jQuery( document ).trigger( "wpformsSettingsCaptchaLoaded" );
 			}';
 	}
 
@@ -71,7 +71,7 @@ class Turnstile extends Captcha {
 				'content'  => $this->get_field_desc(),
 				'type'     => 'content',
 				'no_label' => true,
-				'class'    => [ 'section-heading' ],
+				'class'    => [ 'section-heading', 'specific-note' ],
 			],
 			'turnstile-site-key'   => [
 				'id'   => 'turnstile-site-key',
@@ -81,7 +81,7 @@ class Turnstile extends Captcha {
 			'turnstile-secret-key' => [
 				'id'   => 'turnstile-secret-key',
 				'name' => esc_html__( 'Secret Key', 'wpforms-lite' ),
-				'type' => 'text',
+				'type' => 'masked_text',
 			],
 			'turnstile-fail-msg'   => [
 				'id'      => 'turnstile-fail-msg',
@@ -100,6 +100,13 @@ class Turnstile extends Captcha {
 					'light' => esc_html__( 'Light', 'wpforms-lite' ),
 					'dark'  => esc_html__( 'Dark', 'wpforms-lite' ),
 				],
+			],
+			'turnstile-execution'  => [
+				'id'     => 'turnstile-execution',
+				'name'   => esc_html__( 'Run on Interaction', 'wpforms-lite' ),
+				'desc'   => esc_html__( 'Start the verification when a visitor first interacts with the form instead of on page load.', 'wpforms-lite' ),
+				'type'   => 'toggle',
+				'status' => true,
 			],
 		];
 	}

@@ -82,8 +82,8 @@ final class FLBuilder {
 		add_action( 'send_headers', __CLASS__ . '::no_cache_headers' );
 		add_action( 'wp', __CLASS__ . '::init_ui', 11 );
 		add_action( 'wp', __CLASS__ . '::rich_edit' );
-		add_action( 'wp_enqueue_scripts', __CLASS__ . '::register_layout_styles_scripts' );
-		add_action( 'wp_enqueue_scripts', __CLASS__ . '::enqueue_ui_styles_scripts', 11 );
+		add_action( 'fl_builder_ui_enqueue_scripts', __CLASS__ . '::enqueue_ui_styles_scripts', 11 );
+		add_action( 'wp_enqueue_scripts', __CLASS__ . '::enqueue_ui_layout_styles_scripts', 11 );
 		add_action( 'wp_enqueue_scripts', __CLASS__ . '::enqueue_all_layouts_styles_scripts' );
 		add_action( 'wp_head', __CLASS__ . '::render_custom_css_for_editing', 999 );
 		add_action( 'admin_bar_menu', __CLASS__ . '::admin_bar_menu', 999 );
@@ -102,9 +102,13 @@ final class FLBuilder {
 		add_filter( 'mce_external_plugins', __CLASS__ . '::editor_external_plugins', 9999 );
 		add_filter( 'tiny_mce_before_init', __CLASS__ . '::editor_font_sizes' );
 		add_filter( 'the_content', __CLASS__ . '::render_content' );
+		add_filter( 'fl_builder_render_module_content', 'FLBuilderModuleUtils::strip_stale_link_notices' );
+		add_filter( 'fl_builder_render_module_html_content', 'FLBuilderModuleUtils::strip_stale_link_notices' );
 		add_filter( 'wp_handle_upload_prefilter', __CLASS__ . '::wp_handle_upload_prefilter_filter' );
 		add_filter( 'wp_link_query_args', __CLASS__ . '::wp_link_query_args_filter' );
 		add_filter( 'fl_builder_load_modules_paths', __CLASS__ . '::load_module_paths', 9999 );
+		add_filter( 'fl_builder_render_module_content', __CLASS__ . '::escape_foreign_module_shortcodes', 10, 2 );
+		add_filter( 'fl_builder_render_module_html_content', __CLASS__ . '::escape_foreign_module_html_shortcodes', 10, 4 );
 	}
 
 	/**
@@ -126,6 +130,13 @@ final class FLBuilder {
 
 		$enabled_modules = FLBuilderModel::get_enabled_modules();
 
+		// A saved empty array now means the admin explicitly disabled every
+		// module (#5604) instead of being unrepresentable. Deliberately don't
+		// honor that here: this loader gates which module *classes* get
+		// registered, so an all-disabled site would otherwise be unable to
+		// render modules already placed in published layouts. Loading
+		// everything is the safe failure mode; the admin-facing "none
+		// enabled" state still applies everywhere else (builder panel, etc).
 		if ( is_array( $enabled_modules ) && empty( $enabled_modules ) ) {
 			return $paths;
 		}
@@ -188,6 +199,9 @@ final class FLBuilder {
 			'subscribe-form' => array(
 				'button',
 			),
+			'button-group'   => array(
+				'button',
+			),
 			'callout'        => array(
 				'button',
 				'photo',
@@ -208,13 +222,24 @@ final class FLBuilder {
 			'icon-group'     => array(
 				'icon',
 			),
+			'login-form'     => array(
+				'button',
+				'icon',
+			),
 			'pricing-table'  => array(
 				'button',
 			),
 			'menu'           => array(
 				'search',
 			),
+			'search'         => array(
+				'photo',
+				'button',
+			),
 		);
+		/**
+		 * Map of module slugs to their required module dependencies.
+		 */
 		return apply_filters( 'fl_module_dependencies', $deps );
 	}
 
@@ -245,29 +270,35 @@ final class FLBuilder {
 		$locale = apply_filters( 'fl_set_ui_locale', $locale );
 
 		//Setup paths to current locale file
-		$mofile_global = trailingslashit( WP_LANG_DIR ) . 'plugins/bb-plugin/' . $locale . '.mo';
+		$mofile_global = trailingslashit( WP_LANG_DIR ) . 'plugins/fl-builder-' . $locale . '.mo';
+		$mofile_lite   = trailingslashit( WP_LANG_DIR ) . 'plugins/beaver-builder-lite-version-' . $locale . '.mo';
 		$mofile_local  = trailingslashit( FL_BUILDER_DIR ) . 'languages/' . $locale . '.mo';
 
 		if ( file_exists( $mofile_global ) ) {
 			//Look in global /wp-content/languages/plugins/bb-plugin/ folder
 			return load_textdomain( 'fl-builder', $mofile_global );
+		} elseif ( defined( 'FL_BUILDER_LITE' ) && true === FL_BUILDER_LITE && file_exists( $mofile_lite ) ) {
+			// Lite is on WP.org — language packs are stored under the wporg plugin slug.
+			return load_textdomain( 'fl-builder', $mofile_lite );
 		} elseif ( file_exists( $mofile_local ) ) {
 			//Look in local /wp-content/plugins/bb-plugin/languages/ folder
 			return load_textdomain( 'fl-builder', $mofile_local );
 		}
 
-		//Nothing found
+		// No translation file found. Pre-populate $l10n with a NOOP so
+		// get_translations_for_domain() short-circuits before calling JIT loading,
+		// preventing the WP 6.7 "too early" notice. load_textdomain() will overwrite
+		// this with real translations once they are downloaded via the update system.
+		global $l10n;
+		if ( ! isset( $l10n['fl-builder'] ) ) {
+			$l10n['fl-builder'] = new NOOP_Translations();
+		}
 		return false;
 	}
 
 	static public function rich_edit() {
-		global $wp_version;
 		if ( FLBuilderModel::is_builder_active() ) {
-			if ( version_compare( $wp_version, '5.4.99', '<' ) ) {
-				add_filter( 'get_user_option_rich_editing', '__return_true' );
-			} else {
-				add_filter( 'user_can_richedit', '__return_true' ); // WP 5.5
-			}
+			add_filter( 'user_can_richedit', '__return_true' ); // WP 5.5
 		}
 	}
 
@@ -292,6 +323,18 @@ final class FLBuilder {
 	 */
 	static public function register_module( $class, $form ) {
 		FLBuilderModel::register_module( $class, $form );
+	}
+
+	/**
+	 * Alias method for registering module deprecations.
+	 *
+	 * @since 2.9
+	 * @param string $slug The module slug.
+	 * @param array $deprecations An array of config for each deprecation.
+	 * @return void
+	 */
+	static public function register_module_deprecations( $slug, $deprecations ) {
+		FLBuilderModuleDeprecations::register( $slug, $deprecations );
 	}
 
 	/**
@@ -380,7 +423,7 @@ final class FLBuilder {
 				$mce_css .= ',';
 			}
 
-			$mce_css .= FLBuilder::plugin_url() . 'css/editor.css';
+			$mce_css .= add_query_arg( 'ver', FL_BUILDER_VERSION, FLBuilder::plugin_url() . 'css/editor.css' );
 		}
 
 		return $mce_css;
@@ -417,10 +460,6 @@ final class FLBuilder {
 
 			array_shift( $buttons );
 			array_unshift( $buttons, 'fontsizeselect' );
-
-			if ( version_compare( $wp_version, '4.6.9', '<=' ) ) {
-				array_unshift( $buttons, 'formatselect' );
-			}
 
 			if ( ( $key = array_search( 'wp_help', $buttons ) ) !== false ) { // @codingStandardsIgnoreLine
 				unset( $buttons[ $key ] );
@@ -503,46 +542,13 @@ final class FLBuilder {
 	}
 
 	/**
-	 * Register the styles and scripts for builder layouts.
+	 * Alias method for backwards compatibility with previous versions
+	 * of the builder that used this method to register.
 	 *
-	 * @since 1.7.4
-	 * @return void
+	 * @since 2.10
 	 */
 	static public function register_layout_styles_scripts() {
-		$ver     = FL_BUILDER_VERSION;
-		$css_url = FLBuilder::plugin_url() . 'css/';
-		$js_url  = FLBuilder::plugin_url() . 'js/';
-		$min     = ( self::is_debug() ) ? '' : '.min';
-
-		// Register additional CSS
-		wp_register_style( 'fl-slideshow', $css_url . 'fl-slideshow' . $min . '.css', array( 'yui3' ), $ver );
-		wp_register_style( 'jquery-bxslider', $css_url . 'jquery.bxslider.css', array(), $ver );
-		wp_register_style( 'jquery-magnificpopup', $css_url . 'jquery.magnificpopup' . $min . '.css', array(), $ver );
-		wp_register_style( 'yui3', $css_url . 'yui3.css', array(), $ver );
-
-		// Register icon CDN CSS
-		wp_register_style( 'font-awesome-5', self::get_fa5_url(), array(), $ver );
-		wp_register_style( 'font-awesome', FLBuilder::plugin_url() . 'fonts/fontawesome/' . self::get_fa5_version() . '/css/v4-shims.min.css', array( 'font-awesome-5' ), $ver );
-
-		wp_register_style( 'foundation-icons', 'https://cdnjs.cloudflare.com/ajax/libs/foundicons/3.0.0/foundation-icons.css', array(), $ver );
-
-		// Register additional JS
-		wp_register_script( 'fl-slideshow', $js_url . 'fl-slideshow' . $min . '.js', array( 'yui3' ), $ver, true );
-		wp_register_script( 'fl-gallery-grid', $js_url . 'fl-gallery-grid.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-bxslider', $js_url . 'jquery.bxslider' . $min . '.js', array( 'jquery-easing', 'jquery-fitvids' ), $ver, true );
-		wp_register_script( 'jquery-easing', $js_url . 'jquery.easing.min.js', array( 'jquery' ), '1.4', true );
-		wp_register_script( 'jquery-fitvids', $js_url . 'jquery.fitvids.min.js', array( 'jquery' ), '1.2', true );
-		wp_register_script( 'jquery-infinitescroll', $js_url . 'jquery.infinitescroll.min.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-magnificpopup', $js_url . 'jquery.magnificpopup' . $min . '.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-mosaicflow', $js_url . 'jquery.mosaicflow' . $min . '.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-waypoints', $js_url . 'jquery.waypoints.min.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-wookmark', $js_url . 'jquery.wookmark.min.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'jquery-throttle', $js_url . 'jquery.ba-throttle-debounce.min.js', array( 'jquery' ), $ver, true );
-		wp_register_script( 'yui3', $js_url . 'yui3.min.js', array(), $ver, true );
-		wp_register_script( 'youtube-player', 'https://www.youtube.com/iframe_api', array(), $ver, true );
-		wp_register_script( 'vimeo-player', 'https://player.vimeo.com/api/player.js', array(), $ver, true );
-		wp_deregister_script( 'imagesloaded' );
-		wp_register_script( 'imagesloaded', includes_url( 'js/imagesloaded.min.js' ), array( 'jquery' ) );
+		FLBuilderEnqueue::register_layout_libraries();
 	}
 
 	/**
@@ -596,6 +602,12 @@ final class FLBuilder {
 	static public function enqueue_layout_styles_scripts( $rerender = false ) {
 		if ( FLBuilderModel::is_builder_enabled() ) {
 
+			// Block themes render content before wp_enqueue_scripts, so we need to register the layout libraries here
+			// to ensure they are available when the layout CSS and JS are enqueued.
+			if ( function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) {
+				FLBuilderEnqueue::register_layout_libraries();
+			}
+
 			$nodes = FLBuilderModel::get_categorized_nodes();
 
 			// Enqueue required row CSS and JS
@@ -619,34 +631,25 @@ final class FLBuilder {
 						}
 					}
 				}
-				if ( is_array( $row->settings->animation ) && ! empty( $row->settings->animation['style'] ) ) {
+				if ( isset( $row->settings->animation ) && is_array( $row->settings->animation ) && ! empty( $row->settings->animation['style'] ) ) {
 					wp_enqueue_script( 'jquery-waypoints' );
 				}
 			}
 
 			// Enqueue required column CSS and JS
 			foreach ( $nodes['columns'] as $col ) {
-				if ( is_array( $col->settings->animation ) && ! empty( $col->settings->animation['style'] ) ) {
+				if ( isset( $col->settings->animation ) && is_array( $col->settings->animation ) && ! empty( $col->settings->animation['style'] ) ) {
 					wp_enqueue_script( 'jquery-waypoints' );
 				}
 			}
 
 			// Enqueue required module CSS and JS
 			foreach ( $nodes['modules'] as $module ) {
+				if ( ! is_object( $module ) ) {
+					continue;
+				}
 
-				$module->enqueue_icon_styles();
-				$module->enqueue_font_styles();
-				$module->enqueue_scripts();
-
-				foreach ( $module->css as $handle => $props ) {
-					wp_enqueue_style( $handle, $props[0], $props[1], $props[2], $props[3] );
-				}
-				foreach ( $module->js as $handle => $props ) {
-					wp_enqueue_script( $handle, $props[0], $props[1], $props[2], $props[3] );
-				}
-				if ( is_array( $module->settings->animation ) && ! empty( $module->settings->animation['style'] ) ) {
-					wp_enqueue_script( 'jquery-waypoints' );
-				}
+				self::enqueue_module_layout_styles_scripts( $module );
 			}
 
 			// Enqueue Google Fonts
@@ -657,6 +660,29 @@ final class FLBuilder {
 
 			// Enqueue layout JS
 			self::enqueue_layout_cached_asset( 'js', $rerender );
+		}
+	}
+
+	/**
+	 * Enqueue the layout styles and scripts for a single module.
+	 *
+	 * @since 2.9
+	 * @param object $module
+	 * @return void
+	 */
+	static public function enqueue_module_layout_styles_scripts( $module ) {
+		$module->enqueue_icon_styles();
+		$module->enqueue_font_styles();
+		$module->enqueue_scripts();
+
+		foreach ( $module->css as $handle => $props ) {
+			wp_enqueue_style( $handle, $props[0], $props[1], $props[2], $props[3] );
+		}
+		foreach ( $module->js as $handle => $props ) {
+			wp_enqueue_script( $handle, $props[0], $props[1], $props[2], $props[3] );
+		}
+		if ( isset( $module->settings->animation ) && is_array( $module->settings->animation ) && ! empty( $module->settings->animation['style'] ) ) {
+			wp_enqueue_script( 'jquery-waypoints' );
 		}
 	}
 
@@ -695,7 +721,10 @@ final class FLBuilder {
 		 * @see fl_builder_layout_style_dependencies
 		 * @link https://docs.wpbeaverbuilder.com/beaver-builder/developer/tutorials-guides/common-beaver-builder-filter-examples
 		 */
-		$css_deps  = apply_filters( 'fl_builder_layout_style_dependencies', array() );
+		$css_deps = apply_filters( 'fl_builder_layout_style_dependencies', array() );
+		/**
+		 * Media attribute passed to wp_enqueue_style when the layout stylesheet is enqueued.
+		 */
 		$css_media = apply_filters( 'fl_builder_layout_style_media', 'all' );
 
 		// Enqueue with the global code included?
@@ -752,14 +781,16 @@ final class FLBuilder {
 			if ( 'css' == $type ) {
 				wp_enqueue_style( $handle, $url, $css_deps, $asset_ver, $css_media );
 			} elseif ( 'js' == $type ) {
-				wp_enqueue_script( $handle, $url, array( 'jquery' ), $asset_ver, true );
+				/**
+				 * Script dependencies for the layout JS file when enqueued via wp_enqueue_script.
+				 */
+				$deps = apply_filters( 'fl_builder_layout_script_enqueue_deps', [ 'jquery' ], $path );
+				wp_enqueue_script( $handle, $url, $deps, $asset_ver, true );
 			}
 		}
 	}
 
 	/**
-	 *
-	 *
 	 * @since 2.1
 	 * @return void
 	 */
@@ -779,140 +810,57 @@ final class FLBuilder {
 	}
 
 	/**
-	 * Register common JS vendors
-	 * This is primarily for consistent sharing with Assistant.
+	 * Register and enqueue the styles and scripts for the builder UI
+	 * that need to run in the parent iframe.
 	 *
+	 * @since 2.9
 	 * @return void
 	 */
-	static public function register_shared_vendors() {
-		global $wp_version;
-
-		$ver        = FL_BUILDER_VERSION;
-		$css_build  = FLBuilder::plugin_url() . 'css/build/';
-		$js_vendors = FLBuilder::plugin_url() . 'js/vendors/';
-		$js_build   = FLBuilder::plugin_url() . 'js/build/';
-		$tag        = '.bundle.min';
-		$vendor_tag = '.min';
-		// @beaverbuilder/app-core
-		$app_core_deps = array( 'react', 'redux', 'react-router-dom', 'wp-i18n' );
-		// @beaverbuilder/fluid
-		$fluid_deps = array(
-			'react',
-			'react-dom',
-			'redux',
-			'react-router-dom',
-			'framer-motion',
-			'react-laag',
-			'wp-i18n',
-			'bb-icons',
-		);
-
-		if ( self::is_debug() ) {
-			$tag        = '.bundle';
-			$vendor_tag = '';
+	static public function enqueue_ui_styles_scripts() {
+		foreach ( FLBuilderModel::$modules as $module ) {
+			$module->enqueue_ui_scripts();
 		}
-
-		// React polyfill for older versions of WordPress.
-		if ( version_compare( $wp_version, '5.2', '<=' ) ) {
-
-			// React
-			wp_deregister_script( 'react' );
-			wp_enqueue_script( 'react', "{$js_vendors}react{$vendor_tag}.js", array(), $ver, true );
-
-			// React-DOM
-			wp_deregister_script( 'react-dom' );
-			wp_enqueue_script( 'react-dom', "{$js_vendors}react-dom{$vendor_tag}.js", array(), $ver, true );
-
-			// @beaverbuilder/app-core
-			$app_core_deps = array( 'react', 'redux', 'react-router-dom' );
-			// @beaverbuilder/fluid
-			$fluid_deps = array(
-				'react',
-				'react-dom',
-				'redux',
-				'react-router-dom',
-				'framer-motion',
-				'react-laag',
-				'bb-icons',
-			);
-			if ( ! wp_script_is( 'wp-i18n', 'registered' ) ) {
-				wp_enqueue_script( 'fl-wp-i18n', "{$js_vendors}i18n-polyfill.js" );
-			}
-		}
-
-		/**
-		 * Shared Vendors
-		 * These vendor bundles are special in that they attach a global reference to themselves on the FL.vendors object.
-		 */
-
-		// redux
-		wp_register_script( 'redux', "{$js_vendors}redux.min.js", array(), $ver, false );
-
-		// react-router-dom
-		wp_register_script( 'react-router-dom', "{$js_vendors}react-router-dom.min.js", array( 'react' ), $ver, false );
-
-		// framer-motion
-		wp_register_script( 'framer-motion', "{$js_build}vendor-framer-motion{$tag}.js", array( 'react', 'react-dom' ), $ver, false );
-
-		// react-laag
-		wp_register_script( 'react-laag', "{$js_build}vendor-react-laag{$tag}.js", array( 'react' ), $ver, false );
-
-		wp_register_script( 'bb-app-core', "{$js_build}vendor-bb-app-core{$tag}.js", $app_core_deps, $ver, false );
-
-		// @beaverbuilder/icons
-		wp_register_script( 'bb-icons', "{$js_build}vendor-bb-icons{$tag}.js", array( 'react' ), $ver, false );
-
-		wp_register_script( 'bb-fluid', "{$js_build}vendor-bb-fluid{$tag}.js", $fluid_deps, $ver, false );
-		wp_register_style( 'bb-fluid', "{$css_build}vendor-bb-fluid{$tag}.css", array(), $ver, null );
 	}
 
 	/**
-	 * Register and enqueue the styles and scripts for the builder UI.
+	 * Register and enqueue the styles and scripts for the builder UI
+	 * that need to run in the layout iframe.
 	 *
 	 * @since 1.7.4
 	 * @return void
 	 */
-	static public function enqueue_ui_styles_scripts() {
+	static public function enqueue_ui_layout_styles_scripts() {
 		global $post, $wpdb;
 
 		if ( FLBuilderModel::is_builder_active() ) {
 
-			$ver     = FL_BUILDER_VERSION;
-			$css_url = FLBuilder::plugin_url() . 'css/';
-			$js_url  = FLBuilder::plugin_url() . 'js/';
+			$ver      = FL_BUILDER_VERSION;
+			$is_debug = self::is_debug();
+			$css_url  = FLBuilder::plugin_url() . 'css/';
+			$js_url   = FLBuilder::plugin_url() . 'js/';
+			$ext      = self::is_debug() ? '.bundle.js' : '.bundle.min.js';
 
 			// Remove wp admin bar top margin
 			remove_action( 'wp_head', '_admin_bar_bump_cb' );
-
-			// Register React and other vendor bundles
-			self::register_shared_vendors();
 
 			/* Frontend builder styles */
 			wp_enqueue_style( 'dashicons' );
 			wp_enqueue_style( 'font-awesome-5' );
 			wp_enqueue_style( 'foundation-icons' );
+
 			wp_enqueue_style( 'jquery-nanoscroller', $css_url . 'jquery.nanoscroller.css', array(), $ver );
 			wp_enqueue_style( 'jquery-autosuggest', $css_url . 'jquery.autoSuggest.min.css', array(), $ver );
 			wp_enqueue_style( 'fl-jquery-tiptip', $css_url . 'jquery.tiptip.css', array(), $ver );
-			wp_enqueue_style( 'bootstrap-tour', $css_url . 'bootstrap-tour-standalone.min.css', array(), $ver );
-			if ( true === apply_filters( 'fl_select2_enabled', true ) ) {
-				wp_enqueue_style( 'select2', $css_url . 'select2.min.css', array(), $ver );
+
+			if ( FLBuilder::is_tour_enabled() ) {
+				wp_enqueue_style( 'bootstrap-tour', $css_url . 'bootstrap-tour-standalone.min.css', array(), $ver );
 			}
 
-			// Enqueue individual builder styles if WP_DEBUG is on.
-			if ( self::is_debug() ) {
-				wp_enqueue_style( 'fl-color-picker', $css_url . 'fl-color-picker.css', array(), $ver );
-				wp_enqueue_style( 'fl-lightbox', $css_url . 'fl-lightbox.css', array(), $ver );
-				wp_enqueue_style( 'fl-icon-selector', $css_url . 'fl-icon-selector.css', array(), $ver );
-				wp_enqueue_style( 'fl-builder', $css_url . 'fl-builder.css', array(), $ver );
-
-				// skins need to come after default ui styles
-				wp_enqueue_style( 'fl-builder-ui-skin-dark', $css_url . 'fl-builder-ui-skin-dark.css', array(), $ver );
-
-				wp_enqueue_style( 'fl-builder-system', $css_url . 'build/builder.bundle.css', array( 'bb-fluid' ), $ver );
-			} else {
-				wp_enqueue_style( 'fl-builder-min', $css_url . 'fl-builder.min.css', array(), $ver );
-				wp_enqueue_style( 'fl-builder-system', $css_url . 'build/builder.bundle.min.css', array( 'bb-fluid' ), $ver );
+			/**
+			 * Whether to enqueue the Select2 stylesheet in the builder editor.
+			 */
+			if ( true === apply_filters( 'fl_select2_enabled', true ) ) {
+				wp_enqueue_style( 'select2', $css_url . 'select2.min.css', array(), $ver );
 			}
 
 			/* Custom Icons */
@@ -927,7 +875,7 @@ final class FLBuilder {
 			wp_deregister_script( 'jquery-ui-sortable' );
 			wp_dequeue_script( 'jquery-touch-punch' );
 			wp_deregister_script( 'jquery-touch-punch' );
-			wp_register_script( 'jquery-touch-punch', $js_url . 'jquery.touch-punch.min.js', array(), $ver );
+			wp_register_script( 'jquery-touch-punch', $js_url . 'libs/jquery.touch-punch.min.js', array(), $ver );
 
 			/* Frontend builder scripts */
 			wp_enqueue_media();
@@ -937,7 +885,6 @@ final class FLBuilder {
 			wp_enqueue_script( 'wplink' );
 			wp_enqueue_script( 'editor' );
 			wp_enqueue_script( 'quicktags' );
-			wp_enqueue_script( 'json2' );
 			wp_enqueue_script( 'jquery-ui-droppable' );
 			wp_enqueue_script( 'jquery-ui-draggable' );
 			wp_enqueue_script( 'jquery-ui-slider' );
@@ -952,31 +899,37 @@ final class FLBuilder {
 			 */
 			do_action( 'fl_before_sortable_enqueue' );
 
-			wp_enqueue_script( 'jquery-ui-sortable', $js_url . 'jquery.ui.sortable.js', array( 'jquery-ui-core', 'jquery-ui-widget', 'jquery-ui-mouse' ), $ver );
-			wp_enqueue_script( 'jquery-nanoscroller', $js_url . 'jquery.nanoscroller.min.js', array(), $ver );
-			wp_enqueue_script( 'jquery-autosuggest', $js_url . 'jquery.autoSuggest.min.js', array(), $ver );
-			wp_enqueue_script( 'fl-jquery-tiptip', $js_url . 'jquery.tiptip.min.js', array(), $ver );
-			wp_enqueue_script( 'jquery-showhideevents', $js_url . 'jquery.showhideevents.js', array(), $ver );
-			wp_enqueue_script( 'jquery-simulate', $js_url . 'jquery.simulate.js', array(), $ver );
-			wp_enqueue_script( 'jquery-validate', $js_url . 'jquery.validate.min.js', array(), $ver );
+			wp_enqueue_script( 'jquery-ui-sortable', $js_url . 'libs/jquery.ui.sortable.js', array( 'jquery-ui-core', 'jquery-ui-widget', 'jquery-ui-mouse' ), $ver );
+			wp_enqueue_script( 'jquery-nanoscroller', $js_url . 'libs/jquery.nanoscroller.min.js', array(), $ver );
+			wp_enqueue_script( 'jquery-autosuggest', $js_url . 'libs/jquery.autoSuggest.min.js', array(), $ver );
+			wp_enqueue_script( 'fl-jquery-tiptip', $js_url . 'libs/jquery.tiptip.min.js', array(), $ver );
+			wp_enqueue_script( 'jquery-showhideevents', $js_url . 'libs/jquery.showhideevents.js', array(), $ver );
+			wp_enqueue_script( 'jquery-simulate', $js_url . 'libs/jquery.simulate.js', array(), $ver );
+			wp_enqueue_script( 'jquery-validate', $js_url . 'libs/jquery.validate.min.js', array(), $ver );
 			wp_enqueue_script( 'clipboard', $js_url . 'clipboard.min.js', array(), $ver );
-			wp_enqueue_script( 'bootstrap-tour', $js_url . 'bootstrap-tour-standalone.min.js', array(), $ver );
+			if ( FLBuilder::is_tour_enabled() ) {
+				wp_enqueue_script( 'bootstrap-tour', $js_url . 'bootstrap-tour-standalone.min.js', array(), $ver );
+				wp_enqueue_script( 'fl-builder-tour', $js_url . 'fl-builder-tour.js', array( 'jquery' ), $ver );
+			}
+
 			wp_enqueue_script( 'ace', $js_url . 'ace/ace.js', array(), $ver );
 			wp_enqueue_script( 'ace-language-tools', $js_url . 'ace/ext-language_tools.js', array(), $ver );
-			wp_enqueue_script( 'mousetrap', $js_url . 'mousetrap-custom.js', array(), $ver );
+			wp_enqueue_script( 'mousetrap', $js_url . 'libs/mousetrap-custom.js', array(), $ver );
+			/**
+			 * Whether to enqueue the Select2 script in the builder editor.
+			 */
 			if ( true === apply_filters( 'fl_select2_enabled', true ) ) {
-				wp_enqueue_script( 'select2', $js_url . 'select2.min.js', array(), $ver );
+				wp_enqueue_script( 'select2', $js_url . 'libs/select2.min.js', array(), $ver );
 			}
 
 			// Enqueue individual builder scripts if WP_DEBUG is on.
-			$bundle_deps = array( 'react', 'react-dom', 'bb-app-core', 'bb-fluid' );
 			if ( self::is_debug() ) {
 
 				wp_enqueue_script( 'fl-color-picker', $js_url . 'fl-color-picker.js', array(), $ver );
 				wp_enqueue_script( 'fl-lightbox', $js_url . 'fl-lightbox.js', array(), $ver );
 				wp_enqueue_script( 'fl-icon-selector', $js_url . 'fl-icon-selector.js', array(), $ver );
 				wp_enqueue_script( 'fl-stylesheet', $js_url . 'fl-stylesheet.js', array(), $ver );
-				wp_enqueue_script( 'fl-builder', $js_url . 'fl-builder.js', array( 'jquery' ), $ver );
+				wp_enqueue_script( 'fl-builder', $js_url . 'fl-builder.js', array( 'jquery', 'fl-builder-forms' ), $ver );
 				wp_enqueue_script( 'fl-builder-libs', $js_url . 'fl-builder-libs.js', array( 'fl-builder' ), $ver );
 				wp_enqueue_script( 'fl-builder-ajax-layout', $js_url . 'fl-builder-ajax-layout.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-preview', $js_url . 'fl-builder-preview.js', array(), $ver );
@@ -984,9 +937,10 @@ final class FLBuilder {
 				wp_enqueue_script( 'fl-builder-responsive-editing', $js_url . 'fl-builder-responsive-editing.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-responsive-preview', $js_url . 'fl-builder-responsive-preview.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-services', $js_url . 'fl-builder-services.js', array(), $ver );
-				wp_enqueue_script( 'fl-builder-tour', $js_url . 'fl-builder-tour.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-ui-iframe', $js_url . 'fl-builder-ui-iframe.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-ui', $js_url . 'fl-builder-ui.js', array( 'fl-builder', 'mousetrap' ), $ver );
+				wp_enqueue_script( 'fl-builder-ui-overlays', $js_url . 'fl-builder-ui-overlays.js', array(), $ver );
+				wp_enqueue_script( 'fl-builder-ui-node-settings', $js_url . 'fl-builder-ui-node-settings.js', array(), $ver );
 				wp_enqueue_script( 'fl-builder-ui-main-menu', $js_url . 'fl-builder-ui-main-menu.js', array( 'fl-builder-ui' ), $ver );
 				wp_enqueue_script( 'fl-builder-ui-panel-content', $js_url . 'fl-builder-ui-panel-content-library.js', array( 'fl-builder-ui' ), $ver );
 				wp_enqueue_script( 'fl-builder-ui-settings-forms', $js_url . 'fl-builder-ui-settings-forms.js', array(), $ver );
@@ -996,17 +950,23 @@ final class FLBuilder {
 				wp_enqueue_script( 'fl-builder-search', $js_url . 'fl-builder-search.js', array( 'jquery' ), $ver );
 				wp_enqueue_script( 'fl-builder-save-manager', $js_url . 'fl-builder-save-manager.js', array( 'jquery' ), $ver );
 				wp_enqueue_script( 'fl-builder-history-manager', $js_url . 'fl-builder-history-manager.js', array(), $ver );
-				wp_enqueue_script( 'fl-builder-system', $js_url . 'build/builder.bundle.js', $bundle_deps, $ver, true );
+				wp_enqueue_script( 'fl-builder-loop-containers', $js_url . 'fl-builder-loop-containers.js', array(), $ver );
 			} else {
-
-				wp_enqueue_script( 'fl-builder-min', $js_url . 'fl-builder.min.js', array( 'jquery', 'mousetrap' ), $ver );
-				wp_enqueue_script( 'fl-builder-system', $js_url . 'build/builder.bundle.min.js', $bundle_deps, $ver, true );
+				wp_enqueue_script( 'fl-builder-min', $js_url . 'fl-builder.min.js', array( 'jquery', 'mousetrap', 'fl-builder-forms' ), $ver );
 			}
+
+			wp_enqueue_script( 'fl-builder-forms' );
+			wp_enqueue_script( 'fl-builder-system' );
 
 			/* Additional module styles and scripts */
 			foreach ( FLBuilderModel::$modules as $module ) {
 
 				$module->enqueue_scripts();
+
+				// Ensure top-level UI scripts are enqueued in the legacy UI.
+				if ( ! FLBuilderUIIFrame::is_enabled() ) {
+					$module->enqueue_ui_scripts();
+				}
 
 				foreach ( $module->css as $handle => $props ) {
 					wp_enqueue_style( $handle, $props[0], $props[1], $props[2], $props[3] );
@@ -1016,10 +976,6 @@ final class FLBuilder {
 				}
 			}
 
-			/**
-			 * Enqueue the canvas script for handling dom manipulation.
-			 */
-			self::enqueue_canvas();
 			$kb_link   = sprintf( "<a class='link' target='_blank' href='https://docs.wpbeaverbuilder.com/beaver-builder/troubleshooting/debugging/known-beaver-builder-incompatibilities'>%s</a>", __( 'Knowledge Base', 'fl-builder' ) );
 			$support   = sprintf( "<a class='link' target='_blank' href='https://www.wpbeaverbuilder.com/beaver-builder-support/'>%s</a>", __( 'Support ticket', 'fl-builder' ) );
 			$updates   = self::get_available_updates();
@@ -1062,6 +1018,18 @@ final class FLBuilder {
 					/* translators: %s: link to support form */
 					'contact'      => sprintf( __( 'Copy the errors you find there and submit them with your %s. It saves us having to ask you that as a second step.', 'fl-builder' ), $support ),
 					'hand'         => __( 'Need a helping hand?', 'fl-builder' ),
+
+					'fatal'        => array(
+						'heading' => __( 'PHP Fatal Error Detected', 'fl-builder' ),
+						/* translators: [MEM]: Do not translate word [mem] */
+						'content' => __( 'Memory exhausted ([MEM]Mb) unable to continue', 'fl-builder' ),
+						/* translators: %s: link to support form */
+						'footer'  => sprintf( __( 'Please see %s for more information', 'fl-builder' ),
+							sprintf( '<a style="color: #428bca;font-size:inherit" target="_blank" href="https://docs.wpbeaverbuilder.com">%s</a>',
+								__( 'Documentation', 'fl-builder' )
+							)
+						),
+					),
 				),
 			);
 
@@ -1106,32 +1074,6 @@ final class FLBuilder {
 	}
 
 	/**
-	 * Enqueue the canvas API
-	 *
-	 * @since 2.5
-	 * @return void
-	 */
-	static public function enqueue_canvas() {
-		global $wp_the_query;
-
-		$ver     = FL_BUILDER_VERSION;
-		$js_url  = FLBuilder::plugin_url() . 'js/build/';
-		$post_id = is_object( $wp_the_query->post ) ? $wp_the_query->post->ID : null;
-
-		if ( self::is_debug() ) {
-			wp_enqueue_script( 'fl-builder-canvas', $js_url . 'canvas.bundle.js', array(), $ver, true );
-		} else {
-			wp_enqueue_script( 'fl-builder-canvas', $js_url . 'canvas.bundle.min.js', array(), $ver, true );
-		}
-
-		// FLBuilderCanvasConfig
-		$args = array(
-			'postId' => $post_id,
-		);
-		wp_localize_script( 'fl-builder-canvas', 'FLBuilderCanvasConfig', $args );
-	}
-
-	/**
 	 * Adds builder classes to the body class.
 	 *
 	 * @since 1.0
@@ -1139,9 +1081,12 @@ final class FLBuilder {
 	 * @return array
 	 */
 	static public function body_class( $classes ) {
-		$do_render     = apply_filters( 'fl_builder_do_render_content', true, FLBuilderModel::get_post_id() );
-		$simple_ui     = ! FLBuilderUserAccess::current_user_can( 'unrestricted_editing' );
-		$template_type = FLBuilderModel::get_user_template_type();
+		/**
+		 * Whether to render the builder content for the current post.
+		 */
+		$do_render            = apply_filters( 'fl_builder_do_render_content', true, FLBuilderModel::get_post_id() );
+		$simple_ui            = ! FLBuilderUserAccess::current_user_can( 'unrestricted_editing' );
+		$leaf_module_template = FLBuilderModel::is_post_leaf_module_template();
 
 		if ( $do_render && FLBuilderModel::is_builder_enabled() && ! is_archive() ) {
 			$classes[] = 'fl-builder';
@@ -1149,6 +1094,11 @@ final class FLBuilder {
 
 		if ( FLBuilderModel::is_builder_active() ) {
 			$classes[] = 'fl-builder-edit';
+
+			// Template editing
+			if ( 'fl-builder-template' === get_post_type() ) {
+				$classes[] = 'fl-builder-template-edit';
+			}
 
 			// Lite version
 			if ( true === FL_BUILDER_LITE ) {
@@ -1161,7 +1111,7 @@ final class FLBuilder {
 			}
 
 			// Simple pinned UI
-			if ( $simple_ui || 'module' === $template_type ) {
+			if ( $simple_ui || $leaf_module_template ) {
 				$classes[] = 'fl-builder-simple-pinned';
 			}
 
@@ -1189,7 +1139,7 @@ final class FLBuilder {
 
 			// Has notifications
 			$has_new_notifications = FLBuilderNotifications::get_notifications();
-			if ( ! $has_new_notifications['read'] ) {
+			if ( ! empty( $has_new_notifications ) && ! $has_new_notifications['read'] ) {
 				$classes[] = 'fl-builder-has-new-notifications';
 			}
 
@@ -1208,7 +1158,43 @@ final class FLBuilder {
 			$classes[] = 'fl-builder-draft-preview';
 		}
 
-		return $classes;
+		//versions
+		$builder = FL_BUILDER_VERSION;
+
+		if ( true === FL_BUILDER_LITE ) {
+			$builder = 'lite-' . $builder;
+		}
+
+		if ( '{FL_BUILDER_VERSION}' === $builder ) {
+			$classes[] = 'fl-builder-git';
+		} else {
+			$classes[] = 'fl-builder-' . sanitize_title( $builder );
+		}
+
+		if ( defined( 'FL_THEME_BUILDER_VERSION' ) ) {
+			$themer = FL_THEME_BUILDER_VERSION;
+
+			if ( '{FL_THEME_BUILDER_VERSION}' === $themer ) {
+				$classes[] = 'fl-themer-git';
+			} else {
+				$classes[] = 'fl-themer-' . sanitize_title( $themer );
+			}
+		}
+
+		if ( defined( 'FL_THEME_VERSION' ) ) {
+			$theme = FL_THEME_VERSION;
+
+			if ( '{FL_THEME_VERSION}' === $theme ) {
+				$classes[] = 'fl-theme-git';
+			} else {
+				$classes[] = 'fl-theme-' . sanitize_title( $theme );
+			}
+		}
+		$classes[] = 'fl-no-js';
+		/**
+		 * Array of CSS classes added to the body element when the builder is active or enabled.
+		 */
+		return apply_filters( 'fl_builder_body_classes', $classes );
 	}
 
 	/**
@@ -1239,6 +1225,9 @@ final class FLBuilder {
 				'title' => '<span class="ab-icon"></span>' . FLBuilderModel::get_branding() . $dot,
 				'href'  => FLBuilderModel::get_edit_url( $wp_the_query->post->ID ),
 			));
+			/**
+			 * Whether to show the duplicate layout option in the admin bar menu.
+			 */
 			if ( $enabled && true === apply_filters( 'fl_builder_duplicatemenu_enabled', false ) ) {
 				$wp_admin_bar->add_node( array(
 					'parent' => 'fl-builder-frontend-edit-link',
@@ -1261,6 +1250,9 @@ final class FLBuilder {
 
 		// Try to find the specific template, then repeat the same process for general.
 
+		/**
+		 * Ordered array of paths passed to locate_template when finding a builder template file.
+		 */
 		$locate_template_order = apply_filters( 'fl_builder_locate_template_order', array(
 			trailingslashit( self::$template_dir ) . $specific_template,
 			trailingslashit( self::$template_dir ) . $general_template,
@@ -1276,6 +1268,9 @@ final class FLBuilder {
 			}
 		}
 
+		/**
+		 * Resolved template file path returned by locate_template_file.
+		 */
 		return apply_filters( 'fl_builder_template_path', $template_path, $template_base, $slug );
 	}
 
@@ -1335,6 +1330,9 @@ final class FLBuilder {
 			$global_settings = FLBuilderModel::get_global_settings();
 
 			include FL_BUILDER_DIR . 'includes/ui-extras.php';
+			include FL_BUILDER_DIR . 'includes/ui-extras-editor.php';
+			include FL_BUILDER_DIR . 'includes/ui-js-overlay-templates.php';
+			include FL_BUILDER_DIR . 'includes/ui-js-alert-templates.php';
 			include FL_BUILDER_DIR . 'includes/ui-js-templates.php';
 			include FL_BUILDER_DIR . 'includes/ui-js-config.php';
 		}
@@ -1346,7 +1344,7 @@ final class FLBuilder {
 	 * @since 2.0
 	 * @return array
 	 */
-	static function get_main_menu_data() {
+	public static function get_main_menu_data() {
 		global $post;
 
 		$views             = array();
@@ -1356,6 +1354,7 @@ final class FLBuilder {
 		$is_simple_ui      = ! FLBuilderUserAccess::current_user_can( 'unrestricted_editing' );
 		$key_shortcuts     = self::get_keyboard_shortcuts();
 		$help              = FLBuilderModel::get_help_button_settings();
+		$notifications     = FLBuilderNotifications::is_notifications_enabled();
 		$default_view      = array(
 			'name'       => __( 'Unnamed Menu', 'fl-builder' ),
 			'isShowing'  => false,
@@ -1411,23 +1410,51 @@ final class FLBuilder {
 			'accessory' => isset( $key_shortcuts['responsiveEditing'] ) ? $key_shortcuts['responsiveEditing']['keyLabel'] : null,
 		);
 
-		$tools_view['items'][40] = array(
-			'type' => 'separator',
+		$tools_view['items'][32] = array(
+			'label'     => __( 'Reverse Responsive Editing', 'fl-builder' ),
+			'type'      => 'event',
+			'eventName' => 'revResponsiveEditing',
+			'accessory' => isset( $key_shortcuts['revResponsiveEditing'] ) ? $key_shortcuts['revResponsiveEditing']['keyLabel'] : null,
 		);
 
-		$tools_view['items'][50] = array(
-			'label'     => __( 'Layout CSS & Javascript', 'fl-builder' ),
-			'type'      => 'event',
-			'eventName' => 'showLayoutSettings',
-			'accessory' => isset( $key_shortcuts['showLayoutSettings'] ) ? $key_shortcuts['showLayoutSettings']['keyLabel'] : null,
-		);
+		if ( current_user_can( 'delete_others_posts' ) || FLBuilderModel::user_has_unfiltered_html() ) {
+			$tools_view['items'][40] = array(
+				'type' => 'separator',
+			);
 
-		$tools_view['items'][60] = array(
-			'label'     => __( 'Global Settings', 'fl-builder' ),
-			'type'      => 'event',
-			'eventName' => 'showGlobalSettings',
-			'accessory' => isset( $key_shortcuts['showGlobalSettings'] ) ? $key_shortcuts['showGlobalSettings']['keyLabel'] : null,
-		);
+			$tools_view['items'][50] = array(
+				'label'     => __( 'Layout Settings', 'fl-builder' ),
+				'type'      => 'event',
+				'eventName' => 'showLayoutSettings',
+				'accessory' => isset( $key_shortcuts['showLayoutSettings'] ) ? $key_shortcuts['showLayoutSettings']['keyLabel'] : null,
+			);
+		}
+		if ( current_user_can( 'delete_others_posts' ) ) {
+			$tools_view['items'][60] = array(
+				'label'     => __( 'Global Settings', 'fl-builder' ),
+				'type'      => 'event',
+				'eventName' => 'showGlobalSettings',
+				'accessory' => isset( $key_shortcuts['showGlobalSettings'] ) ? $key_shortcuts['showGlobalSettings']['keyLabel'] : null,
+			);
+			// Global styles
+			if ( $is_lite ) {
+				$tools_view['items'][61] = array(
+					'label'     => __( 'Global Styles', 'fl-builder' ) . '<span class="fl-builder-pro-badge">PRO</span>',
+					'type'      => 'event',
+					'eventName' => 'showGlobalStyles',
+					'accessory' => isset( $key_shortcuts['showGlobalStyles'] ) ? $key_shortcuts['showGlobalStyles']['keyLabel'] : null,
+				);
+			} else {
+				if ( defined( 'FL_BUILDER_GLOBAL_STYLES_DIR' ) ) {
+					$tools_view['items'][61] = array(
+						'label'     => __( 'Global Styles', 'fl-builder' ),
+						'type'      => 'event',
+						'eventName' => 'showGlobalStyles',
+						'accessory' => isset( $key_shortcuts['showGlobalStyles'] ) ? $key_shortcuts['showGlobalStyles']['keyLabel'] : null,
+					);
+				}
+			}
+		}
 
 		if ( $is_lite || defined( 'FL_THEME_BUILDER_VERSION' ) ) {
 			$tools_view['items'][65] = array(
@@ -1447,6 +1474,12 @@ final class FLBuilder {
 			'eventName' => 'toggleUISkin',
 		);
 
+		$tools_view['items'][90] = array(
+			'label'     => __( 'Media Library', 'fl-builder' ),
+			'type'      => 'event',
+			'eventName' => 'toggleMediaLibrary',
+		);
+
 		$tools_view['items'][100] = array(
 			'label' => __( 'WordPress Admin', 'fl-builder' ),
 			'type'  => 'view',
@@ -1461,7 +1494,15 @@ final class FLBuilder {
 			);
 		}
 
-		$tools_view['items'][120] = array(
+		if ( $notifications ) {
+			$tools_view['items'][120] = array(
+				'label'     => __( "What's New", 'fl-builder' ),
+				'type'      => 'event',
+				'eventName' => 'showNotifications',
+			);
+		}
+
+		$tools_view['items'][130] = array(
 			'label'     => __( 'Keyboard Shortcuts', 'fl-builder' ),
 			'type'      => 'event',
 			'eventName' => 'showKeyboardShortcuts',
@@ -1542,7 +1583,7 @@ final class FLBuilder {
 				);
 			}
 
-			if ( $help['tour'] ) {
+			if ( FLBuilder::is_tour_enabled() ) {
 				$help_view['items'][20] = array(
 					'label'     => __( 'Take A Tour', 'fl-builder' ),
 					'type'      => 'event',
@@ -1569,6 +1610,9 @@ final class FLBuilder {
 			$views['help'] = wp_parse_args( $help_view, $default_view );
 		}
 
+		/**
+		 * Array of menu view definitions for the builder's main menu panel.
+		 */
 		return apply_filters( 'fl_builder_main_menu', $views );
 	}
 
@@ -1579,7 +1623,7 @@ final class FLBuilder {
 	 * @since 2.0
 	 * @return array
 	 */
-	static function get_keyboard_shortcuts() {
+	public static function get_keyboard_shortcuts() {
 		$default_action = array(
 			'label'    => _x( 'Untitled Shortcut', 'A keyboard shortcut with no label given', 'fl-builder' ),
 			'keyCode'  => '',
@@ -1618,9 +1662,18 @@ final class FLBuilder {
 				'label'   => _x( 'Toggle Responsive Editing Mode', 'Keyboard action to toggle responsive editing', 'fl-builder' ),
 				'keyCode' => 'r',
 			),
+			'revResponsiveEditing'    => array(
+				'label'   => _x( 'Toggle Responsive Editing Mode in Reverse', 'Keyboard action to toggle responsive editing', 'fl-builder' ),
+				'keyCode' => 'shift+r',
+			),
 			'showGlobalSettings'      => array(
 				'label'   => _x( 'Open Global Settings', 'Keyboard action to open the global settings panel', 'fl-builder' ),
 				'keyCode' => 'mod+u',
+			),
+			'showGlobalStyles'        => array(
+				'label'   => _x( 'Open Global Style Settings', 'Keyboard action to open the global style settings panel', 'fl-builder' ),
+				'keyCode' => 'mod+g',
+				'enabled' => defined( 'FL_BUILDER_GLOBAL_STYLES_DIR' ),
 			),
 			'showLayoutSettings'      => array(
 				'label'   => _x( 'Open Layout Settings', 'Keyboard action to open the layout settings panel', 'fl-builder' ),
@@ -1664,6 +1717,14 @@ final class FLBuilder {
 			),
 		);
 
+		if ( ! current_user_can( 'delete_others_posts' ) ) {
+			unset( $data['showGlobalSettings'] );
+			unset( $data['showLayoutSettings'] );
+		}
+
+		/**
+		 * Array of keyboard shortcut definitions used in the builder editor.
+		 */
 		$data = apply_filters( 'fl_builder_keyboard_shortcuts', $data );
 
 		foreach ( $data as $hook => $args ) {
@@ -1731,6 +1792,9 @@ final class FLBuilder {
 		global $post;
 		$simple_ui = ! FLBuilderUserAccess::current_user_can( 'unrestricted_editing' );
 
+		/**
+		 * Title text displayed in the builder bar, defaults to the current post title.
+		 */
 		$title           = apply_filters( 'fl_builder_ui_bar_title', get_the_title( $post->ID ) );
 		$icon_url        = FLBuilderModel::get_branding_icon();
 		$wrapper_classes = array( 'fl-builder-bar-title' );
@@ -1740,13 +1804,28 @@ final class FLBuilder {
 		}
 		$type = FLBuilderModel::get_user_template_type( $post->ID );
 		if ( $type && 'layout' !== $type ) {
-			$edited_object_label = ucfirst( $type );
+			switch ( $type ) {
+				case 'module':
+					$edited_object_label = __( 'Module', 'fl-builder' );
+					break;
+				case 'column':
+					$edited_object_label = __( 'Column', 'fl-builder' );
+					break;
+				case 'row':
+					$edited_object_label = __( 'Row', 'fl-builder' );
+					break;
+				default:
+					$edited_object_label = ucfirst( $type );
+			}
 		} else {
 			$edited_object_label = get_post_type_object( $post->post_type )->labels->singular_name;
 		}
 
 		/* translators: %s: post label */
 		$pretitle = sprintf( _x( 'Currently Editing %s', 'Currently editing message', 'fl-builder' ), $edited_object_label );
+		/**
+		 * Pre-title text shown above the post title in the builder bar.
+		 */
 		$pretitle = apply_filters( 'fl_builder_ui_bar_pretitle', $pretitle );
 
 		// Render the bar title.
@@ -1769,9 +1848,11 @@ final class FLBuilder {
 		$show_feedback         = false;
 
 		$show_notifications = ! $simple_ui &&
-							! FLBuilderModel::is_white_labeled() &&
-							$notifications['data'] &&
+							! FLBuilderModel::is_white_labeled() && ! empty( $notifications ) && $notifications['data'] &&
 							'{}' !== $notifications['data'] &&
+							/**
+							 * Whether to show the notifications indicator in the builder toolbar.
+							 */
 							! apply_filters( 'fl_disable_notifications', false );
 
 		if ( strstr( FL_BUILDER_VERSION, '-dev' ) ) {
@@ -1784,6 +1865,9 @@ final class FLBuilder {
 			$show_feedback  = true;
 		}
 
+		/**
+		 * Array of button definitions displayed in the builder toolbar.
+		 */
 		$buttons = apply_filters( 'fl_builder_ui_bar_buttons', array(
 			'feedback'      => array(
 				'label'   => $feedback_label . ' <i class="fas fa-external-link-alt"></i>',
@@ -1816,6 +1900,10 @@ final class FLBuilder {
 		// Check if Assistant is at least v0.6.0
 		if ( isset( $buttons['fl-assistant'] ) && defined( 'FL_ASSISTANT_VERSION' ) ) {
 			$buttons['fl-assistant']['show'] = version_compare( FL_ASSISTANT_VERSION, '0.6', '>=' );
+		}
+
+		if ( isset( $buttons['fl-assistant'] ) && ( defined( 'FL_ASSISTANT_BB_EXTENSION' ) && true === FL_ASSISTANT_BB_EXTENSION ) ) {
+			$buttons['fl-assistant']['show'] = FLBuilderUserAccess::current_user_can( 'cloud_ui_access' ) && ! $simple_ui;
 		}
 
 		echo '<div class="fl-builder-bar-actions">';
@@ -1861,10 +1949,13 @@ final class FLBuilder {
 
 		echo '<span class="fl-builder--saving-indicator"></span>';
 
-		if ( ! $simple_ui && ! FLBuilderModel::is_white_labeled() && $notifications['data'] && '{}' !== $notifications['data'] && ! apply_filters( 'fl_disable_notifications', false ) ) {
+		/**
+		 * Whether to disable the notifications indicator in the builder toolbar.
+		 */
+		if ( ! $simple_ui && ! FLBuilderModel::is_white_labeled() && ! empty( $notifications ) && $notifications['data'] && '{}' !== $notifications['data'] && ! apply_filters( 'fl_disable_notifications', false ) && ! $notifications['read'] ) {
 			echo '<span class="fl-builder-bar-spacer"></span>';
 			echo '<button id="fl-builder-toggle-notifications" class="fl-builder-button fl-builder-button-silent">';
-			include FL_BUILDER_DIR . 'img/svg/bell-active.svg';
+			include FL_BUILDER_DIR . 'img/svg/present.svg';
 			echo '</button>';
 		}
 
@@ -1918,7 +2009,7 @@ final class FLBuilder {
 				// Render the builder content.
 				FLBuilder::render_content_by_id( $query_post->ID );
 
-			} else {
+			} elseif ( self::can_view_post_content( $query_post->ID ) ) {
 
 				// Render the WP editor content if the builder isn't enabled.
 				echo apply_filters( 'the_content', $query_post->post_content );
@@ -1929,6 +2020,20 @@ final class FLBuilder {
 		if ( $site_id && is_multisite() ) {
 			restore_current_blog();
 		}
+	}
+
+	/**
+	 * Whether the current user may see the editor content of a post rendered by render_query().
+	 *
+	 * @since 2.11.2.1
+	 * @param int $post_id The ID of the post to check.
+	 * @return bool
+	 */
+	static private function can_view_post_content( int $post_id ): bool {
+		$is_viewable = FLBuilderUtils::is_post_publicly_viewable( $post_id );
+
+		// Not read_post: it maps to the primitive read cap for published posts of any type.
+		return $is_viewable || current_user_can( 'edit_post', $post_id );
 	}
 
 	/**
@@ -1943,6 +2048,28 @@ final class FLBuilder {
 	 * @return void
 	 */
 	static public function render_content_by_id( $post_id, $tag = 'div', $attrs = array() ) {
+
+		$can_view = true;
+
+		if ( ! in_array( get_post_type( $post_id ), array( 'fl-builder-template', 'fl-theme-layout' ) ) ) {
+			$can_view = FLBuilderUtils::is_post_publicly_viewable( $post_id );
+		}
+
+		if ( ! $can_view ) {
+			$can_view = current_user_can( 'read', $post_id );
+		}
+
+		if ( $can_view ) {
+			$can_view = ! post_password_required( $post_id );
+		}
+
+		/**
+		 * Whether the current user can view the layout rendered by render_content_by_id.
+		 */
+		if ( ! apply_filters( 'fl_render_content_by_id_can_view', $can_view, $post_id ) ) {
+			return false;
+		}
+
 		// Force the builder to use this post ID.
 		FLBuilderModel::set_post_id( $post_id );
 
@@ -1990,8 +2117,14 @@ final class FLBuilder {
 		remove_filter( 'fl_builder_do_render_content', '__return_false' );
 
 		// Process shortcodes.
+		/**
+		 * Whether to process shortcodes in the rendered layout content.
+		 */
 		if ( apply_filters( 'fl_builder_render_shortcodes', true ) ) {
 			global $wp_embed;
+			/**
+			 * Layout content string before shortcodes are processed.
+			 */
 			$content = apply_filters( 'fl_builder_before_render_shortcodes', $content );
 			$pattern = get_shortcode_regex();
 			$content = preg_replace_callback( "/$pattern/s", 'FLBuilder::double_escape_shortcodes', $content );
@@ -2006,11 +2139,7 @@ final class FLBuilder {
 		}
 
 		// Add srcset attrs to images with the class wp-image-<ID>.
-		if ( function_exists( 'wp_filter_content_tags' ) ) {
-			$content = wp_filter_content_tags( $content );
-		} elseif ( function_exists( 'wp_make_content_images_responsive' ) ) {
-			$content = wp_make_content_images_responsive( $content );
-		}
+		$content = wp_filter_content_tags( $content );
 
 		/**
 		 * Fire the render content complete action.
@@ -2039,6 +2168,9 @@ final class FLBuilder {
 		$post_id   = FLBuilderModel::get_post_id( true );
 		$enabled   = FLBuilderModel::is_builder_enabled( $post_id );
 		$rendering = $post_id === self::$post_rendering;
+		/**
+		 * Whether to render builder content for the current post in the_content filter.
+		 */
 		$do_render = apply_filters( 'fl_builder_do_render_content', true, $post_id );
 		$in_loop   = in_the_loop();
 		$is_global = in_array( $post_id, FLBuilderModel::get_global_posts() );
@@ -2058,6 +2190,9 @@ final class FLBuilder {
 			// Clear the post rendering ID.
 			self::$post_rendering = null;
 
+			/**
+			 * Fires after a builder layout has been rendered via the_content filter.
+			 */
 			do_action( 'fl_did_render_content_filter' );
 		}
 
@@ -2078,6 +2213,72 @@ final class FLBuilder {
 		}
 
 		return $matches[0];
+	}
+
+	/**
+	 * Entity-encodes the brackets of any registered shortcode found in a string
+	 * so the layout's do_shortcode passes cannot execute it.
+	 *
+	 * Modules that render third-party content (widgets, blocks) can echo
+	 * untrusted user data — a comment author name, for example — that happens to
+	 * contain shortcode syntax. Because BB runs do_shortcode over the assembled
+	 * layout, that syntax would otherwise execute. Encoding only the brackets of
+	 * matches against the registered-shortcode regex neutralizes them while
+	 * leaving unrelated brackets (inline JS, JSON) untouched, and renders the
+	 * text literally, exactly as it appears outside a builder layout.
+	 *
+	 * @since 2.11
+	 * @param string $content The rendered module output to sanitize.
+	 * @return string
+	 */
+	static public function escape_foreign_shortcodes( $content ) {
+		if ( '' === $content || false === strpos( $content, '[' ) ) {
+			return $content;
+		}
+		return preg_replace_callback(
+			'/' . get_shortcode_regex() . '/s',
+			function ( $matches ) {
+				return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $matches[0] );
+			},
+			$content
+		);
+	}
+
+	/**
+	 * Neutralizes shortcodes in a module's rendered output when the module does
+	 * not own its content (renders_shortcodes = false). Hooked to both module
+	 * content filters so it covers the live-page and AJAX render paths. A
+	 * module instance can opt back in via its own render_shortcodes setting
+	 * (e.g. the Pattern module's per-instance checkbox), scoping the tradeoff
+	 * to that one node instead of the module type as a whole.
+	 *
+	 * @since 2.11
+	 * @param string $content The rendered module HTML.
+	 * @param object $module  The module instance (last arg on both filters).
+	 * @return string
+	 */
+	static public function escape_foreign_module_shortcodes( $content, $module ) {
+		$instance_opts_in = isset( $module->settings->render_shortcodes ) && 'yes' === $module->settings->render_shortcodes;
+
+		if ( isset( $module->renders_shortcodes ) && ! $module->renders_shortcodes && ! $instance_opts_in ) {
+			$content = self::escape_foreign_shortcodes( $content );
+		}
+		return $content;
+	}
+
+	/**
+	 * Filter adapter for fl_builder_render_module_html_content, whose $module
+	 * argument is fourth rather than second.
+	 *
+	 * @since 2.11
+	 * @param string $content The rendered module HTML.
+	 * @param string $type    The module type.
+	 * @param object $settings The module settings.
+	 * @param object $module  The module instance.
+	 * @return string
+	 */
+	static public function escape_foreign_module_html_shortcodes( $content, $type, $settings, $module ) {
+		return self::escape_foreign_module_shortcodes( $content, $module );
 	}
 
 	/**
@@ -2107,6 +2308,9 @@ final class FLBuilder {
 			}
 		}
 
+		/**
+		 * CSS classes string for the main layout content wrapper element.
+		 */
 		return apply_filters( 'fl_builder_content_classes', $classes, $layout_type );
 	}
 
@@ -2123,6 +2327,9 @@ final class FLBuilder {
 		 */
 		do_action( 'fl_builder_before_render_nodes' );
 
+		/**
+		 * Whether to render all layout nodes for the current layout.
+		 */
 		if ( apply_filters( 'fl_builder_render_nodes', true ) ) {
 			self::render_rows();
 		}
@@ -2144,9 +2351,9 @@ final class FLBuilder {
 	static public function render_node_attributes( $attrs ) {
 		foreach ( $attrs as $attr_key => $attr_value ) {
 
-			if ( empty( $attr_value ) ) {
+			if ( empty( $attr_value ) && '0' !== $attr_value ) {
 				continue;
-			} elseif ( is_string( $attr_value ) ) {
+			} elseif ( is_string( $attr_value ) || is_numeric( $attr_value ) || is_bool( $attr_value ) ) {
 				echo ' ' . $attr_key . '="' . $attr_value . '"';
 			} elseif ( is_array( $attr_value ) && ! empty( $attr_value ) ) {
 
@@ -2186,9 +2393,14 @@ final class FLBuilder {
 				continue;
 			}
 
-			$groups = FLBuilderModel::get_nodes( 'column-group', $row );
+			$groups = FLBuilderModel::get_nodes( null, $row );
 
 			foreach ( $groups as $group ) {
+
+				if ( 'module' === $group->type ) {
+					self::render_module_editor_content( $group );
+					continue;
+				}
 
 				$cols = FLBuilderModel::get_nodes( 'column', $group );
 
@@ -2204,21 +2416,8 @@ final class FLBuilder {
 
 						if ( 'module' == $col_child->type ) {
 
-							$module = FLBuilderModel::get_module( $col_child );
+							self::render_module_editor_content( $col_child );
 
-							if ( FLBuilderModel::node_has_visibility_rules( $module ) ) {
-								continue;
-							}
-
-							if ( $module && $module->editor_export ) {
-
-								// Don't crop photos to ensure media library photos are rendered.
-								if ( 'photo' == $module->settings->type ) {
-									$module->settings->crop = false;
-								}
-
-								FLBuilder::render_module_html( $module->settings->type, $module->settings, $module );
-							}
 						} elseif ( 'column-group' == $col_child->type ) {
 
 							$group_cols = FLBuilderModel::get_nodes( 'column', $col_child );
@@ -2229,19 +2428,7 @@ final class FLBuilder {
 
 								foreach ( $modules as $module ) {
 
-									if ( FLBuilderModel::node_has_visibility_rules( $module ) ) {
-										continue;
-									}
-
-									if ( $module->editor_export ) {
-
-										// Don't crop photos to ensure media library photos are rendered.
-										if ( 'photo' == $module->settings->type ) {
-											$module->settings->crop = false;
-										}
-
-										FLBuilder::render_module_html( $module->settings->type, $module->settings, $module );
-									}
+									self::render_module_editor_content( $module );
 								}
 							}
 						}
@@ -2266,7 +2453,45 @@ final class FLBuilder {
 		// Remove empty lines.
 		$content = preg_replace( '/(^[\r\n]*|[\r\n]+)[\s\t]*[\r\n]+/', "\n", $content );
 
+		/**
+		 * Stripped-down layout content saved to the WordPress post editor.
+		 */
 		return apply_filters( 'fl_builder_editor_content', $content );
+	}
+
+	/**
+	 * Renders the editor content for a single module.
+	 *
+	 * @param object $node
+	 * @return void
+	 */
+	static public function render_module_editor_content( $node ) {
+		$module = FLBuilderModel::get_module( $node );
+
+		if ( FLBuilderModel::node_has_visibility_rules( $module ) ) {
+			return;
+		}
+
+		if ( $module && $module->editor_export ) {
+
+			// Don't crop photos to ensure media library photos are rendered.
+			if ( 'photo' == $module->settings->type ) {
+				$module->settings->crop = false;
+			}
+
+			self::render_module_html( $module->settings->type, $module->settings );
+
+			// Render container module children.
+			if ( $module->accepts_children() ) {
+				$children = FLBuilderModel::get_nodes( null, $module );
+
+				foreach ( $children as $child ) {
+					if ( 'module' === $child->type ) {
+						self::render_module_editor_content( $child );
+					}
+				}
+			}
+		}
 	}
 
 	/**
@@ -2309,10 +2534,11 @@ final class FLBuilder {
 	 * @param string $name The field name.
 	 * @param array $field An array of setup data for the field.
 	 * @param object $settings Form settings data object.
+	 * @param array $data Fields for Dynamic Node data.
 	 * @return void
 	 */
-	static public function render_settings_field( $name, $field, $settings = null ) {
-		return FLBuilderUISettingsForms::render_settings_field( $name, $field, $settings );
+	static public function render_settings_field( $name, $field, $settings = null, $data = null ) {
+		return FLBuilderUISettingsForms::render_settings_field( $name, $field, $settings, $data );
 	}
 
 	/**
@@ -2341,7 +2567,12 @@ final class FLBuilder {
 		do_action( 'fl_builder_before_render_rows', $rows );
 
 		foreach ( $rows as $row ) {
-			self::render_row( $row );
+			if ( 'module' === $row->type ) {
+				// Render a container module in the main layout.
+				self::render_module( $row );
+			} else {
+				self::render_row( $row );
+			}
 		}
 
 		/**
@@ -2361,7 +2592,7 @@ final class FLBuilder {
 	static public function render_row( $row ) {
 		global $wp_the_query;
 
-		$groups  = FLBuilderModel::get_nodes( 'column-group', $row );
+		$groups  = FLBuilderModel::get_nodes( null, $row );
 		$post_id = FLBuilderModel::get_post_id();
 		$active  = FLBuilderModel::is_builder_active() && $post_id == $wp_the_query->post->ID;
 		$visible = FLBuilderModel::is_node_visible( $row );
@@ -2375,6 +2606,9 @@ final class FLBuilder {
 			do_action( 'fl_builder_before_render_row', $row, $groups );
 
 			$template_file = self::locate_template_file(
+				/**
+				 * Base filename used with locate_template_file to find the row template.
+				 */
 				apply_filters( 'fl_builder_row_template_base', 'row', $row ),
 				apply_filters( 'fl_builder_row_template_slug', '', $row )
 			);
@@ -2416,8 +2650,9 @@ final class FLBuilder {
 		$visible      = FLBuilderModel::is_node_visible( $row );
 		$has_rules    = FLBuilderModel::node_has_visibility_rules( $row );
 		$rules        = FLBuilderModel::node_visibility_rules( $row );
+		$hide_node    = FLBuilderDynamicGlobal::hide_dynamic_node( $row );
 		$attrs        = array(
-			'id'        => trim( esc_attr( do_shortcode( $row->settings->id ) ) ),
+			'id'        => self::sanitize_class_id( $row->settings->id ),
 			'class'     => array(
 				'fl-row',
 				'fl-row-' . $row->settings->width . '-width',
@@ -2480,7 +2715,7 @@ final class FLBuilder {
 				}
 			}
 		}
-		if ( is_array( $row->settings->animation ) && ! empty( $row->settings->animation['style'] ) ) {
+		if ( isset( $row->settings->animation ) && is_array( $row->settings->animation ) && ! empty( $row->settings->animation['style'] ) ) {
 			$attrs['class'][]                = 'fl-animation fl-' . $row->settings->animation['style'];
 			$attrs['data-animation-delay'][] = $row->settings->animation['delay'];
 			if ( isset( $row->settings->animation['duration'] ) ) {
@@ -2488,9 +2723,9 @@ final class FLBuilder {
 			}
 		}
 		if ( ! empty( $custom_class ) ) {
-			$attrs['class'][] = trim( esc_attr( do_shortcode( $custom_class ) ) );
+			$attrs['class'][] = self::sanitize_class_id( $custom_class );
 		}
-		if ( $active && ! $visible ) {
+		if ( $active && ( ! $visible || $hide_node ) ) {
 			$attrs['class'][] = 'fl-node-hidden';
 		}
 		if ( $active && $has_rules ) {
@@ -2528,9 +2763,19 @@ final class FLBuilder {
 				$attrs['data-parallax-image-responsive'] = $row->settings->bg_parallax_image_responsive_src;
 			}
 		}
+
 		// filter node attrs first to make sure specific node has highest priority
+		/**
+		 * HTML attributes array for a row node before the type-specific fl_builder_row_attributes filter.
+		 */
 		$attrs = apply_filters( 'fl_builder_node_attributes', $attrs, $row );
 
+		// Include custom user attributes in the row main element.
+		$attrs = FLBuilderCustomAttributes::wrapper_custom_attributes( $row, $attrs );
+
+		/**
+		 * Final HTML attributes array for a row node, rendered as HTML attributes.
+		 */
 		self::render_node_attributes( apply_filters( 'fl_builder_row_attributes', $attrs, $row ) );
 	}
 
@@ -2554,6 +2799,9 @@ final class FLBuilder {
 
 			if ( $vid_data || in_array( $row->settings->bg_video_source, array( 'video_url', 'video_service', 'video_embed' ) ) ) {
 				$template_file = self::locate_template_file(
+					/**
+					 * Base filename used with locate_template_file to find the row video background template.
+					 */
 					apply_filters( 'fl_builder_row_video_bg_template_base', 'row-video', $row ),
 					apply_filters( 'fl_builder_row_video_bg_template_slug', '', $row )
 				);
@@ -2605,6 +2853,9 @@ final class FLBuilder {
 		do_action( 'fl_builder_before_render_column_group', $group, $cols );
 
 		$template_file = self::locate_template_file(
+			/**
+			 * Base filename used with locate_template_file to find the column group template.
+			 */
 			apply_filters( 'fl_builder_column_group_template_base', 'column-group', $group ),
 			apply_filters( 'fl_builder_column_group_template_slug', '', $group )
 		);
@@ -2672,6 +2923,9 @@ final class FLBuilder {
 		}
 
 		// filter node attrs first to make sure specific node has highest priority
+		/**
+		 * HTML attributes array for a column group node before the type-specific fl_builder_column_group_attributes filter.
+		 */
 		$attrs = apply_filters( 'fl_builder_node_attributes', $attrs, $group );
 
 		self::render_node_attributes( apply_filters( 'fl_builder_column_group_attributes', $attrs, $group ) );
@@ -2736,15 +2990,17 @@ final class FLBuilder {
 		$has_rules       = FLBuilderModel::node_has_visibility_rules( $col );
 		$rules           = FLBuilderModel::node_visibility_rules( $col );
 		$attrs           = array(
-			'id'        => trim( esc_attr( do_shortcode( $col->settings->id ) ) ),
+			'id'        => self::sanitize_class_id( $col->settings->id ),
 			'class'     => array(
 				'fl-col',
 				'fl-node-' . $col->node,
+				'fl-col-bg-' . $col->settings->bg_type,
 			),
 			'data-node' => $col->node,
 			'style'     => array(),
 		);
 		$global_settings = FLBuilderModel::get_global_settings();
+		$hide_node       = FLBuilderDynamicGlobal::hide_dynamic_node( $col );
 
 		// Classes
 		if ( $col->settings->size <= 50 ) {
@@ -2778,7 +3034,7 @@ final class FLBuilder {
 				}
 			}
 		}
-		if ( is_array( $col->settings->animation ) && ! empty( $col->settings->animation['style'] ) ) {
+		if ( isset( $col->settings->animation ) && is_array( $col->settings->animation ) && ! empty( $col->settings->animation['style'] ) ) {
 			$attrs['class'][]                = 'fl-animation fl-' . $col->settings->animation['style'];
 			$attrs['data-animation-delay'][] = $col->settings->animation['delay'];
 			if ( isset( $col->settings->animation['duration'] ) ) {
@@ -2786,9 +3042,9 @@ final class FLBuilder {
 			}
 		}
 		if ( ! empty( $custom_class ) ) {
-			$attrs['class'][] = trim( esc_attr( do_shortcode( $custom_class ) ) );
+			$attrs['class'][] = self::sanitize_class_id( $custom_class );
 		}
-		if ( $active && ! $visible ) {
+		if ( $active && ( ! $visible || $hide_node ) ) {
 			$attrs['class'][] = 'fl-node-hidden';
 		}
 		if ( $active && $has_rules ) {
@@ -2802,8 +3058,21 @@ final class FLBuilder {
 			$attrs['style'][] = 'width: ' . $col->settings->size . '%;';
 		}
 
+		// bg
+		if ( 'photo' === $col->settings->bg_type ) {
+			if ( 'fixed' === $col->settings->bg_attachment ) {
+				$attrs['class'][] = 'fl-col-bg-fixed';
+			}
+		}
+
 		// filter node attrs first to make sure specific node has highest priority
+		/**
+		 * HTML attributes array for a column node before the type-specific fl_builder_column_attributes filter.
+		 */
 		$attrs = apply_filters( 'fl_builder_node_attributes', $attrs, $col );
+
+		// Include custom user attributes in the column main element.
+		$attrs = FLBuilderCustomAttributes::wrapper_custom_attributes( $col, $attrs );
 
 		/**
 		 * Column attributes.
@@ -2853,12 +3122,15 @@ final class FLBuilder {
 	static public function render_module( $module_id = null ) {
 		global $wp_the_query;
 
-		$module   = FLBuilderModel::get_module( $module_id );
-		$settings = $module->settings;
-		$id       = $module->node;
-		$post_id  = FLBuilderModel::get_post_id();
-		$active   = FLBuilderModel::is_builder_active() && $post_id == $wp_the_query->post->ID;
-		$visible  = FLBuilderModel::is_node_visible( $module );
+		$module = FLBuilderModel::get_module( $module_id );
+
+		if ( ! $module ) {
+			return;
+		}
+
+		$post_id = FLBuilderModel::get_post_id();
+		$active  = FLBuilderModel::is_builder_active() && $post_id == $wp_the_query->post->ID;
+		$visible = FLBuilderModel::is_node_visible( $module );
 
 		if ( $active || $visible ) {
 
@@ -2868,14 +3140,7 @@ final class FLBuilder {
 			 */
 			do_action( 'fl_builder_before_render_module', $module );
 
-			$template_file = self::locate_template_file(
-				apply_filters( 'fl_builder_module_template_base', 'module', $module ),
-				apply_filters( 'fl_builder_module_template_slug', '', $module )
-			);
-
-			if ( $template_file ) {
-				include $template_file;
-			}
+			self::render_module_content( $module );
 
 			/**
 			 * After single module is rendered via ajax.
@@ -2892,28 +3157,58 @@ final class FLBuilder {
 	}
 
 	/**
+	 * Renders the wrappers (if applicable) and content for a module.
+	 *
+	 * @since 2.9
+	 * @param object $module
+	 * @return void
+	 */
+	static public function render_module_content( $module ) {
+		$settings = $module->settings;
+		$id       = $module->node;
+
+		if ( $module->config( 'include_wrapper' ) ) {
+			$template_file = self::locate_template_file(
+				/**
+				 * Base filename used with locate_template_file to find the module wrapper template.
+				 */
+				apply_filters( 'fl_builder_module_template_base', 'module', $module ),
+				apply_filters( 'fl_builder_module_template_slug', '', $module )
+			);
+
+			if ( $template_file ) {
+				include $template_file;
+			}
+		} else {
+			include FL_BUILDER_DIR . 'includes/module-content.php';
+		}
+	}
+
+	/**
 	 * Renders the markup for a single module. This can be used to render
-	 * the markup of a module within another module by passing the type
-	 * and settings params and leaving the module param null.
+	 * the markup of a module within another module by passing the type and settings params.
 	 *
 	 * @since 1.0
 	 * @param string $type The type of module.
 	 * @param object $settings A module settings object.
-	 * @param object $module Optional. An existing module object to use.
-	 * @return void
+	 * @param integer $version A specific deprecated version for rendered modules to use.
+	 * @param integer $id the rendering parent module ID.
+	 * @param bool $echo Whether to echo the rendered HTML or return it.
+	 * @return void|string
 	 */
-	static public function render_module_html( $type, $settings, $module = null ) {
+	static public function render_module_html( $type, $settings, $version = null, $id = null, $echo = true ) {
 		// Settings
 		$defaults = FLBuilderModel::get_module_defaults( $type );
 		$settings = (object) array_merge( (array) $defaults, (array) $settings );
 
 		// Module
-		$class            = get_class( FLBuilderModel::$modules[ $type ] );
-		$module           = new $class();
-		$module->settings = FLBuilderSettingsCompat::filter_node_settings( 'module', $settings );
+		$module           = FLBuilderModel::create_module_instance( $type );
+		$module->settings = $settings;
+		$module->settings = FLBuilderSettingsCompat::filter_node_settings( $module );
+		$module->version  = isset( $version ) ? $version : FLBuilderModuleDeprecations::get_module_version( $module->slug );
 
 		// Shorthand reference to the module's id.
-		$id = $module->node;
+		$module->node = $id;
 
 		/**
 		 * Before single module html is rendered.
@@ -2924,15 +3219,28 @@ final class FLBuilder {
 
 		ob_start();
 
-		if ( has_filter( 'fl_builder_module_frontend_custom_' . $module->slug ) ) {
+		if ( is_callable( $module->render ?? null ) ) {
+			echo call_user_func( $module->render, $module->settings, $module );
+		} elseif ( has_filter( 'fl_builder_module_frontend_custom_' . $module->slug ) ) {
 			echo apply_filters( 'fl_builder_module_frontend_custom_' . $module->slug, (array) $module->settings, $module );
 		} else {
-			include apply_filters( 'fl_builder_render_module_html', $module->dir . 'includes/frontend.php', $type, $settings, $module );
+			/**
+			 * Path to the module's frontend.php template file used to render its HTML.
+			 */
+			include apply_filters( 'fl_builder_render_module_html', $module->path( 'includes/frontend.php' ), $type, $settings, $module );
 		}
 
 		$content = ob_get_clean();
 
-		echo apply_filters( 'fl_builder_render_module_html_content', $content, $type, $settings, $module );
+		/**
+		 * The rendered HTML output for a module after output buffering in render_module_html.
+		 */
+		$content = apply_filters( 'fl_builder_render_module_html_content', $content, $type, $settings, $module );
+
+		if ( ! $echo ) {
+			return $content;
+		}
+		echo $content;
 
 		/**
 		 * Before single module html is rendered.
@@ -2947,9 +3255,11 @@ final class FLBuilder {
 	 *
 	 * @since 1.0
 	 * @param object $module A module node object.
-	 * @return void
+	 * @param array $attrs
+	 * @param bool $echo
+	 * @return void|array
 	 */
-	static public function render_module_attributes( $module ) {
+	static public function render_module_attributes( $module, $attrs, $echo ) {
 		/**
 		 * Use this filter to work with the custom class a user adds to a module in the Class field on the Advanced tab.
 		 * @see fl_builder_module_custom_class
@@ -2960,17 +3270,62 @@ final class FLBuilder {
 		$visible      = FLBuilderModel::is_node_visible( $module );
 		$has_rules    = FLBuilderModel::node_has_visibility_rules( $module );
 		$rules        = FLBuilderModel::node_visibility_rules( $module );
-		$attrs        = array(
-			'id'        => trim( esc_attr( do_shortcode( $module->settings->id ) ) ),
-			'class'     => array(
-				'fl-module',
-				'fl-module-' . $module->settings->type,
-				'fl-node-' . $module->node,
-			),
-			'data-node' => $module->node,
-		);
+		$base_classes = array();
+		$hide_node    = FLBuilderDynamicGlobal::hide_dynamic_node( $module );
+
+		// Escape attrs coming into the function
+		foreach ( $attrs as $key => $value ) {
+			if ( 'class' === $key && is_array( $value ) ) {
+				foreach ( $value as $i => $classname ) {
+					$attrs[ $key ][ $i ] = FLBuilderUtils::sanitize_html_class( $classname );
+				}
+			} else {
+				$attrs[ $key ] = esc_attr( $value );
+			}
+		}
+
+		// ID
+		$id = self::sanitize_class_id( $module->settings->id );
+		if ( ! empty( $id ) ) {
+			$attrs['id'] = $id;
+		}
+
+		// Only use these attrs if a node ID is present.
+		// Supports rendering modules in modules using FLBuilder::render_module_html.
+		if ( $module->node ) {
+
+			// Base classes
+			$base_classes[] = 'fl-module';
+			$base_classes[] = 'fl-module-' . $module->settings->type;
+
+			// Node ID
+			$attrs['class'][]   = 'fl-node-' . $module->node;
+			$attrs['data-node'] = $module->node;
+
+			// Data for the builder.
+			if ( $active ) {
+				$attrs['data-parent']    = $module->parent;
+				$attrs['data-type']      = $module->settings->type;
+				$attrs['data-name']      = $module->name;
+				$attrs['data-accepts']   = $module->accepts_children() ? 'true' : '';
+				$attrs['data-top-level'] = $module->can_be_top_level() ? 'true' : '';
+			}
+		}
 
 		// Classes
+		if ( isset( $attrs['class'] ) ) {
+			$attrs['class'] = array_merge( $base_classes, $attrs['class'] );
+		} else {
+			$attrs['class'] = $base_classes;
+		}
+
+		// ClassName attr from the block editor
+		if ( isset( $attrs['className'] ) ) {
+			$attrs['class'] = array_merge( $attrs['class'], explode( ' ', $attrs['className'] ) );
+			unset( $attrs['className'] );
+		}
+
+		// Breakpoint classes
 		if ( ! empty( $module->settings->responsive_display ) ) {
 			$breakpoints = explode( ',', $module->settings->responsive_display );
 
@@ -2980,40 +3335,71 @@ final class FLBuilder {
 				}
 			}
 		}
-		if ( is_array( $module->settings->animation ) && ! empty( $module->settings->animation['style'] ) ) {
+
+		// Animation
+		if ( isset( $module->settings->animation ) && is_array( $module->settings->animation ) && ! empty( $module->settings->animation['style'] ) ) {
 			$attrs['class'][]                = 'fl-animation fl-' . $module->settings->animation['style'];
 			$attrs['data-animation-delay'][] = $module->settings->animation['delay'];
 			if ( isset( $module->settings->animation['duration'] ) ) {
 				$attrs['data-animation-duration'][] = $module->settings->animation['duration'];
 			}
 		}
+
+		// Custom Class field
 		if ( ! empty( $custom_class ) ) {
-			$attrs['class'][] = trim( esc_attr( do_shortcode( $custom_class ) ) );
+			$attrs['class'][] = self::sanitize_class_id( $custom_class );
 		}
-		if ( $active && ! $visible ) {
+
+		// Hidden
+		if ( $active && ( ! $visible || $hide_node ) ) {
 			$attrs['class'][] = 'fl-node-hidden';
 		}
+
+		// Conditional Logic
 		if ( $active && $has_rules ) {
 			$attrs['class'][]         = 'fl-node-has-rules';
 			$attrs['data-rules-type'] = $rules['type'];
 			$attrs['data-rules-text'] = esc_attr( $rules['text'] );
 		}
 
-		// Data
-		if ( $active ) {
-			$attrs['data-parent'] = $module->parent;
-			$attrs['data-type']   = $module->settings->type;
-			$attrs['data-name']   = $module->name;
+		// Allow the module itself to filter its own classes.
+		$attrs['class'] = $module->filter_classes( $attrs['class'] );
+
+		// Debug mode: expose module version and override status.
+		if ( $module->node && self::is_debug() ) {
+			// Core module dirs keep Windows backslashes from FL_BUILDER_DIR, so compare normalized paths.
+			$module_dir  = wp_normalize_path( $module->dir );
+			$abspath     = wp_normalize_path( ABSPATH );
+			$default_dir = trailingslashit( wp_normalize_path( FL_BUILDER_DIR ) . 'modules/' . $module->slug );
+			$overridden  = $module_dir !== $default_dir;
+
+			$debug   = array();
+			$debug[] = 'version:' . ( null === $module->version ? 0 : (int) $module->version );
+			$debug[] = 'overridden:' . ( $overridden ? '1' : '0' );
+			$debug[] = 'path:' . str_replace( $abspath, '', $module_dir );
+
+			$attrs['data-debug'] = esc_attr( implode( '|', $debug ) );
 		}
 
 		// filter node attrs first to make sure specific node has highest priority
+		/**
+		 * HTML attributes array for a module node before the type-specific fl_builder_module_attributes filter.
+		 */
 		$attrs = apply_filters( 'fl_builder_node_attributes', $attrs, $module );
+
+		// Include custom user attributes in the module main element.
+		$attrs = FLBuilderCustomAttributes::wrapper_custom_attributes( $module, $attrs );
 
 		/**
 		 * Module attributes.
 		 * @see fl_builder_module_attributes
 		 */
-		self::render_node_attributes( apply_filters( 'fl_builder_module_attributes', $attrs, $module ) );
+		$attrs = apply_filters( 'fl_builder_module_attributes', $attrs, $module );
+
+		if ( ! $echo ) {
+			return $attrs;
+		}
+		self::render_node_attributes( $attrs );
 	}
 
 	/**
@@ -3036,7 +3422,10 @@ final class FLBuilder {
 		$global_settings = FLBuilderModel::get_global_settings();
 		$defaults        = FLBuilderModel::get_module_defaults( $type );
 		$settings        = (object) array_merge( (array) $defaults, (array) $settings );
-		$settings        = apply_filters( 'fl_builder_render_module_css_settings', $settings, $id, $type );
+		/**
+		 * Module settings object before CSS is rendered via render_module_css.
+		 */
+		$settings = apply_filters( 'fl_builder_render_module_css_settings', $settings, $id, $type );
 
 		/**
 		 * Make sure the Class is not NULL before trying to use it, see #513
@@ -3048,17 +3437,96 @@ final class FLBuilder {
 		}
 
 		// Module
-		$class            = get_class( FLBuilderModel::$modules[ $type ] );
-		$module           = new $class();
-		$module->settings = FLBuilderSettingsCompat::filter_node_settings( 'module', $settings );
+		$module           = FLBuilderModel::create_module_instance( $type );
+		$module->settings = $settings;
+		$module->settings = FLBuilderSettingsCompat::filter_node_settings( $module );
 
 		// CSS
 		ob_start();
-		include $module->dir . 'includes/frontend.css.php';
+		FLBuilderCSS::auto_css( $module );
+
+		if ( is_callable( $module->css_callback ?? null ) ) {
+			call_user_func( $module->css_callback, $module );
+		} else {
+			// Global CSS
+			$file = $module->path( 'css/frontend.css' );
+			if ( fl_builder_filesystem()->file_exists( $file ) ) {
+				include $file;
+			}
+			// Instance CSS
+			$file = $module->path( 'includes/frontend.css.php' );
+			if ( fl_builder_filesystem()->file_exists( $file ) ) {
+				include $file;
+			}
+		}
+
 		FLBuilderCSS::render();
 		$css = ob_get_clean();
 
+		/**
+		 * The rendered CSS output for a standalone module rendered via render_module_css.
+		 */
 		echo apply_filters( 'fl_builder_render_module_css', $css, $module, $id );
+	}
+
+	/**
+	 * Renders the CSS for a module instance in the main layout.
+	 *
+	 * @since 2.9
+	 * @param object $module
+	 * @return string
+	 */
+	static public function render_module_instance_css( $module ) {
+		$global_settings = FLBuilderModel::get_global_settings();
+		$file            = $module->path( 'includes/frontend.css.php' );
+		$settings        = $module->settings;
+		$id              = $module->node;
+		$module_css      = '';
+
+		// Allow Auto-css
+		ob_start();
+		FLBuilderCSS::auto_css( $module );
+		FLBuilderCSS::render();
+		$module_css .= ob_get_clean();
+
+		// Render CSS callback or frontend.css.php
+		if ( is_callable( $module->css_callback ?? null ) ) {
+			ob_start();
+			call_user_func( $module->css_callback, $module );
+			FLBuilderCSS::render();
+			$module_css .= ob_get_clean();
+		} elseif ( fl_builder_filesystem()->file_exists( $file ) ) {
+			ob_start();
+			include $file;
+			FLBuilderCSS::render();
+			$module_css .= ob_get_clean();
+		}
+
+		// Instance module margins
+		$module_css .= self::render_module_margins( $module );
+
+		if ( ! isset( $global_settings->auto_spacing ) || $global_settings->auto_spacing ) {
+			$module_css .= self::render_responsive_module_margins( $module );
+		}
+
+		// Instance module animation
+		$module_css .= self::render_node_animation_css( $settings );
+
+		/**
+		 * Filter each modules CSS in render_css
+		 * @since 2.5
+		 * @see fl_builder_render_css_module
+		 */
+		$module_css = apply_filters( 'fl_builder_render_css_module', $module_css, $module, $settings );
+
+		/**
+		 * Dynamic Filter to target modules with slug in render_css
+		 * @since 2.5
+		 * @see fl_builder_render_css_module_
+		 */
+		$module_css = apply_filters( "fl_builder_render_css_module_{$module->slug}", $module_css, $module, $settings );
+
+		return $module_css;
 	}
 
 	/**
@@ -3088,6 +3556,12 @@ final class FLBuilder {
 		$global_settings = FLBuilderModel::get_global_settings();
 		$layout_settings = FLBuilderModel::get_layout_settings();
 
+		// hook custom code.
+		/**
+		 * Fires inside render_custom_css_for_editing, allowing custom CSS to be output for the builder editor.
+		 */
+		do_action( 'fl_builder_render_custom_css_for_editing' );
+
 		echo '<style id="fl-builder-global-css">' . self::maybe_do_shortcode( $global_settings->css ) . '</style>';
 		echo '<style id="fl-builder-layout-css">' . self::maybe_do_shortcode( $layout_settings->css ) . '</style>';
 	}
@@ -3106,7 +3580,7 @@ final class FLBuilder {
 		$active          = FLBuilderModel::is_builder_active();
 		$nodes           = FLBuilderModel::get_categorized_nodes();
 		$node_status     = FLBuilderModel::get_node_status();
-		$global_settings = FLBuilderModel::get_global_settings();
+		$global_settings = FLBuilderModel::get_global_settings( false );
 		$asset_info      = FLBuilderModel::get_asset_info();
 		$enqueuemethod   = FLBuilderModel::get_asset_enqueue_method();
 		$post_id         = FLBuilderModel::get_post_id();
@@ -3122,11 +3596,23 @@ final class FLBuilder {
 		// Loop through rows
 		foreach ( $nodes['rows'] as $row ) {
 
+			/**
+			 * Filter each rows settings before rendering CSS
+			 * @since 2.8
+			 * @see fl_builder_before_render_css_row
+			 */
+			$row     = apply_filters( 'fl_builder_before_render_css_row', $row );
 			$row_css = '';
 			// Instance row css
 			$settings = $row->settings;
 			$id       = $row->node;
+
+			if ( ! FLBuilderModel::is_builder_active() && '0' === $settings->visibility_display ) {
+				continue;
+			}
+
 			ob_start();
+			FLBuilderCSS::auto_css( $row );
 			include FL_BUILDER_DIR . 'includes/row-css.php';
 			FLBuilderCSS::render();
 			$row_css .= ob_get_clean();
@@ -3152,11 +3638,23 @@ final class FLBuilder {
 		// Loop through the columns.
 		foreach ( $nodes['columns'] as $col ) {
 
+			/**
+			 * Filter each cols settings before rendering CSS
+			 * @since 2.8
+			 * @see fl_builder_before_render_css_col
+			 */
+			$col     = apply_filters( 'fl_builder_before_render_css_col', $col );
 			$col_css = '';
 			// Instance column css
 			$settings = $col->settings;
 			$id       = $col->node;
+
+			if ( ! FLBuilderModel::is_builder_active() && '0' === $settings->visibility_display ) {
+				continue;
+			}
+
 			ob_start();
+			FLBuilderCSS::auto_css( $col );
 			include FL_BUILDER_DIR . 'includes/column-css.php';
 			FLBuilderCSS::render();
 			$col_css .= ob_get_clean();
@@ -3182,10 +3680,24 @@ final class FLBuilder {
 		// Loop through the modules.
 		foreach ( $nodes['modules'] as $module ) {
 
+			if ( ! $module ) {
+				continue;
+			}
+
+			if ( ! FLBuilderModel::is_builder_active() && '0' === $module->settings->visibility_display ) {
+				continue;
+			}
+
+			/**
+			 * Filter each modules settings before rendering CSS
+			 * @since 2.8
+			 * @see fl_builder_before_render_css_module
+			 */
+			$module     = apply_filters( 'fl_builder_before_render_css_module', $module );
 			$module_css = '';
 			// Global module css
-			$file            = $module->dir . 'css/frontend.css';
-			$file_responsive = $module->dir . 'css/frontend.responsive.css';
+			$file            = $module->path( 'css/frontend.css' );
+			$file_responsive = $module->path( 'css/frontend.responsive.css' );
 
 			// Only include global module css that hasn't been included yet.
 			if ( ! in_array( $module->settings->type . '-module-css', self::$enqueued_global_assets ) ) {
@@ -3207,42 +3719,15 @@ final class FLBuilder {
 			}
 
 			// Instance module css
-			$file     = $module->dir . 'includes/frontend.css.php';
-			$settings = $module->settings;
-			$id       = $module->node;
+			$module_instance_css      = self::render_module_instance_css( $module );
+			$module_instance_css_hash = md5( $module_instance_css );
 
-			if ( ! in_array( $id, self::$enqueued_module_css_assets ) && fl_builder_filesystem()->file_exists( $file ) ) {
-				self::$enqueued_module_css_assets[] = $id;
-				ob_start();
-				include $file;
-				FLBuilderCSS::render();
-				$module_css .= ob_get_clean();
+			// Only include this instance CSS if it hasn't already been rendered.
+			if ( ! in_array( $module_instance_css_hash, self::$enqueued_module_css_assets ) ) {
+				self::$enqueued_module_css_assets[] = $module_instance_css_hash;
+				$module_css                        .= $module_instance_css;
 			}
-
-			// Instance module margins
-			$module_css .= self::render_module_margins( $module );
-
-			if ( ! isset( $global_settings->auto_spacing ) || $global_settings->auto_spacing ) {
-				$module_css .= self::render_responsive_module_margins( $module );
-			}
-
-			// Instance module animation
-			$module_css .= self::render_node_animation_css( $settings );
-
-			/**
-			 * Filter each modules CSS in render_css
-			 * @since 2.5
-			 * @see fl_builder_render_css_module
-			 */
-			$module_css = apply_filters( 'fl_builder_render_css_module', $module_css, $module, $settings );
-
-			/**
-			 * Dynamic Filter to target modules with slug in render_css
-			 * @since 2.5
-			 * @see fl_builder_render_css_module_
-			 */
-			$module_css = apply_filters( "fl_builder_render_css_module_{$module->slug}", $module_css, $module, $settings );
-			$css       .= $module_css;
+			$css .= $module_css;
 		}
 
 		// Render all animation CSS when the builder is active.
@@ -3252,17 +3737,20 @@ final class FLBuilder {
 
 		// Custom Global CSS (included here for proper specificity)
 		if ( 'published' == $node_status && $include_global ) {
-			$css .= self::js_comment( 'Global CSS', self::maybe_do_shortcode( $global_settings->css ) );
+			$css .= self::js_comment( 'Global CSS', $global_settings->css );
 		}
 
 		// Custom Global Nodes CSS
-		$css .= self::js_comment( 'Global Nodes CSS', self::maybe_do_shortcode( self::render_global_nodes_custom_code( 'css' ) ) );
+		$css .= self::js_comment( 'Global Nodes CSS', self::render_global_nodes_custom_code( 'css' ) );
 
 		// Custom Layout CSS
 		if ( ( 'published' == $node_status || $post_id !== $wp_the_query->post->ID ) && ! in_array( 'global-layout-css-' . $post_id, self::$rendered_assets ) ) {
 			self::$rendered_assets[] = 'global-layout-css-' . $post_id;
-			$css                    .= self::js_comment( 'Layout CSS', self::maybe_do_shortcode( FLBuilderModel::get_layout_settings()->css ) );
+			$css                    .= self::js_comment( 'Layout CSS', FLBuilderModel::get_layout_settings()->css );
 		}
+
+		// Do shortcodes in the CSS.
+		$css = self::maybe_do_shortcode( $css );
 
 		/**
 		 * Use this filter to modify the CSS that is compiled and cached for each builder layout.
@@ -3273,13 +3761,12 @@ final class FLBuilder {
 
 		// Minify the CSS.
 		if ( ! self::is_debug() ) {
-			$css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $css );
-			$css = str_replace( array( "\r\n", "\r", "\n", "\t", '  ', '    ', '    ' ), '', $css );
+			$css = self::minify_css( $css );
 		}
 
 		// Save the CSS.
-		if ( 'file' === $enqueuemethod ) {
-			fl_builder_filesystem()->file_put_contents( $path, $css );
+		if ( 'file' === $enqueuemethod && $css ) {
+			fl_builder_filesystem()->file_put_contents_atomic( $path, $css );
 		}
 
 		/**
@@ -3292,17 +3779,61 @@ final class FLBuilder {
 	}
 
 	/**
+	 * Minify the CSS for builder layouts.
+	 *
+	 * @since 2.9
+	 * @return string
+	 */
+	static public function minify_css( $css ) {
+		/**
+		 * Whether to minify the compiled layout CSS.
+		 */
+		if ( ! apply_filters( 'fl_builder_minify', true ) ) {
+			return $css;
+		}
+
+		// Remove comments
+		$css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $css );
+
+		// Extract data URIs before minifying whitespace.
+		// Quoted forms allow unescaped parens inside the data URI; unquoted form stops at the first ).
+		$data_uris = array();
+		$css       = preg_replace_callback( '/url\(\s*(?:\'data:[^\']*\'|"data:[^"]*"|data:[^)]*)\s*\)/', function ( $match ) use ( &$data_uris ) {
+			$placeholder               = '/*DATAURI' . count( $data_uris ) . '*/';
+			$data_uris[ $placeholder ] = $match[0];
+			return $placeholder;
+		}, $css );
+
+		// Minify whitespace
+		$css = str_replace( array( "\r\n", "\r", "\n", "\t", '  ', '    ', '    ' ), '', $css );
+
+		// Restore data URIs
+		if ( ! empty( $data_uris ) ) {
+			$css = str_replace( array_keys( $data_uris ), array_values( $data_uris ), $css );
+		}
+
+		return $css;
+	}
+
+	/**
 	 * Renders the CSS used for all builder layouts.
 	 *
 	 * @since 1.8.2
 	 * @return string
 	 */
 	static public function render_global_css() {
-		// Get info on the new file.
-		$global_settings = FLBuilderModel::get_global_settings();
+		$css             = '';
+		$global_settings = FLBuilderModel::get_global_settings( false );
+
+		// hooks for extension.
+		/**
+		 * Fires before global CSS is rendered, allowing extensions to prepend CSS or run setup.
+		 */
+		do_action( 'fl_builder_pre_render_global_css' );
 
 		// Core layout css
-		$css = fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout.css' );
+		$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout.css' );
+		$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout-modules.css' );
 
 		// Core button defaults
 		if ( ! defined( 'FL_THEME_VERSION' ) ) {
@@ -3314,72 +3845,13 @@ final class FLBuilder {
 			$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout-rtl.css' );
 		}
 
-		// Global node css
-		foreach ( array(
-			array( 'row_width', '.fl-row-fixed-width { max-width: ' ),
-		) as $data ) {
-			if ( '' !== $global_settings->{ $data[0] } ) {
-				$value = preg_replace( self::regex( 'css_unit' ), '', strtolower( $global_settings->{ $data[0] } ) );
-				$css  .= $data[1] . esc_attr( $value );
-				$css  .= ( is_numeric( $value ) ) ? ( $global_settings->{ $data[0] . '_unit' } . '; }' ) : ( '; }' );
-			}
-		}
-
-		foreach ( array(
-			array( 'row_margins', '.fl-row-content-wrap', 'margin' ),
-			array( 'row_padding', '.fl-row-content-wrap', 'padding' ),
-			array( 'column_margins', '.fl-col-content', 'margin' ),
-			array( 'column_padding', '.fl-col-content', 'padding' ),
-			array( 'module_margins', '.fl-module-content', 'margin' ),
-		) as $rules ) {
-			$props = '';
-
-			foreach ( array( 'top', 'right', 'bottom', 'left' ) as $dir ) {
-				$value = preg_replace( self::regex( 'css_unit' ), '', strtolower( $global_settings->{ $rules[0] . '_' . $dir } ) );
-				$unit  = $global_settings->{ $rules[0] . '_unit' };
-
-				if ( is_numeric( $value ) && ! empty( $unit ) ) {
-					$props .= "{$rules[2]}-{$dir}: {$value}{$unit};";
-				}
-			}
-
-			if ( ! empty( $props ) ) {
-				$css .= $rules[1] . '{' . $props . '}';
-			}
-		}
-
 		// Responsive layout css
 		if ( $global_settings->responsive_enabled ) {
-
 			// Large devices
 			$css .= '@media (max-width: ' . $global_settings->large_breakpoint . 'px) { ';
 
 			// Core large layout css
 			$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout-large.css' );
-
-			// Global node large css
-			foreach ( array(
-				array( 'row_margins', '.fl-row[data-node] > .fl-row-content-wrap', 'margin' ),
-				array( 'row_padding', '.fl-row[data-node] > .fl-row-content-wrap', 'padding' ),
-				array( 'column_margins', '.fl-col[data-node] > .fl-col-content', 'margin' ),
-				array( 'column_padding', '.fl-col[data-node] > .fl-col-content', 'padding' ),
-				array( 'module_margins', '.fl-module[data-node] > .fl-module-content', 'margin' ),
-			) as $rules ) {
-				$props = '';
-
-				foreach ( array( 'top', 'right', 'bottom', 'left' ) as $dir ) {
-					$value = preg_replace( self::regex( 'css_unit' ), '', strtolower( $global_settings->{ $rules[0] . '_' . $dir . '_large' } ) );
-					$unit  = $global_settings->{ $rules[0] . '_large_unit' };
-
-					if ( is_numeric( $value ) && ! empty( $unit ) ) {
-						$props .= "{$rules[2]}-{$dir}: {$value}{$unit};";
-					}
-				}
-
-				if ( ! empty( $props ) ) {
-					$css .= $rules[1] . '{' . $props . '}';
-				}
-			}
 
 			$css .= ' }';
 
@@ -3388,30 +3860,6 @@ final class FLBuilder {
 
 			// Core medium layout css
 			$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout-medium.css' );
-
-			// Global node medium css
-			foreach ( array(
-				array( 'row_margins', '.fl-row[data-node] > .fl-row-content-wrap', 'margin' ),
-				array( 'row_padding', '.fl-row[data-node] > .fl-row-content-wrap', 'padding' ),
-				array( 'column_margins', '.fl-col[data-node] > .fl-col-content', 'margin' ),
-				array( 'column_padding', '.fl-col[data-node] > .fl-col-content', 'padding' ),
-				array( 'module_margins', '.fl-module[data-node] > .fl-module-content', 'margin' ),
-			) as $rules ) {
-				$props = '';
-
-				foreach ( array( 'top', 'right', 'bottom', 'left' ) as $dir ) {
-					$value = preg_replace( self::regex( 'css_unit' ), '', strtolower( $global_settings->{ $rules[0] . '_' . $dir . '_medium' } ) );
-					$unit  = $global_settings->{ $rules[0] . '_medium_unit' };
-
-					if ( is_numeric( $value ) && ! empty( $unit ) ) {
-						$props .= "{$rules[2]}-{$dir}: {$value}{$unit};";
-					}
-				}
-
-				if ( ! empty( $props ) ) {
-					$css .= $rules[1] . '{' . $props . '}';
-				}
-			}
 
 			$css .= ' }';
 
@@ -3426,32 +3874,159 @@ final class FLBuilder {
 				$css .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'css/fl-builder-layout-auto-spacing.css' );
 			}
 
-			// Global node responsive css
-			foreach ( array(
-				array( 'row_margins', '.fl-row[data-node] > .fl-row-content-wrap', 'margin' ),
-				array( 'row_padding', '.fl-row[data-node] > .fl-row-content-wrap', 'padding' ),
-				array( 'column_margins', '.fl-col[data-node] > .fl-col-content', 'margin' ),
-				array( 'column_padding', '.fl-col[data-node] > .fl-col-content', 'padding' ),
-				array( 'module_margins', '.fl-module[data-node] > .fl-module-content', 'margin' ),
-			) as $rules ) {
-				$props = '';
-
-				foreach ( array( 'top', 'right', 'bottom', 'left' ) as $dir ) {
-					$value = preg_replace( self::regex( 'css_unit' ), '', strtolower( $global_settings->{ $rules[0] . '_' . $dir . '_responsive' } ) );
-					$unit  = $global_settings->{ $rules[0] . '_responsive_unit' };
-
-					if ( is_numeric( $value ) && ! empty( $unit ) ) {
-						$props .= "{$rules[2]}-{$dir}: {$value}{$unit};";
-					}
-				}
-
-				if ( ! empty( $props ) ) {
-					$css .= $rules[1] . '{' . $props . '}';
-				}
-			}
-
 			$css .= ' }';
+
+			// Breakpoint visibility
+			ob_start();
+			include FL_BUILDER_DIR . 'includes/breakpoint-visibility-css.php';
+			$css .= ob_get_clean();
 		}
+
+		/**
+		 * This rule was added to prevent margin collapsing for
+		 * modules without wrappers to ensure consistency with
+		 * how margins have always worked in the builder.
+		 */
+		$force_wrappers = apply_filters( 'fl_builder_force_module_wrappers', false );
+		if ( ! $force_wrappers ) {
+			FLBuilderCSS::rule( array(
+				'selector' => '.fl-col-content',
+				'props'    => array(
+					'display'        => 'flex',
+					'flex-direction' => 'column',
+				),
+			) );
+		}
+
+		// Global row width
+		FLBuilderCSS::responsive_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'row_width',
+			'selector'     => '.fl-row-fixed-width',
+			'prop'         => 'max-width',
+		) );
+
+		// Global row spacing selectors. Can also apply to container modules if enabled.
+		$row_default_selector    = '.fl-row-content-wrap';
+		$row_breakpoint_selector = '.fl-row[data-node] > .fl-row-content-wrap';
+
+		if ( isset( $global_settings->top_level_box_spacing ) && $global_settings->top_level_box_spacing ) {
+			$row_default_selector    .= ', .fl-builder-content > .fl-module-box';
+			$row_breakpoint_selector .= ', .fl-builder-content > .fl-module-box';
+		}
+
+		// Zero out top-level container module margins in case the global defaults are empty.
+		FLBuilderCSS::rule( array(
+			'selector' => '.fl-builder-content > .fl-module-box',
+			'props'    => array(
+				'margin' => '0',
+			),
+		) );
+
+		// Global row margins
+		FLBuilderCSS::dimension_field_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'row_margins',
+			'selector'     => array(
+				'default'    => $row_default_selector,
+				'large'      => $row_breakpoint_selector,
+				'medium'     => $row_breakpoint_selector,
+				'responsive' => $row_breakpoint_selector,
+			),
+			'props'        => array(
+				'margin-top'    => 'row_margins_top',
+				'margin-right'  => 'row_margins_right',
+				'margin-bottom' => 'row_margins_bottom',
+				'margin-left'   => 'row_margins_left',
+			),
+		) );
+
+		// Global row padding
+		FLBuilderCSS::dimension_field_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'row_padding',
+			'selector'     => array(
+				'default'    => $row_default_selector,
+				'large'      => $row_breakpoint_selector,
+				'medium'     => $row_breakpoint_selector,
+				'responsive' => $row_breakpoint_selector,
+			),
+			'props'        => array(
+				'padding-top'    => 'row_padding_top',
+				'padding-right'  => 'row_padding_right',
+				'padding-bottom' => 'row_padding_bottom',
+				'padding-left'   => 'row_padding_left',
+			),
+		) );
+
+		// Global column margins
+		FLBuilderCSS::dimension_field_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'column_margins',
+			'selector'     => array(
+				'default'    => '.fl-col-content',
+				'large'      => '.fl-col[data-node] > .fl-col-content',
+				'medium'     => '.fl-col[data-node] > .fl-col-content',
+				'responsive' => '.fl-col[data-node] > .fl-col-content',
+			),
+			'props'        => array(
+				'margin-top'    => 'column_margins_top',
+				'margin-right'  => 'column_margins_right',
+				'margin-bottom' => 'column_margins_bottom',
+				'margin-left'   => 'column_margins_left',
+			),
+		) );
+
+		// Global column padding
+		FLBuilderCSS::dimension_field_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'column_padding',
+			'selector'     => array(
+				'default'    => '.fl-col-content',
+				'large'      => '.fl-col[data-node] > .fl-col-content',
+				'medium'     => '.fl-col[data-node] > .fl-col-content',
+				'responsive' => '.fl-col[data-node] > .fl-col-content',
+			),
+			'props'        => array(
+				'padding-top'    => 'column_padding_top',
+				'padding-right'  => 'column_padding_right',
+				'padding-bottom' => 'column_padding_bottom',
+				'padding-left'   => 'column_padding_left',
+			),
+		) );
+
+		// Global module margins
+		FLBuilderCSS::dimension_field_rule( array(
+			'settings'     => $global_settings,
+			'setting_name' => 'module_margins',
+			'selector'     => array(
+				'default'    => '.fl-module-content, .fl-module:where(.fl-module:not(:has(> .fl-module-content)))',
+				'large'      => '.fl-module[data-node] > .fl-module-content, .fl-module:where(.fl-module:not(:has(> .fl-module-content)))',
+				'medium'     => '.fl-module[data-node] > .fl-module-content, .fl-module:where(.fl-module:not(:has(> .fl-module-content)))',
+				'responsive' => '.fl-module[data-node] > .fl-module-content, .fl-module:where(.fl-module:not(:has(> .fl-module-content)))',
+			),
+			'props'        => array(
+				'margin-top'    => 'module_margins_top',
+				'margin-right'  => 'module_margins_right',
+				'margin-bottom' => 'module_margins_bottom',
+				'margin-left'   => 'module_margins_left',
+			),
+		) );
+
+		// create buffer.
+		ob_start();
+
+		// output css strings.
+		FLBuilderCSS::render();
+
+		// join global node css strings.
+		$css .= ob_get_clean();
+
+		// hooks for extension.
+		/**
+		 * The compiled global CSS string before it is returned from render_global_css.
+		 */
+		$css = apply_filters( 'fl_builder_global_css_string', $css );
 
 		// Default page heading
 		global $post;
@@ -3479,10 +4054,10 @@ final class FLBuilder {
 	 * @since 2.3
 	 */
 	static public function maybe_do_shortcode( $code ) {
-		if ( true === apply_filters( 'fl_enable_shortcode_css_js', false ) ) {
-			$code = do_shortcode( $code );
+		if ( false === apply_filters( 'fl_enable_shortcode_css_js', true ) ) {
+			return $code;
 		}
-		return $code;
+		return do_shortcode( $code );
 	}
 
 	/**
@@ -3550,7 +4125,17 @@ final class FLBuilder {
 				$selector_suffix = ' > .fl-col-content';
 				break;
 			case 'module':
-				$selector_suffix = ' > .fl-module-content';
+				if ( ! $node->config( 'include_wrapper' ) ) {
+					$selector_prefix = $selector_prefix . '.fl-module-' . $node->settings->type;
+					$selector_suffix = '';
+				} else {
+					$selector_suffix = ' > .fl-module-content';
+				}
+
+				// Extra specificity for top-level modules (not applicable for standalone module blocks)
+				if ( ! $node->parent && empty( $node->is_block ) ) {
+					$selector_prefix = '.fl-builder-content > ' . $selector_prefix;
+				}
 				break;
 		}
 
@@ -3665,6 +4250,11 @@ final class FLBuilder {
 	 * @return string The module CSS margins string.
 	 */
 	static public function render_module_margins( $module ) {
+		// Popup modules place themselves and should not have spacing applied to avoid conflicts
+		if ( isset( $module->slug ) && 'popup' === $module->slug ) {
+			return '';
+		}
+
 		return self::render_node_spacing( $module, 'margin' );
 	}
 
@@ -3676,6 +4266,11 @@ final class FLBuilder {
 	 * @return string The module CSS margins string.
 	 */
 	static public function render_responsive_module_margins( $module ) {
+		// Popup modules place themselves and should not have spacing applied to avoid conflicts
+		if ( isset( $module->slug ) && 'popup' === $module->slug ) {
+			return '';
+		}
+
 		$global_settings = FLBuilderModel::get_global_settings();
 		$settings        = $module->settings;
 		$margins         = '';
@@ -3733,8 +4328,21 @@ final class FLBuilder {
 
 		// Set the media query if we have margins.
 		if ( '' !== $margins ) {
+
+			// Selector support for include_wrapper and unwrapped
+			if ( $module->config( 'include_wrapper' ) ) {
+				$selector = '.fl-node-' . $module->node . ' > .fl-module-content';
+			} else {
+				$selector = '.fl-node-' . $module->node . '.fl-module-' . $module->settings->type;
+			}
+
+			// Extra specificity for top-level modules (not applicable for standalone module blocks)
+			if ( ! $module->parent && empty( $module->is_block ) ) {
+				$selector = '.fl-builder-content > ' . $selector;
+			}
+
 			$css .= '@media (max-width: ' . esc_attr( $global_settings->responsive_breakpoint ) . 'px) { ';
-			$css .= '.fl-node-' . $module->node . ' > .fl-module-content { ' . $margins . ' }';
+			$css .= $selector . ' { ' . $margins . ' }';
 			$css .= ' }';
 		}
 
@@ -3751,7 +4359,7 @@ final class FLBuilder {
 	static public function render_node_animation_css( $settings ) {
 		$css = '';
 
-		if ( ! is_array( $settings->animation ) || empty( $settings->animation ) ) {
+		if ( ! isset( $settings->animation ) || ! is_array( $settings->animation ) || empty( $settings->animation ) ) {
 			return $css;
 		} elseif ( in_array( 'animation-' . $settings->animation['style'], self::$enqueued_global_assets ) ) {
 			return $css;
@@ -3807,7 +4415,6 @@ final class FLBuilder {
 		$nodes           = FLBuilderModel::get_categorized_nodes();
 		$global_settings = FLBuilderModel::get_global_settings();
 		$layout_settings = FLBuilderModel::get_layout_settings();
-		$rows            = FLBuilderModel::get_nodes( 'row' );
 		$asset_info      = FLBuilderModel::get_asset_info();
 		$enqueuemethod   = FLBuilderModel::get_asset_enqueue_method();
 		$js              = '';
@@ -3855,11 +4462,6 @@ final class FLBuilder {
 			$js .= "; if(typeof FLBuilder !== 'undefined' && typeof FLBuilder._renderLayoutComplete !== 'undefined') FLBuilder._renderLayoutComplete();";
 		}
 
-		// Include FLJSMin
-		if ( ! class_exists( 'FLJSMin' ) ) {
-			include FL_BUILDER_DIR . 'classes/class-fl-jsmin.php';
-		}
-
 		/**
 		 * Use this filter to modify the JavaScript that is compiled and cached for each builder layout.
 		 * @see fl_builder_render_js
@@ -3872,19 +4474,12 @@ final class FLBuilder {
 
 			// Minify the JS.
 			if ( ! self::is_debug() ) {
-				try {
-					$min = FLJSMin::minify( $js );
-				} catch ( Exception $e ) {
-				}
-
-				if ( isset( $min ) ) {
-					$js = $min;
-				}
+				$js = self::minify_js( $js );
 			}
 
 			// Save the JS.
-			if ( 'file' === $enqueuemethod ) {
-				fl_builder_filesystem()->file_put_contents( $path, $js );
+			if ( 'file' === $enqueuemethod && $js ) {
+				fl_builder_filesystem()->file_put_contents_atomic( $path, $js );
 			}
 
 			/**
@@ -3897,6 +4492,37 @@ final class FLBuilder {
 		// if JS contains jQuery, make sure to enqueue it just in case inline mode is in use
 		if ( false !== strpos( $js, 'jQuery' ) ) {
 			wp_enqueue_script( 'jquery' );
+		}
+
+		return $js;
+	}
+
+	/**
+	 * Minify the JS for builder layouts.
+	 *
+	 * @since 2.9
+	 * @return string
+	 */
+	static public function minify_js( $js ) {
+		/**
+		 * Whether to minify the compiled layout JavaScript.
+		 */
+		if ( ! apply_filters( 'fl_builder_minify', true ) ) {
+			return $js;
+		}
+
+		// Include FLJSMin
+		if ( ! class_exists( 'FLJSMin' ) ) {
+			include FL_BUILDER_DIR . 'classes/class-fl-jsmin.php';
+		}
+
+		try {
+			$min = FLJSMin::minify( $js );
+		} catch ( Exception $e ) {
+		}
+
+		if ( isset( $min ) ) {
+			$js = $min;
 		}
 
 		return $js;
@@ -3923,6 +4549,7 @@ final class FLBuilder {
 
 		// Core layout JS.
 		$js .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'js/fl-builder-layout.js' );
+		$js .= fl_builder_filesystem()->file_get_contents( FL_BUILDER_DIR . 'js/fl-builder-layout-modules.js' );
 
 		// Add the global settings JS.
 		if ( ! isset( $_GET['safemode'] ) ) {
@@ -4037,7 +4664,8 @@ final class FLBuilder {
 	}
 
 	/**
-	 * Renders the JavaScript for a single module.
+	 * Renders the JavaScript for a single module including
+	 * the global module JS.
 	 *
 	 * @since 1.7
 	 * @param string|object $module_id A module ID or object.
@@ -4048,27 +4676,75 @@ final class FLBuilder {
 		$global_settings = FLBuilderModel::get_global_settings();
 		$js              = '';
 
+		if ( ! $module ) {
+			return $js;
+		}
+		if ( ! FLBuilderModel::is_builder_active() && '0' === $module->settings->visibility_display ) {
+			return $js;
+		}
+
 		// Global module JS
-		$file = $module->dir . 'js/frontend.js';
+		$file = $module->path( 'js/frontend.js' );
 
 		if ( fl_builder_filesystem()->file_exists( $file ) && ! in_array( $module->settings->type . '-module-js', self::$enqueued_global_assets ) ) {
-			$js                            .= "\n" . fl_builder_filesystem()->file_get_contents( $file );
+			$js                            .= "\n;" . ltrim( fl_builder_filesystem()->file_get_contents( $file ), ';' );
 			self::$enqueued_global_assets[] = $module->settings->type . '-module-js';
 		}
 
 		// Instance module JS
-		$file     = $module->dir . 'includes/frontend.js.php';
-		$settings = $module->settings;
-		$id       = $module->node;
+		$js .= self::render_module_instance_js( $module );
 
-		if ( ! in_array( $id, self::$enqueued_module_js_assets ) && fl_builder_filesystem()->file_exists( $file ) ) {
+		// Return the JS.
+		return $js;
+	}
+
+	/**
+	 * Renders only the JavaScript for a single module instance.
+	 *
+	 * @since 2.9
+	 * @param string|object $module_id A module ID or object.
+	 * @return string
+	 */
+	static public function render_module_instance_js( $module_id ) {
+		$global_settings = FLBuilderModel::get_global_settings();
+		$module          = is_object( $module_id ) ? $module_id : FLBuilderModel::get_module( $module_id );
+		$file            = $module->path( 'includes/frontend.js.php' );
+		$settings        = $module->settings;
+		$id              = $module->node;
+		$js              = '';
+
+		if ( ! FLBuilderModel::is_builder_active() && '0' === $module->settings->visibility_display ) {
+			return $js;
+		}
+
+		if ( is_callable( $module->js_callback ?? null ) ) {
+			if ( ! in_array( $id, self::$enqueued_module_js_assets ) ) {
+				self::$enqueued_module_js_assets[] = $id;
+				ob_start();
+				call_user_func( $module->js_callback, $module );
+				$js .= ltrim( ob_get_clean(), ';' );
+			}
+		} elseif ( ! in_array( $id, self::$enqueued_module_js_assets ) && fl_builder_filesystem()->file_exists( $file ) ) {
 			self::$enqueued_module_js_assets[] = $id;
 			ob_start();
 			include $file;
-			$js .= ob_get_clean();
+			$js .= ltrim( ob_get_clean(), ';' );
 		}
 
-		// Return the JS.
+		/**
+		 * Filter each modules JS in render_js
+		 * @since 2.9
+		 * @see fl_builder_render_js_module
+		 */
+		$js = apply_filters( 'fl_builder_render_js_module', $js, $module, $settings );
+
+		/**
+		 * Dynamic Filter to target modules with slug in render_js
+		 * @since 2.9
+		 * @see fl_builder_render_js_module_
+		 */
+		$js = apply_filters( "fl_builder_render_js_module_{$module->slug}", $js, $module, $settings );
+
 		return $js;
 	}
 
@@ -4109,6 +4785,9 @@ final class FLBuilder {
 	 */
 	static public function should_refresh_on_publish() {
 		$refresh = ! is_admin_bar_showing() || isset( $_GET['safemode'] );
+		/**
+		 * Whether the page should refresh after publishing layout changes.
+		 */
 		return apply_filters( 'fl_builder_should_refresh_on_publish', $refresh );
 	}
 
@@ -4148,14 +4827,18 @@ final class FLBuilder {
 		$ext = pathinfo( $file['name'], PATHINFO_EXTENSION );
 
 		$regex = array(
-			'photo' => '#(jpe?g|png|gif|bmp|tiff?|webp)#i',
+			'photo' => '#(jpe?g|png|gif|bmp|tiff?|webp|avif)#i',
 			'video' => '#(mp4|m4v|webm)#i',
+			'audio' => '#(mp3|mpeg|wav|ogg)#i',
 		);
 
 		if ( ! $type ) {
 			return $file;
 		}
 
+		/**
+		 * Regex patterns for validating uploaded file types by module type (photo, video, audio).
+		 */
 		$regex = apply_filters( 'fl_module_upload_regex', $regex, $type, $ext, $file );
 
 		if ( ! preg_match( $regex[ $type ], $ext ) ) {
@@ -4188,6 +4871,9 @@ final class FLBuilder {
 			$debug = true;
 		}
 
+		/**
+		 * Whether builder debug mode is active.
+		 */
 		return apply_filters( 'fl_is_debug', $debug );
 	}
 
@@ -4219,6 +4905,9 @@ final class FLBuilder {
 	}
 
 	static public function fa5_pro_enabled() {
+		/**
+		 * Whether Font Awesome 5 Pro icons are enabled.
+		 */
 		$enabled = FLBuilderFontAwesome::is_pro_enabled( apply_filters( 'fl_enable_fa5_pro', false ) );
 
 		// if filter was set to true return true anyway.
@@ -4228,7 +4917,7 @@ final class FLBuilder {
 
 		if ( is_multisite() && FLBuilderAdminSettings::multisite_support() ) {
 			// if switched...
-			if ( $GLOBALS['switched'] ) {
+			if ( ms_is_switched() ) {
 				if ( get_blog_option( $GLOBALS['_wp_switched_stack'][0], '_fl_builder_enable_fa_pro' ) ) {
 					// override enabled...
 					return get_blog_option( $GLOBALS['_wp_switched_stack'][0], '_fl_builder_enable_fa_pro' );
@@ -4253,7 +4942,7 @@ final class FLBuilder {
 
 		if ( is_multisite() && FLBuilderAdminSettings::multisite_support() ) {
 			// if switched...
-			if ( $GLOBALS['switched'] ) {
+			if ( ms_is_switched() ) {
 				if ( get_blog_option( $GLOBALS['_wp_switched_stack'][0], '_fl_builder_kit_fa_pro' ) ) {
 					// override enabled...
 					return get_blog_option( $GLOBALS['_wp_switched_stack'][0], '_fl_builder_kit_fa_pro' );
@@ -4332,6 +5021,27 @@ final class FLBuilder {
 	}
 
 	/**
+	 * Sanitize the custom class or ID for node attribute and parse shortcodes
+	 * @since 2.5
+	 */
+	static public function sanitize_class_id( $attr ) {
+		$replace = array( '.', '#' );
+		$attr    = str_replace( $replace, '', $attr );
+		return trim( esc_attr( do_shortcode( $attr ) ) );
+	}
+
+	/**
+	 * @since 2.8.2
+	 */
+	static public function is_tour_enabled() {
+		$settings = FLBuilderModel::get_help_button_settings();
+		/**
+		 * Whether the Beaver Builder onboarding tour is enabled.
+		 */
+		return apply_filters( 'fl_is_tour_enabled', $settings['tour'] );
+	}
+
+	/**
 	 * @since 1.0
 	 * @deprecated 1.7.4
 	 */
@@ -4346,9 +5056,9 @@ final class FLBuilder {
 	 * @deprecated 1.7.4
 	 */
 	static public function styles_scripts() {
-		_deprecated_function( __METHOD__, '1.7.4', __CLASS__ . '::enqueue_ui_styles_scripts()' );
+		_deprecated_function( __METHOD__, '1.7.4', __CLASS__ . '::enqueue_ui_layout_styles_scripts()' );
 
-		self::enqueue_ui_styles_scripts();
+		self::enqueue_ui_layout_styles_scripts();
 	}
 
 	/**
@@ -4409,6 +5119,14 @@ final class FLBuilder {
 		if ( class_exists( 'FLBuilderUserTemplates' ) ) {
 			FLBuilderUserTemplates::render_node_settings( $node_id );
 		}
+	}
+
+	/**
+	 * @since 2.11
+	 * @deprecated 2.12
+	 */
+	static public function mce_content_events() {
+		_deprecated_function( __METHOD__, '2.12' );
 	}
 
 	/**

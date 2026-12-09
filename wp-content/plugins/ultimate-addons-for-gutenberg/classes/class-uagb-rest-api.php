@@ -44,7 +44,9 @@ if ( ! class_exists( 'UAGB_Rest_API' ) ) {
 			add_filter( 'register_post_type_args', array( $this, 'add_cpts_to_api' ), 10, 2 );
 
 			// We have added this action here to support both the ways of post updations, Rest API & Normal.
-			add_action( 'save_post', array( $this, 'delete_page_assets' ), 10, 1 );
+			add_action( 'save_post', array( 'UAGB_Helper', 'delete_page_assets' ), 10, 1 );
+			// Adding this action to delete post assets if the post is moved to trash.
+			add_action( 'wp_trash_post', array( $this, 'delete_page_assets_on_trash' ) );
 			global $wp_customize;
 			if ( $wp_customize ) { // Check whether the $wp_customize is set.
 				add_filter( 'render_block_data', array( $this, 'content_pre_render' ) ); // Add a inline style for block when it rendered in customizer.
@@ -53,6 +55,29 @@ if ( ! class_exists( 'UAGB_Rest_API' ) ) {
 				add_action( 'rest_after_save_widget', array( $this, 'after_widget_save_action' ) ); // Update the assets on widget save.
 			}
 
+		}
+
+		/**
+		 * Function to delete post assets.
+		 *
+		 * @param int $post_id post_id of deleted post.
+		 * @since 2.13.1
+		 * @return void 
+		 */
+		public function delete_page_assets_on_trash( $post_id ) {
+			
+				$css_asset_info = UAGB_Scripts_Utils::get_asset_info( 'css', $post_id );
+				$js_asset_info  = UAGB_Scripts_Utils::get_asset_info( 'js', $post_id );
+
+				$css_file_path = $css_asset_info['css'];
+				$js_file_path  = $js_asset_info['js'];
+
+			if ( file_exists( $css_file_path ) ) {
+				wp_delete_file( $css_file_path );
+			}
+			if ( file_exists( $js_file_path ) ) {
+				wp_delete_file( $js_file_path );
+			}
 		}
 
 		/**
@@ -125,96 +150,6 @@ if ( ! class_exists( 'UAGB_Rest_API' ) ) {
 		}
 
 		/**
-		 * This function deletes the Page assets from the Page Meta Key.
-		 *
-		 * @param int $post_id Post Id.
-		 * @since 1.23.0
-		 */
-		public function delete_page_assets( $post_id ) {
-			$current_post_type = get_post_type( $post_id );
-			if ( 'wp_template_part' === $current_post_type || 'wp_template' === $current_post_type ) {
-
-				// Delete all the TOC Post Meta on update of the template.
-				delete_post_meta_by_key( '_uagb_toc_options' );
-
-				$wp_upload_dir = UAGB_Helper::get_uag_upload_dir_path();
-
-				if ( file_exists( $wp_upload_dir . 'custom-style-blocks.css' ) ) {
-					wp_delete_file( $wp_upload_dir . 'custom-style-blocks.css' );
-				}
-
-				$file_generation = UAGB_Helper::allow_file_generation();
-
-				if ( 'enabled' === $file_generation ) {
-
-					UAGB_Helper::delete_uag_asset_dir();
-				}
-
-				UAGB_Admin_Helper::create_specific_stylesheet();
-
-				/* Update the asset version */
-				UAGB_Admin_Helper::update_admin_settings_option( '__uagb_asset_version', time() );
-				return;
-			}
-
-			if ( 'enabled' === UAGB_Helper::$file_generation ) {
-
-				$css_asset_info = UAGB_Scripts_Utils::get_asset_info( 'css', $post_id );
-				$js_asset_info  = UAGB_Scripts_Utils::get_asset_info( 'js', $post_id );
-
-				$css_file_path = $css_asset_info['css'];
-				$js_file_path  = $js_asset_info['js'];
-
-				if ( file_exists( $css_file_path ) ) {
-					wp_delete_file( $css_file_path );
-				}
-				if ( file_exists( $js_file_path ) ) {
-					wp_delete_file( $js_file_path );
-				}
-			}
-
-			$unique_ids = get_option( '_uagb_fse_uniqids' );
-			if ( ! empty( $unique_ids ) && is_array( $unique_ids ) ) {
-				foreach ( $unique_ids as $id ) {
-					delete_post_meta( (int) $id, '_uag_page_assets' );
-				}
-			}
-			delete_post_meta( $post_id, '_uag_page_assets' );
-			delete_post_meta( $post_id, '_uag_css_file_name' );
-			delete_post_meta( $post_id, '_uag_js_file_name' );
-
-			$does_post_contain_reusable_blocks = $this->does_post_contain_reusable_blocks( $post_id );
-
-			if ( true === $does_post_contain_reusable_blocks || 'wp_block' === $current_post_type ) {
-				/* Update the asset version */
-				update_option( '__uagb_asset_version', time() );
-			}
-		}
-
-		/**
-		 * Does Post contains reusable blocks.
-		 *
-		 * @param int $post_id Post ID.
-		 *
-		 * @since 1.23.5
-		 *
-		 * @return boolean Wether the Post contains any Reusable blocks or not.
-		 */
-		public function does_post_contain_reusable_blocks( $post_id ) {
-
-			$post_content = get_post_field( 'post_content', $post_id, 'raw' );
-			$tag          = '<!-- wp:block';
-			$flag         = strpos( $post_content, $tag );
-
-			if ( false !== $flag ) {
-
-				return true;
-			}
-
-			return false;
-		}
-
-		/**
 		 * Create API fields for additional info
 		 *
 		 * @since 0.0.1
@@ -281,6 +216,132 @@ if ( ! class_exists( 'UAGB_Rest_API' ) ) {
 					),
 				)
 			);
+
+			register_rest_route(
+				'spectra/v1',
+				'editor',
+				array(
+					array(
+						'methods'             => 'GET',
+						'callback'            => array( $this, 'uagb_initial_states' ),
+						'permission_callback' => array( $this, 'get_items_permissions_check' ),
+						'args'                => array(),
+					),
+				)
+			);
+
+			register_rest_route(
+				'spectra/v1',
+				'check-custom-fields-support',
+				array(
+					array(
+						'methods'             => 'GET',
+						'callback'            => array( $this, 'check_custom_fields_support' ),
+						'permission_callback' => array( $this, 'get_items_permissions_check' ),
+						'args'                => $this->check_custom_fields_support_args(),
+					),
+				)
+			);
+		}
+
+		/**
+		 * Get Initial States.
+		 *
+		 * @since 2.12.0
+		 * @return array
+		 */
+		public function uagb_initial_states() {
+
+			$response = array_merge( 
+				// For GBS initial states.
+				$this->get_gbs_initial_states(),
+				// For quick action sidebar.
+				$this->get_quick_action_bar_initial_states()
+			);
+
+			return $response;
+		}
+
+		/**
+		 * Get Quick Action Bar Initial States.
+		 *
+		 * @since 2.12.0
+		 * @return array
+		 */
+		public function get_quick_action_bar_initial_states() {
+			// Get value from DB for Quick Action Bar.
+			$db_value                            = \UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_quick_action_sidebar' );
+			$show_enable                         = ( empty( $db_value ) ) ? 'enabled' : $db_value;
+			$spectra_enable_quick_action_sidebar = \UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_quick_action_sidebar', $show_enable );
+
+			$spectra_default_allowed_quick_sidebar_blocks = \UAGB_Admin_Helper::get_admin_settings_option(
+				'uagb_quick_sidebar_allowed_blocks',
+				array()
+			);
+
+			if ( empty( $spectra_default_allowed_quick_sidebar_blocks ) ) {
+				$spectra_default_allowed_quick_sidebar_blocks = array(
+					'uagb/container',
+					'uagb/advanced-heading',
+					'uagb/image',
+					'uagb/icon',
+					'uagb/buttons',
+					'uagb/info-box',
+					'uagb/call-to-action',
+				);
+			}
+			
+			$initial_state = array(
+				'uag_enable_quick_action_sidebar'   => $spectra_enable_quick_action_sidebar,
+				'uagb_quick_sidebar_allowed_blocks' => $spectra_default_allowed_quick_sidebar_blocks,
+			);
+
+			return $initial_state;
+		}
+
+		/**
+		 * Get GBS Initial States.
+		 *
+		 * @since 2.9.0
+		 * @return array
+		 */
+		public function get_gbs_initial_states() {
+			// check if GBS is enabled or not.
+			if ( 'enabled' !== \UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_gbs_extension', 'enabled' ) ) {
+				return array();
+			}
+
+			$spectra_global_block_styles = get_option(
+				'spectra_global_block_styles',
+				array(
+					array(
+						'value' => '',
+						'label' => __( 'None', 'ultimate-addons-for-gutenberg' ),
+					),
+				) 
+			);
+			
+			$spectra_gbs_google_fonts_editor = get_option(
+				'spectra_gbs_google_fonts_editor',
+				array()
+			);
+
+
+			if ( empty( $spectra_global_block_styles ) ) {
+				$spectra_global_block_styles = array(
+					array(
+						'value' => '',
+						'label' => __( 'None', 'ultimate-addons-for-gutenberg' ),
+					),
+				);
+			}
+
+			$initial_state = array(
+				'spectra_global_block_styles'     => $spectra_global_block_styles,
+				'spectra_gbs_google_fonts_editor' => $spectra_gbs_google_fonts_editor,
+			);
+
+			return $initial_state;
 		}
 
 		/**
@@ -495,11 +556,84 @@ if ( ! class_exists( 'UAGB_Rest_API' ) ) {
 		 * @since 1.10.0
 		 */
 		public function add_cpts_to_api( $args, $post_type ) {
-			if ( 'wpcf7_contact_form' === $post_type ) {
-				$args['show_in_rest'] = true;
+			if ( 'wpcf7_contact_form' !== $post_type || ! is_admin() ) {
+				return $args; // Don't change anything for other post types.
 			}
 
+			// Modify args only for wpcf7_contact_form.
+			$args['show_in_rest'] = true;
 			return $args;
+		}
+
+		/**
+		 * Supported arguments to check if the given post type supports custom fields.
+		 *
+		 * @since 2.13.1
+		 * @return array The array of supported arguments.
+		 */
+		public function check_custom_fields_support_args() {
+			$args = array();
+
+			$args['post_type'] = array(
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_text_field',
+				'validate_callback' => function ( $value ) {
+					// Allow empty value since required is false.
+					if ( empty( $value ) ) {
+						return true;
+					}
+					// Validate that it's a string.
+					if ( ! is_string( $value ) ) {
+						return new \WP_Error( 'invalid_type', __( 'Post type must be a string.', 'ultimate-addons-for-gutenberg' ) );
+					}
+					// Validate against registered post types.
+					$post_types = get_post_types( array( 'public' => true ) );
+					if ( ! in_array( $value, $post_types, true ) ) {
+						return new \WP_Error( 'invalid_post_type', __( 'Invalid post type.', 'ultimate-addons-for-gutenberg' ) );
+					}
+					return true;
+				},
+			);
+
+			return $args;
+		}
+
+		/**
+		 * Checks if the given post type supports custom fields.
+		 *
+		 * @param WP_REST_Request $request All the details about the request.
+		 * @since 2.13.1
+		 * @return WP_REST_Response The response.
+		 */
+		public function check_custom_fields_support( $request ) {
+			$post_type = $request->get_param( 'post_type' );
+
+			// If the post type was not passed, abandon ship.
+			if ( empty( $post_type ) || ! is_string( $post_type ) ) {
+				$response = new \WP_REST_Response(
+					array(
+						'success' => false,
+					)
+				);
+				$response->set_status( 400 );
+				return $response;
+			}
+
+			// Sanitize the post type, and check if the post type supports custom fields.
+			$post_type              = sanitize_text_field( $post_type );
+			$supports_custom_fields = post_type_supports( $post_type, 'custom-fields' );
+
+			// Return the successful response, with whether or not custom fields is supported.
+			$response = new \WP_REST_Response(
+				array(
+					'success'                => true,
+					'supports_custom_fields' => $supports_custom_fields,
+				)
+			);
+			$response->set_status( 200 );
+
+			return $response;
 		}
 	}
 

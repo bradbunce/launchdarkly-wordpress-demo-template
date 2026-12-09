@@ -52,6 +52,30 @@ class Locator {
 	const WPFORMS_WIDGET_OPTION = 'widget_' . self::WPFORMS_WIDGET_NAME;
 
 	/**
+	 * Elementor widget type of the WPForms widget placed from Elementor's WordPress widgets.
+	 *
+	 * @since 2.0.4
+	 */
+	const ELEMENTOR_WPFORMS_WIDGET_TYPE = 'wp-widget-' . self::WPFORMS_WIDGET_NAME;
+
+	/**
+	 * Elementor meta keys that decide which forms a post embeds.
+	 *
+	 * @since 2.0.4
+	 */
+	private const ELEMENTOR_META_KEYS = [ '_elementor_data', '_elementor_edit_mode' ];
+
+	/**
+	 * Substrings of `_elementor_data` that mark a WPForms widget, shared by the live hooks and the scan.
+	 *
+	 * @since 2.0.4
+	 */
+	const ELEMENTOR_WIDGET_NEEDLES = [
+		'"widgetType":"wpforms"',
+		'"widgetType":"' . self::ELEMENTOR_WPFORMS_WIDGET_TYPE . '"',
+	];
+
+	/**
 	 * Text widget name.
 	 *
 	 * @since 1.7.4
@@ -87,7 +111,7 @@ class Locator {
 	const BLOCK_WIDGET_PREFIX = self::BLOCK_WIDGET_NAME . '-';
 
 	/**
-	 * Block widgets option name.
+	 * Block widgets' option name.
 	 *
 	 * @since 1.7.4
 	 */
@@ -114,6 +138,13 @@ class Locator {
 	 * @since 1.7.4.1
 	 */
 	const WP_TEMPLATE_PART = 'wp_template_part';
+
+	/**
+	 * Standalone location types.
+	 *
+	 * @since 1.8.7
+	 */
+	const STANDALONE_LOCATION_TYPES = [ 'form_pages', 'conversational_forms' ];
 
 	/**
 	 * Default title for WPForms widget.
@@ -163,6 +194,15 @@ class Locator {
 	private $scan_status;
 
 	/**
+	 * Elementor form IDs per post, recorded before its Elementor meta is overwritten or deleted.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @var array
+	 */
+	private $elementor_form_ids_before = [];
+
+	/**
 	 * Init class.
 	 *
 	 * @since 1.7.4
@@ -187,7 +227,7 @@ class Locator {
 	private function hooks() {
 
 		// View hooks.
-		add_filter( 'wpforms_overview_table_columns', [ $this, 'add_column' ] );
+		add_filter( 'wpforms_admin_forms_table_facades_columns_data', [ $this, 'add_column_data' ] );
 		add_filter( 'wpforms_overview_table_column_value', [ $this, 'column_value' ], 10, 3 );
 		add_filter( 'wpforms_overview_row_actions', [ $this, 'row_actions_all' ], 10, 2 );
 		add_action( 'wpforms_overview_enqueue', [ $this, 'localize_overview_script' ] );
@@ -197,8 +237,15 @@ class Locator {
 		add_action( 'post_updated', [ $this, 'post_updated' ], 10, 3 );
 		add_action( 'wp_trash_post', [ $this, 'trash_post' ] );
 		add_action( 'untrash_post', [ $this, 'untrash_post' ] );
-		add_action( 'delete_post', [ $this, 'trash_post' ] );
+		// The delete_post action fires after wp_delete_post() removed the meta, too late to read `_elementor_data`.
+		add_action( 'before_delete_post', [ $this, 'trash_post' ] );
 		add_action( 'permalink_structure_changed', [ $this, 'permalink_structure_changed' ], 10, 2 );
+		add_action( 'update_post_meta', [ $this, 'elementor_data_before_update' ], 10, 3 );
+		add_action( 'added_post_meta', [ $this, 'elementor_data_updated' ], 10, 3 );
+		add_action( 'updated_post_meta', [ $this, 'elementor_data_updated' ], 10, 3 );
+		// Switching a page back to the WordPress editor deletes `_elementor_edit_mode` and leaves `_elementor_data` in place.
+		add_action( 'delete_post_meta', [ $this, 'elementor_data_before_update' ], 10, 3 );
+		add_action( 'deleted_post_meta', [ $this, 'elementor_data_updated' ], 10, 3 );
 
 		$wpforms_widget_option = self::WPFORMS_WIDGET_OPTION;
 		$text_widget_option    = self::TEXT_WIDGET_OPTION;
@@ -210,23 +257,26 @@ class Locator {
 	}
 
 	/**
-	 * Add locations column to the view.
+	 * Add locations' column to the table columns data.
 	 *
-	 * @since 1.7.4
+	 * @since 1.8.6
 	 *
-	 * @param array $columns Columns.
+	 * @param array|mixed $columns Columns data.
 	 *
 	 * @return array
 	 */
-	public function add_column( $columns ) {
+	public function add_column_data( $columns ): array {
 
-		$columns[ self::COLUMN_NAME ] =
-			sprintf(
+		$columns                      = (array) $columns;
+		$columns[ self::COLUMN_NAME ] = [
+			'label'      => esc_html__( 'Locations', 'wpforms-lite' ),
+			'label_html' => sprintf(
 				'<span class="wpforms-locations-column-title">%1$s</span>' .
 				'<span class="wpforms-locations-column-icon" title="%2$s"></span>',
 				esc_html__( 'Locations', 'wpforms-lite' ),
 				esc_html__( 'Form locations', 'wpforms-lite' )
-			);
+			),
+		];
 
 		return $columns;
 	}
@@ -287,7 +337,7 @@ class Locator {
 	 *
 	 * @return array
 	 */
-	public function row_actions_all( $row_actions, $form ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+	public function row_actions_all( $row_actions, $form ) {
 
 		$form_locations = get_post_meta( $form->ID, self::LOCATIONS_META, true );
 
@@ -303,7 +353,7 @@ class Locator {
 			),
 		];
 
-		// Insert Locations action before the first available position in the positions list or at the end of $row_actions.
+		// Insert Locations action before the first available position in the positions' list or at the end of $row_actions.
 		$positions = [
 			'preview_',
 			'duplicate',
@@ -326,7 +376,7 @@ class Locator {
 	}
 
 	/**
-	 * Localize overview script to pass translation strings.
+	 * Localize the overview script to pass translation strings.
 	 *
 	 * @since 1.7.4
 	 */
@@ -343,7 +393,7 @@ class Locator {
 	}
 
 	/**
-	 * Get id of the sidebar where widget is positioned.
+	 * Get id of the sidebar where the widget is positioned.
 	 *
 	 * @since 1.7.4
 	 *
@@ -367,7 +417,7 @@ class Locator {
 	}
 
 	/**
-	 * Get name of the sidebar where widget is positioned.
+	 * Get the name of the sidebar where the widget is positioned.
 	 *
 	 * @since 1.7.4
 	 *
@@ -445,11 +495,10 @@ class Locator {
 		}
 
 		return $title;
-
 	}
 
 	/**
-	 * Whether locations type is WP Template.
+	 * Whether locations' type is WP Template.
 	 *
 	 * @since 1.7.4.1
 	 *
@@ -460,6 +509,20 @@ class Locator {
 	private function is_wp_template( $location_type ) {
 
 		return in_array( $location_type, [ self::WP_TEMPLATE, self::WP_TEMPLATE_PART ], true );
+	}
+
+	/**
+	 * Whether a location type is standalone.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @param string $location_type Location type.
+	 *
+	 * @return bool
+	 */
+	private function is_standalone( string $location_type ): bool {
+
+		return in_array( $location_type, self::STANDALONE_LOCATION_TYPES, true );
 	}
 
 	/**
@@ -480,7 +543,7 @@ class Locator {
 		$sidebar_name = $this->get_widget_sidebar_name( $form_location['id'] );
 
 		if ( ! $sidebar_name ) {
-			// Widget not found.
+			// The widget is not found.
 			return '';
 		}
 
@@ -515,6 +578,11 @@ class Locator {
 			return '';
 		}
 
+		// Get standalone url.
+		if ( $this->is_standalone( $form_location['type'] ) ) {
+			return $form_location['url'];
+		}
+
 		// Get post url.
 		if ( ! $this->is_post_visible( $form_location ) ) {
 			return '';
@@ -532,11 +600,23 @@ class Locator {
 	 *
 	 * @return string
 	 */
-	private function get_location_edit_url( $form_location ) {
+	private function get_location_edit_url( array $form_location ): string {
 
 		// Get widget url.
 		if ( $form_location['type'] === self::WIDGET ) {
 			return current_user_can( 'edit_theme_options' ) ? admin_url( 'widgets.php' ) : '';
+		}
+
+		// Get standalone url.
+		if ( $this->is_standalone( $form_location['type'] ) ) {
+			return add_query_arg(
+				[
+					'page'    => 'wpforms-builder',
+					'view'    => 'settings',
+					'form_id' => $form_location['form_id'],
+				],
+				admin_url( 'admin.php' )
+			);
 		}
 
 		// Get post url.
@@ -581,12 +661,16 @@ class Locator {
 		if ( $location_url ) {
 			$location_full_url = $this->home_url . $location_url;
 
+			// Only the label is decoded, and escaped as text, so a percent-encoded slug can never become markup.
+			// The href keeps the encoded URL, so a decoded reserved character cannot change the link target.
+			$location_label = urldecode( $location_url );
+
 			// phpcs:ignore Generic.Commenting.DocComment.MissingShort
 			/** @noinspection HtmlUnknownTarget */
 			$location_link = sprintf(
 				' <a href="%1$s" target="_blank" class="wpforms-locations-link">%2$s <i class="fa fa-external-link" aria-hidden="true"></i></a>',
 				esc_url( $location_full_url ),
-				esc_url( $location_url )
+				esc_html( $location_label )
 			);
 		}
 
@@ -629,7 +713,7 @@ class Locator {
 
 		uasort(
 			$rows,
-			static function( $a, $b ) {
+			static function ( $a, $b ) {
 				$pattern = '/href=".+widgets.php">(.+?)</i';
 
 				$widget_title_a = preg_match( $pattern, $a, $ma ) ? $ma[1] : '';
@@ -655,15 +739,11 @@ class Locator {
 	 */
 	public function save_post( $post_ID, $post, $update ) {
 
-		if (
-			$update ||
-			! in_array( $post->post_type, $this->get_post_types(), true ) ||
-			! in_array( $post->post_status, $this->get_post_statuses(), true )
-		) {
+		if ( $update || ! $this->is_locatable_post( $post ) ) {
 			return;
 		}
 
-		$form_ids = $this->get_form_ids( $post->post_content );
+		$form_ids = $this->get_form_ids_from_post( $post );
 
 		$this->update_form_locations_metas( null, $post, [], $form_ids );
 	}
@@ -681,15 +761,17 @@ class Locator {
 	 */
 	public function post_updated( $post_id, $post_after, $post_before ) {
 
-		if (
-			! in_array( $post_after->post_type, $this->get_post_types(), true ) ||
-			! in_array( $post_after->post_status, $this->get_post_statuses(), true )
-		) {
+		if ( ! $this->is_locatable_post( $post_after ) ) {
 			return;
 		}
 
-		$form_ids_before = $this->get_form_ids( $post_before->post_content );
-		$form_ids_after  = $this->get_form_ids( $post_after->post_content );
+		$elementor_ids_after = $this->get_elementor_form_ids( (int) $post_id );
+
+		$form_ids_before = $this->merge_form_ids(
+			$this->get_form_ids( $post_before->post_content ),
+			$this->elementor_form_ids_before[ $post_id ] ?? $elementor_ids_after
+		);
+		$form_ids_after  = $this->merge_form_ids( $this->get_form_ids( $post_after->post_content ), $elementor_ids_after );
 
 		$this->update_form_locations_metas( $post_before, $post_after, $form_ids_before, $form_ids_after );
 	}
@@ -703,8 +785,14 @@ class Locator {
 	 */
 	public function trash_post( $post_id ) {
 
-		$post            = get_post( $post_id );
-		$form_ids_before = $this->get_form_ids( $post->post_content );
+		$post = get_post( $post_id );
+
+		// The before_delete_post action also fires when WordPress prunes old revisions.
+		if ( ! $post instanceof WP_Post || ! in_array( $post->post_type, $this->get_post_types(), true ) ) {
+			return;
+		}
+
+		$form_ids_before = $this->get_form_ids_from_post( $post );
 		$form_ids_after  = [];
 
 		$this->update_form_locations_metas( null, $post, $form_ids_before, $form_ids_after );
@@ -721,9 +809,80 @@ class Locator {
 
 		$post            = get_post( $post_id );
 		$form_ids_before = [];
-		$form_ids_after  = $this->get_form_ids( $post->post_content );
+		$form_ids_after  = $this->get_form_ids_from_post( $post );
 
 		$this->update_form_locations_metas( null, $post, $form_ids_before, $form_ids_after );
+	}
+
+	/**
+	 * Record the Elementor form IDs of a post before its Elementor meta is overwritten or deleted.
+	 *
+	 * The update_post_meta and delete_post_meta actions fire before the row changes, the only
+	 * point where the previous widget set is still readable.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param int|array $meta_id  Meta ID, or meta IDs on deletion.
+	 * @param int       $post_id  Post ID.
+	 * @param string    $meta_key Meta key.
+	 *
+	 * @noinspection PhpUnusedParameterInspection
+	 */
+	public function elementor_data_before_update( $meta_id, $post_id, $meta_key ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed
+
+		// The post type check skips the autosave revisions Elementor writes the same meta to, so they are never decoded.
+		if ( ! in_array( $meta_key, self::ELEMENTOR_META_KEYS, true ) || ! in_array( get_post_type( $post_id ), $this->get_post_types(), true ) ) {
+			return;
+		}
+
+		$this->elementor_form_ids_before[ $post_id ] = $this->get_elementor_form_ids( (int) $post_id );
+	}
+
+	/**
+	 * Update form locations once the Elementor meta of a post is saved or deleted.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param int|array $meta_id  Meta ID, or meta IDs on deletion.
+	 * @param int       $post_id  Post ID.
+	 * @param string    $meta_key Meta key.
+	 *
+	 * @noinspection PhpUnusedParameterInspection
+	 */
+	public function elementor_data_updated( $meta_id, $post_id, $meta_key ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed
+
+		if ( ! in_array( $meta_key, self::ELEMENTOR_META_KEYS, true ) ) {
+			return;
+		}
+
+		$post                 = get_post( $post_id );
+		$elementor_ids_before = $this->elementor_form_ids_before[ $post_id ] ?? [];
+
+		unset( $this->elementor_form_ids_before[ $post_id ] );
+
+		if ( ! $post instanceof WP_Post || ! $this->is_locatable_post( $post ) ) {
+			return;
+		}
+
+		$form_ids_before = $this->merge_form_ids( $this->get_form_ids( $post->post_content ), $elementor_ids_before );
+		$form_ids_after  = $this->get_form_ids_from_post( $post );
+
+		$this->update_form_locations_metas( $post, $post, $form_ids_before, $form_ids_after );
+	}
+
+	/**
+	 * Determine whether the post has a post type and status the Locator tracks.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param WP_Post $post Post object.
+	 *
+	 * @return bool
+	 */
+	private function is_locatable_post( WP_Post $post ): bool {
+
+		return in_array( $post->post_type, $this->get_post_types(), true ) &&
+			in_array( $post->post_status, $this->get_post_statuses(), true );
 	}
 
 	/**
@@ -760,13 +919,7 @@ class Locator {
 		$option  = $params[ $type ]['option'];
 		$content = $params[ $type ]['content'];
 
-		if ( $widgets === null ) {
-			$widgets = get_option( $option );
-		}
-
-		if ( ! is_array( $widgets ) ) {
-			return [];
-		}
+		$widgets = $widgets ?? (array) get_option( $option, [] );
 
 		return array_filter(
 			$widgets,
@@ -883,7 +1036,7 @@ class Locator {
 	}
 
 	/**
-	 * Get difference of two arrays containing locations.
+	 * Get the difference of two arrays containing locations.
 	 *
 	 * @since 1.7.4
 	 *
@@ -1002,21 +1155,21 @@ class Locator {
 	 *
 	 * @noinspection PhpUnusedParameterInspection
 	 */
-	public function permalink_structure_changed( $old_permalink_structure, $permalink_structure ) {
+	public function permalink_structure_changed( $old_permalink_structure, $permalink_structure ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
 
 		/**
 		 * Run Forms Locator delete action.
 		 *
 		 * @since 1.7.4
 		 */
-		do_action( FormsLocatorScanTask::DELETE_ACTION ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+		do_action( FormsLocatorScanTask::DELETE_ACTION ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName, WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound
 
 		/**
 		 * Run Forms Locator scan action.
 		 *
 		 * @since 1.7.4
 		 */
-		do_action( FormsLocatorScanTask::RESCAN_ACTION ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
+		do_action( FormsLocatorScanTask::RESCAN_ACTION ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName, WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound
 	}
 
 	/**
@@ -1036,7 +1189,7 @@ class Locator {
 		$form_ids_to_remove = array_diff( $form_ids_before, $form_ids_after );
 		$form_ids_to_add    = array_diff( $form_ids_after, $form_ids_before );
 
-		// Loop through each form ID to remove the locations meta.
+		// Loop through each form ID to remove the locations' meta.
 		foreach ( $form_ids_to_remove as $form_id ) {
 			update_post_meta(
 				$form_id,
@@ -1046,8 +1199,8 @@ class Locator {
 		}
 
 		// Determine the titles and slugs.
-		$old_title = $post_before ? $post_before->post_title : '';
-		$old_slug  = $post_before ? $post_before->post_name : '';
+		$old_title = $post_before->post_title ?? '';
+		$old_slug  = $post_before->post_name ?? '';
 		$new_title = $post_after->post_title;
 		$new_slug  = $post_after->post_name;
 
@@ -1169,7 +1322,110 @@ class Locator {
 	}
 
 	/**
-	 * Get form locations without current post.
+	 * Get form ids embedded in a post, from its content and from the Elementor widget.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param WP_Post $post Post object.
+	 *
+	 * @return int[]
+	 */
+	public function get_form_ids_from_post( WP_Post $post ): array {
+
+		return $this->merge_form_ids( $this->get_form_ids( $post->post_content ), $this->get_elementor_form_ids( (int) $post->ID ) );
+	}
+
+	/**
+	 * Merge two sets of form ids, so a form embedded both ways is listed once.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param array $content_form_ids   Form ids found in the post content.
+	 * @param array $elementor_form_ids Form ids found in the Elementor data.
+	 *
+	 * @return int[]
+	 */
+	private function merge_form_ids( array $content_form_ids, array $elementor_form_ids ): array {
+
+		return array_values( array_unique( array_map( 'intval', array_merge( $content_form_ids, $elementor_form_ids ) ) ) );
+	}
+
+	/**
+	 * Get the form IDs embedded with the Elementor widget.
+	 *
+	 * Gated three times over, because `_elementor_data` runs to hundreds of kilobytes on a
+	 * heavy page.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param int $post_id Post ID.
+	 *
+	 * @return int[]
+	 */
+	public function get_elementor_form_ids( int $post_id ): array {
+
+		// Elementor keeps a stale `_elementor_data` after a page is switched back to the WordPress editor.
+		if ( ! defined( 'ELEMENTOR_VERSION' ) || get_post_meta( $post_id, '_elementor_edit_mode', true ) !== 'builder' ) {
+			return [];
+		}
+
+		$data = get_post_meta( $post_id, '_elementor_data', true );
+
+		if ( ! is_string( $data ) ) {
+			return [];
+		}
+
+		// A substring scan over that string is cheap; decoding it is not.
+		foreach ( self::ELEMENTOR_WIDGET_NEEDLES as $needle ) {
+			if ( strpos( $data, $needle ) !== false ) {
+				$decoded = json_decode( $data, true );
+
+				return is_array( $decoded ) ? array_values( array_unique( $this->find_elementor_form_ids( $decoded ) ) ) : [];
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * Walk the Elementor element tree for WPForms widgets.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param array $elements Elementor elements.
+	 *
+	 * @return int[]
+	 */
+	private function find_elementor_form_ids( array $elements ): array {
+
+		$form_ids = [];
+
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				continue;
+			}
+
+			$widget_type = $element['widgetType'] ?? '';
+
+			if ( $widget_type === 'wpforms' ) {
+				$form_ids[] = (int) ( $element['settings']['form_id'] ?? 0 );
+			}
+
+			// Elementor keeps a wrapped WordPress widget's instance under `wp`.
+			if ( $widget_type === self::ELEMENTOR_WPFORMS_WIDGET_TYPE ) {
+				$form_ids[] = (int) ( $element['settings']['wp']['form_id'] ?? 0 );
+			}
+
+			if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
+				$form_ids = array_merge( $form_ids, $this->find_elementor_form_ids( $element['elements'] ) );
+			}
+		}
+
+		return array_filter( $form_ids );
+	}
+
+	/**
+	 * Get form locations without a current post.
 	 *
 	 * @since 1.7.4
 	 *
@@ -1204,7 +1460,7 @@ class Locator {
 	 *
 	 * @return bool
 	 */
-	private function is_post_visible( $location ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+	private function is_post_visible( $location ) {
 
 		$edit_cap = 'edit_post';
 		$read_cap = 'read_post';
@@ -1241,5 +1497,143 @@ class Locator {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Build a standalone location.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @param int    $form_id   The form ID.
+	 * @param array  $form_data Form data.
+	 * @param string $status    Form status.
+	 *
+	 * @return array Location.
+	 */
+	public function build_standalone_location( int $form_id, array $form_data, string $status = 'publish' ): array {
+
+		if ( empty( $form_id ) || empty( $form_data ) ) {
+			return [];
+		}
+
+		// Form templates should not have any locations.
+		if ( get_post_type( $form_id ) === 'wpforms-template' ) {
+			return [];
+		}
+
+		foreach ( self::STANDALONE_LOCATION_TYPES as $location_type ) {
+			if ( empty( $form_data['settings'][ "{$location_type}_enable" ] ) ) {
+				continue;
+			}
+
+			return $this->build_standalone_location_type( $location_type, $form_id, $form_data, $status );
+		}
+
+		return [];
+	}
+
+	/**
+	 * Build a standalone location.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param string $location_type Standalone location type.
+	 * @param int    $form_id       The form ID.
+	 * @param array  $form_data     Form data.
+	 * @param string $status        Form status.
+	 *
+	 * @return array Location.
+	 */
+	private function build_standalone_location_type( string $location_type, int $form_id, array $form_data, string $status ): array {
+
+		$title_key = "{$location_type}_title";
+		$slug_key  = "{$location_type}_page_slug";
+		$title     = $form_data['settings'][ $title_key ] ?? '';
+		$slug      = $form_data['settings'][ $slug_key ] ?? '';
+
+		// Return the location array.
+		return [
+			'type'    => $location_type,
+			'title'   => $title,
+			'form_id' => (int) $form_data['id'],
+			'id'      => $form_id,
+			'status'  => $status,
+			'url'     => '/' . $slug . '/',
+		];
+	}
+
+	/**
+	 * Add standalone form locations to post meta.
+	 *
+	 * Post meta is used to store all forms' locations,
+	 * which is displayed on the WPForms Overview page.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @param int   $form_id Form ID.
+	 * @param array $data    Form data.
+	 */
+	public function add_standalone_location_to_locations_meta( int $form_id, array $data ) {
+
+		// Build standalone location.
+		$location = $this->build_standalone_location( $form_id, $data );
+
+		// No location? Bail.
+		if ( empty( $location ) ) {
+			return;
+		}
+
+		// Setup data.
+		$new_location[] = $location;
+		$post_meta      = get_post_meta( $form_id, self::LOCATIONS_META, true );
+
+		// If there is post meta, merge it with the new location.
+		if ( ! empty( $post_meta ) ) {
+
+			// Remove any previously set standalone locations.
+			$post_meta = $this->remove_standalone_location_from_array( $form_id, $post_meta );
+
+			// Merge locations and remove duplicates.
+			$new_location = array_unique( array_merge( $post_meta, $new_location ), SORT_REGULAR );
+		}
+
+		// Update post meta.
+		update_post_meta( $form_id, self::LOCATIONS_META, $new_location );
+	}
+
+	/**
+	 * Remove a form page from an array.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @param int   $form_id   The form ID.
+	 * @param array $post_meta The post meta.
+	 *
+	 * @return array $post_meta Filtered post meta.
+	 */
+	private function remove_standalone_location_from_array( int $form_id, array $post_meta ): array {
+
+		// No form ID or post meta? Bail.
+		if ( empty( $form_id ) || empty( $post_meta ) ) {
+			return [];
+		}
+
+		// Loop over all locations.
+		foreach ( $post_meta as $key => $location ) {
+
+			// Verify the location keys exist.
+			if ( ! isset( $location['form_id'], $location['type'] ) ) {
+				continue;
+			}
+
+			// If the form ID and location type match.
+			if ( $location['form_id'] === $form_id && $this->is_standalone( $location['type'] ) ) {
+
+				// Unset the form page location.
+				unset( $post_meta[ $key ] );
+			}
+		}
+
+		return $post_meta;
 	}
 }

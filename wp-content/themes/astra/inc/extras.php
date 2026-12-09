@@ -6,8 +6,6 @@
  * 2. Third party plugins compatibility functions.
  *
  * @package     Astra
- * @author      Astra
- * @copyright   Copyright (c) 2020, Astra
  * @link        https://wpastra.com/
  * @since       Astra 1.0.0
  */
@@ -28,7 +26,7 @@ if ( ! function_exists( 'astra_body_font_family' ) ) {
 		$font_family = astra_get_option( 'body-font-family' );
 
 		// Body Font Family.
-		if ( 'inherit' == $font_family ) {
+		if ( 'inherit' === $font_family ) {
 			$font_family = '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen-Sans, Ubuntu, Cantarell, Helvetica Neue, sans-serif';
 		}
 
@@ -51,34 +49,36 @@ if ( ! function_exists( 'astra_header_breakpoint_style' ) ) {
 	 */
 	function astra_header_breakpoint_style( $dynamic_css, $dynamic_css_filtered = '' ) {
 
+		$astra_header_width = astra_get_option( 'header-main-layout-width' );
+
+		if ( 'content' === $astra_header_width ) {
+			return $dynamic_css;
+		}
+
 		// Header Break Point.
 		$header_break_point = astra_header_break_point();
 
-		$astra_header_width = astra_get_option( 'header-main-layout-width' );
-
 		/* Width for Header */
-		if ( 'content' != $astra_header_width ) {
-			$genral_global_responsive = array(
-				'#masthead .ast-container, .ast-header-breadcrumb .ast-container' => array(
-					'max-width'     => '100%',
-					'padding-left'  => '35px',
-					'padding-right' => '35px',
-				),
-			);
-			$padding_below_breakpoint = array(
-				'#masthead .ast-container, .ast-header-breadcrumb .ast-container' => array(
-					'padding-left'  => '20px',
-					'padding-right' => '20px',
-				),
-			);
+		$genral_global_responsive = array(
+			'#masthead .ast-container, .ast-header-breadcrumb .ast-container' => array(
+				'max-width'     => '100%',
+				'padding-left'  => '35px',
+				'padding-right' => '35px',
+			),
+		);
+		$padding_below_breakpoint = array(
+			'#masthead .ast-container, .ast-header-breadcrumb .ast-container' => array(
+				'padding-left'  => '20px',
+				'padding-right' => '20px',
+			),
+		);
 
-			/* Parse CSS from array()*/
-			$dynamic_css .= astra_parse_css( $genral_global_responsive );
-			$dynamic_css .= astra_parse_css( $padding_below_breakpoint, '', $header_break_point );
+		/* Parse CSS from array()*/
+		$dynamic_css .= astra_parse_css( $genral_global_responsive );
+		$dynamic_css .= astra_parse_css( $padding_below_breakpoint, '', $header_break_point );
 
-			// trim white space for faster page loading.
-			$dynamic_css .= Astra_Enqueue_Scripts::trim_css( $dynamic_css );
-		}
+		// trim white space for faster page loading.
+		$dynamic_css .= Astra_Enqueue_Scripts::trim_css( $dynamic_css );
 
 		return $dynamic_css;
 	}
@@ -111,6 +111,31 @@ if ( ! function_exists( 'astra_404_page_layout' ) ) {
 add_filter( 'astra_page_layout', 'astra_404_page_layout', 10, 1 );
 
 /**
+ * Function to check logo component present in which Header section.
+ */
+if ( ! function_exists( 'astra_is_logo_in_section' ) ) {
+
+	/**
+	 * Function filter comment form arguments
+	 *
+	 * @since 4.8.0
+	 * @param array $section     Logo header.
+	 * @return array
+	 */
+	// Function to check if logo is present in a given section
+	function astra_is_logo_in_section( $section ) {
+		foreach ( $section as $components ) {
+			if ( in_array( 'logo', $components ) ) {
+				/** @psalm-suppress InvalidReturnStatement */
+				return true;
+			}
+		}
+		/** @psalm-suppress FalsableReturnStatement */
+		return false;
+	}
+}
+
+/**
  * Return current content layout.
  */
 if ( ! function_exists( 'astra_get_content_layout' ) ) {
@@ -132,7 +157,7 @@ if ( ! function_exists( 'astra_get_content_layout' ) ) {
 				$content_layout = astra_toggle_layout( 'ast-site-content-layout', 'meta', false, $old_meta_content_layout );
 			} else {
 				$content_layout = astra_get_option_meta( 'ast-site-content-layout', '', true );
-	
+
 				// If post meta value is present, apply new layout option.
 				if ( $content_layout ) {
 					$content_layout = astra_toggle_layout( 'ast-site-content-layout', 'meta', false );
@@ -144,7 +169,7 @@ if ( ! function_exists( 'astra_get_content_layout' ) ) {
 				$post_type      = strval( get_post_type() );
 				$content_layout = astra_toggle_layout( 'single-' . $post_type . '-ast-content-layout', 'single', false );
 
-				if ( 'default' == $content_layout || empty( $content_layout ) ) {
+				if ( 'default' === $content_layout || empty( $content_layout ) ) {
 
 					// Get the GLOBAL content layout value.
 					// NOTE: Here not used `true` in the below function call.
@@ -154,14 +179,16 @@ if ( ! function_exists( 'astra_get_content_layout' ) ) {
 		} else {
 
 			$content_layout = '';
-			$post_type      = strval( get_post_type() );
+			$post_type      = astra_get_post_type();
 			$content_layout = astra_toggle_layout( 'archive-' . $post_type . '-ast-content-layout', 'archive', false );
-			
+
 			if ( is_search() ) {
-				$content_layout = astra_toggle_layout( 'archive-post-ast-content-layout', 'archive', false );
+				$search_content_layout = astra_get_option( 'ast-search-content-layout', 'default' );
+				$content_layout_key    = 'default' !== $search_content_layout ? 'ast-search-content-layout' : 'archive-post-ast-content-layout';
+				$content_layout        = astra_toggle_layout( $content_layout_key, 'archive', false );
 			}
 
-			if ( 'default' == $content_layout || empty( $content_layout ) ) {
+			if ( 'default' === $content_layout || empty( $content_layout ) ) {
 
 				// Get the GLOBAL content layout value.
 				// NOTE: Here not used `true` in the below function call.
@@ -186,7 +213,7 @@ if ( ! function_exists( 'astra_get_content_layout' ) ) {
 function astra_toggle_layout( $new_content_option, $level, $post_id = false, $old_meta = false ) {
 
 	// Dynamic layout option for meta case.
-	$dynamic_layout_option = 'meta' === $level ? astra_get_option_meta( $new_content_option, '', true ) : astra_get_option( $new_content_option, 'default' );
+	$dynamic_layout_option = 'meta' === $level ? astra_get_option_meta( $new_content_option, '', true ) : astra_get_option( $new_content_option, 'post' === strval( get_post_type() ) ? 'narrow-width-container' : 'default' );
 	$current_layout        = '';
 
 	// Get meta value by ID if specified.
@@ -196,7 +223,7 @@ function astra_toggle_layout( $new_content_option, $level, $post_id = false, $ol
 
 	// Meta layout migrations.
 	$meta_key              = astra_get_option_meta( 'astra-migrate-meta-layouts', '', true );
-	$migrated_user         = ( ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support() );
+	$migrated_user         = ! Astra_Dynamic_CSS::astra_fullwidth_sidebar_support();
 	$third_party_meta_page = astra_third_party_archive_meta( 'site-content-layout' );
 	if ( 'meta' === $level && $migrated_user ) {
 		if ( false !== $third_party_meta_page ) {
@@ -238,7 +265,7 @@ function astra_toggle_layout( $new_content_option, $level, $post_id = false, $ol
  * Migrate old meta layout to new layout.
  *
  * @since 4.2.0
- * @param mixed $meta_layout
+ * @param mixed $meta_layout Meta Layout.
  * @return mixed new layout.
  */
 function astra_migrate_meta_layout( $meta_layout ) {
@@ -269,7 +296,7 @@ function astra_migrate_meta_layout( $meta_layout ) {
 /**
  * Function to check if it is Internet Explorer
  */
-if ( ! function_exists( 'astra_check_is_ie' ) ) :
+if ( ! function_exists( 'astra_check_is_ie' ) ) {
 
 	/**
 	 * Function to check if it is Internet Explorer.
@@ -289,13 +316,12 @@ if ( ! function_exists( 'astra_check_is_ie' ) ) :
 
 		return apply_filters( 'astra_check_is_ie', $is_ie );
 	}
-
-endif;
+}
 
 /**
  * Replace header logo.
  */
-if ( ! function_exists( 'astra_replace_header_logo' ) ) :
+if ( ! function_exists( 'astra_replace_header_logo' ) ) {
 
 	/**
 	 * Replace header logo.
@@ -311,7 +337,7 @@ if ( ! function_exists( 'astra_replace_header_logo' ) ) :
 
 		$custom_logo_id = get_theme_mod( 'custom_logo' );
 
-		if ( ! is_customize_preview() && $custom_logo_id == $attachment_id && 'full' == $size ) {
+		if ( ! is_customize_preview() && $custom_logo_id == $attachment_id && 'full' === $size ) {
 
 			$data = wp_get_attachment_image_src( $attachment_id, 'ast-logo-size' );
 
@@ -322,18 +348,17 @@ if ( ! function_exists( 'astra_replace_header_logo' ) ) :
 
 		return apply_filters( 'astra_replace_header_logo', $image );
 	}
+}
 
-endif;
-
-if ( ! function_exists( 'astra_strposa' ) ) :
+if ( ! function_exists( 'astra_strposa' ) ) {
 
 	/**
 	 * Strpos over an array.
 	 *
 	 * @since  1.2.4
-	 * @param  String  $haystack The string to search in.
-	 * @param  Array   $needles  Array of needles to be passed to strpos().
-	 * @param  integer $offset   If specified, search will start this number of characters counted from the beginning of the string. If the offset is negative, the search will start this number of characters counted from the end of the string.
+	 * @param  String $haystack The string to search in.
+	 * @param  Array  $needles  Array of needles to be passed to strpos().
+	 * @param  int    $offset   If specified, search will start this number of characters counted from the beginning of the string. If the offset is negative, the search will start this number of characters counted from the end of the string.
 	 *
 	 * @return bool            True if haystack if part of any of the $needles.
 	 */
@@ -353,10 +378,9 @@ if ( ! function_exists( 'astra_strposa' ) ) :
 
 		return false;
 	}
+}
 
-endif;
-
-if ( ! function_exists( 'astra_get_prop' ) ) :
+if ( ! function_exists( 'astra_get_prop' ) ) {
 
 	/**
 	 * Get a specific property of an array without needing to check if that property exists.
@@ -364,15 +388,13 @@ if ( ! function_exists( 'astra_get_prop' ) ) :
 	 * Provide a default value if you want to return a specific value if the property is not set.
 	 *
 	 * @since  1.2.7
-	 * @access public
-	 * @author Gravity Forms - Easiest Tool to Create Advanced Forms for Your WordPress-Powered Website.
 	 * @link  https://www.gravityforms.com/
 	 *
 	 * @param array  $array   Array from which the property's value should be retrieved.
 	 * @param string $prop    Name of the property to be retrieved.
 	 * @param string $default Optional. Value that should be returned if the property is not set or empty. Defaults to null.
 	 *
-	 * @return null|string|mixed The value
+	 * @return string|mixed The value
 	 */
 	function astra_get_prop( $array, $prop, $default = null ) {
 
@@ -392,8 +414,7 @@ if ( ! function_exists( 'astra_get_prop' ) ) :
 
 		return empty( $value ) && null !== $default ? $default : $value;
 	}
-
-endif;
+}
 
 /**
  * Build list of attributes into a string and apply contextual filter on string.
@@ -419,46 +440,33 @@ function astra_attr( $context, $attributes = array(), $args = array() ) {
  * @return array            Return theme author URL and name.
  */
 function astra_get_theme_author_details() {
-
-	$theme_author = apply_filters(
+	return apply_filters(
 		'astra_theme_author',
 		array(
-			'theme_name'       => __( 'Astra WordPress Theme', 'astra' ),
-			'theme_author_url' => 'https://wpastra.com/',
+			'theme_name'       => esc_html__( 'Astra WordPress Theme', 'astra' ),
+			'theme_author_url' => ASTRA_WEBSITE_BASE_URL,
 		)
 	);
-
-	return $theme_author;
 }
 
 /**
- * Remove Base Color > Background Color option from the customize array.
+ * Get the accessible label for a submenu toggle, naming the menu item it controls.
  *
- * @since 2.4.0
- * @param WP_Customize_Manager $wp_customize instance of WP_Customize_Manager.
- * @return $wp_customize
+ * @since 4.14.1
+ * @param string $item_title Menu item title, may contain markup.
+ * @return string Toggle label, not escaped.
  */
-function astra_remove_controls( $wp_customize ) {
+function astra_get_submenu_toggle_label( $item_title ) {
+	$item_title = trim( wp_strip_all_tags( $item_title ) );
 
-	if ( defined( 'ASTRA_EXT_VER' ) && version_compare( ASTRA_EXT_VER, '2.4.0', '<=' ) ) {
-		$layout = array(
-			array(
-				'name'      => ASTRA_THEME_SETTINGS . '[site-layout-outside-bg-obj]',
-				'type'      => 'control',
-				'transport' => 'postMessage',
-				'control'   => 'ast-hidden',
-				'section'   => 'section-colors-body',
-				'priority'  => 25,
-			),
-		);
-
-		$wp_customize = array_merge( $wp_customize, $layout );
+	// Never return an empty label: astra_attr() drops falsy values, so the mobile button would lose aria-label entirely.
+	if ( '' === $item_title ) {
+		return __( 'Toggle submenu', 'astra' );
 	}
 
-	return $wp_customize;
+	/* translators: %s: Menu item title. */
+	return sprintf( __( 'Toggle %s submenu', 'astra' ), $item_title );
 }
-
-add_filter( 'astra_customizer_configurations', 'astra_remove_controls', 99 );
 
 /**
  * Add dropdown icon if menu item has children.
@@ -472,7 +480,7 @@ add_filter( 'astra_customizer_configurations', 'astra_remove_controls', 99 );
  * @return string The menu item.
  */
 function astra_dropdown_icon_to_menu_link( $title, $item, $args, $depth ) {
-	$role = 'application';
+	$role = 'button';
 	$icon = '';
 
 	/**
@@ -505,26 +513,70 @@ function astra_dropdown_icon_to_menu_link( $title, $item, $args, $depth ) {
 
 	if ( defined( 'ASTRA_EXT_VER' ) ) {
 		// Check whether Astra Pro is active + Nav menu addon is deactivate + menu registered by Astra only.
-		if ( ! Astra_Ext_Extension::is_active( 'nav-menu' ) && in_array( $args->menu_id, $astra_menu_locations ) ) {
+		if ( ! Astra_Ext_Extension::is_active( 'nav-menu' ) && isset( $args->menu_id ) && in_array( $args->menu_id, $astra_menu_locations ) ) {
 			$load_svg_menu_icons = true;
 		}
 	} else {
 		// Check menu registered by Astra only.
-		if ( in_array( $args->menu_id, $astra_menu_locations ) ) {
+		if ( isset( $args->menu_id ) && in_array( $args->menu_id, $astra_menu_locations ) ) {
 			$load_svg_menu_icons = true;
 		}
 	}
 
-	if ( $load_svg_menu_icons ) {
+	if ( $load_svg_menu_icons || ( defined( 'ASTRA_EXT_VER' ) && ! Astra_Ext_Extension::is_active( 'nav-menu' ) ) ) {
 		// Assign icons to only those menu which are registered by Astra.
+		$icon = wp_kses(
+			/**
+			 * Filter to modify the submenu arrow icon SVG markup.
+			 *
+			 * @param string $icon SVG icon markup.
+			 * @since 4.12.1
+			 */
+			apply_filters( 'astra_mobile_nav_submenu_items_arrow_icon', Astra_Icons::get_icons( 'arrow' ) ),
+			Astra_Icons::allowed_svg_args()
+		);
+	}
+
+	// Dropdown svg arrow for submenu for non Astra registered menu's
+	$is_nav_menu_extension_inactive = defined( 'ASTRA_EXT_VER' ) && ! Astra_Ext_Extension::is_active( 'nav-menu' );
+
+	$special_menu_ids = array(
+		'ast-hf-menu-3',
+		'ast-hf-menu-4',
+		'ast-hf-menu-5',
+		'ast-hf-menu-6',
+		'ast-hf-menu-7',
+		'ast-hf-menu-8',
+		'ast-hf-menu-9',
+		'ast-hf-menu-10',
+		'ast-hf-menu-3-sticky',
+		'ast-hf-menu-4-sticky',
+		'ast-hf-menu-5-sticky',
+		'ast-hf-menu-6-sticky',
+		'ast-hf-menu-7-sticky',
+		'ast-hf-menu-8-sticky',
+		'ast-hf-menu-9-sticky',
+		'ast-hf-menu-10-sticky',
+		'ast-hf-account-menu',
+	);
+
+	$is_special_menu = isset( $args->menu_id ) && in_array( $args->menu_id, $special_menu_ids );
+
+	if ( $is_nav_menu_extension_inactive || $is_special_menu ) {
 		$icon = Astra_Icons::get_icons( 'arrow' );
 	}
-	$custom_tabindex  = true === Astra_Builder_Helper::$is_header_footer_builder_active ? 'tabindex="0"' : '';
-	$astra_arrow_icon = '<span role="' . esc_attr( $role ) . '" class="dropdown-menu-toggle ast-header-navigation-arrow" ' . $custom_tabindex . ' aria-expanded="false" aria-label="' . esc_attr__( 'Menu Toggle', 'astra' ) . '" >' . $icon . '</span>';
+
+	$astra_arrow_icon = '';
+	// Render arrow icon for special menu appearance or on pro deactivation or nav menu extension deactivation.
+	if ( $is_special_menu || $is_nav_menu_extension_inactive || ! defined( 'ASTRA_EXT_VER' ) ) {
+		$custom_tabindex  = true === Astra_Builder_Helper::$is_header_footer_builder_active ? 'tabindex="0"' : '';
+		$toggle_label     = astra_get_submenu_toggle_label( isset( $item->title ) ? $item->title : '' );
+		$astra_arrow_icon = '<span role="' . esc_attr( $role ) . '" class="dropdown-menu-toggle ast-header-navigation-arrow" ' . $custom_tabindex . ' aria-expanded="false" aria-label="' . esc_attr( $toggle_label ) . '" aria-haspopup="true">' . $icon . '</span>';
+	}
 
 	foreach ( $item->classes as $value ) {
 		if ( 'menu-item-has-children' === $value ) {
-			$title = $title . $astra_arrow_icon;
+			$title .= $astra_arrow_icon;
 		}
 	}
 	if ( 0 < $depth ) {
@@ -542,7 +594,7 @@ if ( Astra_Icons::is_svg_icons() ) {
  *
  * @since 3.0.0
  *
- * @return boolean true/false.
+ * @return bool true/false.
  */
 function astra_existing_header_footer_configs() {
 
@@ -723,7 +775,7 @@ function astra_load_preload_local_fonts( $url, $format = 'woff2' ) {
 
 	if ( is_array( $astra_local_font_files ) && ! empty( $astra_local_font_files ) ) {
 		$font_format = apply_filters( 'astra_local_google_fonts_format', $format );
-		foreach ( $astra_local_font_files as $key => $local_font ) {
+		foreach ( $astra_local_font_files as $local_font ) {
 			if ( $local_font ) {
 				echo '<link rel="preload" href="' . esc_url( $local_font ) . '" as="font" type="font/' . esc_attr( $font_format ) . '" crossorigin>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Preparing HTML link tag.
 			}
@@ -743,10 +795,8 @@ function astra_load_preload_local_fonts( $url, $format = 'woff2' ) {
  * @since 3.6.0
  */
 function astra_get_transparent_header_default_value() {
-	$astra_settings                                      = get_option( ASTRA_THEME_SETTINGS, array() );
-	$astra_settings['transparent-header-default-border'] = isset( $astra_settings['transparent-header-default-border'] ) ? $astra_settings['transparent-header-default-border'] : true;
-
-	return apply_filters( 'astra_transparent_header_default_border', $astra_settings['transparent-header-default-border'] );
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_transparent_header_default_border', isset( $astra_settings['transparent-header-default-border'] ) ? $astra_settings['transparent-header-default-border'] : true );
 }
 
 /**
@@ -768,16 +818,26 @@ function astra_has_gcp_typo_preset_compatibility() {
  * @return string
  */
 function astra_button_default_padding_updated() {
-	$astra_settings  = get_option( ASTRA_THEME_SETTINGS, array() );
-	$padding_updated = isset( $astra_settings['btn-default-padding-updated'] ) ? $astra_settings['btn-default-padding-updated'] : true;
-	return apply_filters( 'astra_update_button_padding_defaults', $padding_updated );
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_update_button_padding_defaults', isset( $astra_settings['btn-default-padding-updated'] ) ? $astra_settings['btn-default-padding-updated'] : true );
+}
+
+/**
+ * Check whether user is existing or new to apply the updated default values for secondary button padding.
+ *
+ * @since 4.5.2
+ * @return string
+ */
+function astra_scndry_btn_default_padding() {
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_update_secondary_button_padding_defaults', isset( $astra_settings['scndry-btn-default-padding'] ) ? $astra_settings['scndry-btn-default-padding'] : true );
 }
 
 /**
  * Check is WordPress version is greater than or equal to beta 5.8 version.
  *
  * @since 3.6.5
- * @return boolean
+ * @return bool
  */
 function astra_has_widgets_block_editor() {
 	if ( ( defined( 'GUTENBERG_VERSION' ) && version_compare( GUTENBERG_VERSION, '10.6.2', '>' ) )
@@ -791,72 +851,32 @@ function astra_has_widgets_block_editor() {
  * Check whether user is exising or new to override the default margin space added to Elementor-TOC widget.
  *
  * @since 3.6.7
- * @return boolean
+ * @return bool
  */
 function astra_can_remove_elementor_toc_margin_space() {
-	$astra_settings                                    = get_option( ASTRA_THEME_SETTINGS );
-	$astra_settings['remove-elementor-toc-margin-css'] = isset( $astra_settings['remove-elementor-toc-margin-css'] ) ? false : true;
-	return apply_filters( 'astra_remove_elementor_toc_margin', $astra_settings['remove-elementor-toc-margin-css'] );
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_remove_elementor_toc_margin', isset( $astra_settings['remove-elementor-toc-margin-css'] ) ? false : true );
 }
 
 /**
  * Check whether user is exising or new to override the hr tag styling for elementor
- * 
+ *
  * @since 4.3.0
- * @return boolean
+ * @return bool
  */
 function astra_can_add_styling_for_hr() {
-	$astra_settings                       = get_option( ASTRA_THEME_SETTINGS );
-	$astra_settings['add-styling-for-hr'] = isset( $astra_settings['add-styling-for-hr'] ) ? false : true;
-	return apply_filters( 'astra_highlight_elementor_hr_tag', $astra_settings['add-styling-for-hr'] );
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_highlight_elementor_hr_tag', isset( $astra_settings['add-styling-for-hr'] ) ? false : true );
 }
 /**
  * This will check if user is new and apply global color format. This is to manage backward compatibility for colors.
  *
  * @since 3.7.0
- * @return boolean false if it is an existing user, true for new user.
+ * @return bool false if it is an existing user, true for new user.
  */
 function astra_has_global_color_format_support() {
-	$astra_settings                                = get_option( ASTRA_THEME_SETTINGS );
-	$astra_settings['support-global-color-format'] = isset( $astra_settings['support-global-color-format'] ) ? false : true;
-	return apply_filters( 'astra_apply_global_color_format_support', $astra_settings['support-global-color-format'] );
-}
-
-/**
- * Check whether widget specific config, dynamic CSS, preview JS needs to remove or not. Following cases considered while implementing this.
- *
- * 1. Is user is from old Astra setup.
- * 2. Check if user is new but on lesser WordPress 5.8 versions.
- * 3. User is new with block widget editor.
- *
- * @since 3.6.8
- * @return boolean
- */
-function astra_remove_widget_design_options() {
-	$astra_settings               = get_option( ASTRA_THEME_SETTINGS );
-	$remove_widget_design_options = isset( $astra_settings['remove-widget-design-options'] ) ? false : true;
-
-	// True -> Hide widget sections, False -> Display widget sections.
-	$is_widget_design_sections_hidden = true;
-
-	if ( ! $remove_widget_design_options ) {
-		// For old users we will show widget design options by anyways.
-		return apply_filters( 'astra_remove_widget_design_options', false );
-	}
-
-	// Considering the user is new now.
-	if ( isset( $astra_settings['remove-widget-design-options'] ) && $astra_settings['remove-widget-design-options'] ) {
-		// User was on WP-5.8 lesser version previously and he may update their WordPress to 5.8 in future. So we display the options in this case.
-		$is_widget_design_sections_hidden = false;
-	} elseif ( astra_has_widgets_block_editor() ) {
-		// User is new & having block widgets active. So we will hide those options.
-		$is_widget_design_sections_hidden = true;
-	} else {
-		// Setting up flag because user is on lesser WP versions and may update WP to 5.8.
-		astra_update_option( 'remove-widget-design-options', true );
-	}
-
-	return apply_filters( 'astra_remove_widget_design_options', $is_widget_design_sections_hidden );
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_apply_global_color_format_support', isset( $astra_settings['support-global-color-format'] ) ? false : true );
 }
 
 /**
@@ -866,7 +886,61 @@ function astra_remove_widget_design_options() {
  * @since 3.7.0
  */
 function astra_get_palette_colors() {
-	return get_option( 'astra-color-palettes', apply_filters( 'astra_global_color_palette', Astra_Global_Palette::get_default_color_palette() ) );
+	$color_palettes = get_option( 'astra-color-palettes', false );
+
+	if ( ! $color_palettes ) {
+		$color_palettes = \Astra_Global_Palette::get_default_color_palette();
+	}
+
+	if ( ! isset( $color_palettes['palettes']['palette_4'] ) ) {
+		$default_palette                         = \Astra_Global_Palette::get_default_color_palette();
+		$color_palettes['palettes']['palette_4'] = $default_palette['palettes']['palette_4'] ?? '';
+	}
+
+	$presets = astra_get_palette_presets();
+
+	$color_palettes['presets'] = $presets;
+
+	// Return the color palettes and presets together as a single array
+	return apply_filters( 'astra_global_color_palette', $color_palettes );
+}
+
+/**
+ * Function to get global color palette names.
+ *
+ * @return array color palette names.
+ * @since 4.10.0
+ */
+function astra_get_palette_names() {
+	$color_palette_reorganize = Astra_Dynamic_CSS::astra_4_8_9_compatibility();
+	$default_palette_names    = array(
+		'palette_1' => 'Default',
+		'palette_2' => $color_palette_reorganize ? 'Oak' : 'Style 2',
+		'palette_3' => $color_palette_reorganize ? 'Lavender' : 'Style 3',
+		'palette_4' => 'Dark',
+	);
+
+	$color_palettes = get_option( 'astra-color-palettes', array() );
+
+	$palette_names = $default_palette_names;
+	if ( isset( $color_palettes['presetNames'] ) ) {
+		$palette_names = $color_palettes['presetNames'];
+
+		// Ensure all 4 palette names exist, use default if empty.
+		foreach ( $default_palette_names as $key => $default_name ) {
+			if ( empty( $palette_names[ $key ] ) ) {
+				$palette_names[ $key ] = $default_name;
+			}
+		}
+	}
+
+	/**
+	 * Filter the color palette names before returning them.
+	 *
+	 * @param array $palette_names The array of color palette names.
+	 * @return array The filtered array of color palette names.
+	 */
+	return apply_filters( 'astra_get_palette_names', $palette_names );
 }
 
 /**
@@ -905,7 +979,7 @@ function astra_maybe_disable_global_color_in_elementor() {
  * Check is Elementor Pro version is greater than or equal to beta 3.5 version.
  *
  * @since 3.7.5
- * @return boolean
+ * @return bool
  */
 function astra_check_elementor_pro_3_5_version() {
 	if ( defined( 'ELEMENTOR_PRO_VERSION' ) && version_compare( ELEMENTOR_PRO_VERSION, '3.5', '>=' ) ) {
@@ -923,13 +997,12 @@ function astra_check_elementor_pro_3_5_version() {
  * 3. When site layout is Padded.
  *
  * @since 3.7.8
- * @return boolean
+ * @return bool
  */
 function astra_apply_content_background_fullwidth_layouts() {
 	$astra_site_layout              = astra_get_option( 'site-layout' );
 	$astra_apply_content_background = astra_get_option( 'apply-content-background-fullwidth-layouts', true );
-
-	return ( $astra_apply_content_background && 'ast-box-layout' !== $astra_site_layout && 'ast-padded-layout' !== $astra_site_layout );
+	return $astra_apply_content_background && 'ast-box-layout' !== $astra_site_layout && 'ast-padded-layout' !== $astra_site_layout;
 }
 
 /**
@@ -961,7 +1034,7 @@ function astra_search_static_css() {
 		opacity: 1;
 	}
 	.ast-search-menu-icon .search-form {
-		border: 1px solid #e7e7e7;
+		border: 1px solid var(--ast-search-border-color);
 		line-height: normal;
 		padding: 0 3em 0 0;
 		border-radius: 2px;
@@ -983,7 +1056,7 @@ function astra_search_static_css() {
 	.ast-search-menu-icon .search-field {
 		border: none;
 		background-color: transparent;
-		transition: width .2s;
+		transition: all .3s;
 		border-radius: inherit;
 		color: inherit;
 		font-size: inherit;
@@ -1002,7 +1075,7 @@ function astra_search_static_css() {
 		opacity: 1;
 		position: relative;
 	}
-	.ast-search-menu-icon.ast-dropdown-active .search-field {
+	.ast-search-menu-icon.ast-dropdown-active .search-field, .ast-dropdown-active.ast-search-menu-icon.slide-search input.search-field {
 		width: 235px;
 	}
 	.ast-header-search .ast-search-menu-icon.slide-search .search-form, .ast-header-search .ast-search-menu-icon.ast-inline-search .search-form {
@@ -1017,16 +1090,16 @@ function astra_search_static_css() {
 			width : 100%;
 			padding : 0.60em;
 			padding-left : 5.5em;
+			transition: all 0.2s;
 		}
 		.site-header-section-left .ast-search-menu-icon.slide-search .search-form {
-			padding-right: 3em;
+			padding-right: 2em;
 			padding-left: unset;
 			right: -1em;
 			left: unset;
 		}
 		.site-header-section-left .ast-search-menu-icon.slide-search .search-form .search-field {
 			margin-left: unset;
-			margin-right: 10px;
 		}
 		.ast-search-menu-icon.slide-search .search-form {
 			-webkit-backface-visibility: visible;
@@ -1046,16 +1119,16 @@ function astra_search_static_css() {
 			width : 100%;
 			padding : 0.60em;
 			padding-right : 5.5em;
+			transition: all 0.2s;
 		}
 		.site-header-section-left .ast-search-menu-icon.slide-search .search-form {
-			padding-left: 3em;
+			padding-left: 2em;
 			padding-right: unset;
 			left: -1em;
 			right: unset;
 		}
 		.site-header-section-left .ast-search-menu-icon.slide-search .search-form .search-field {
 			margin-right: unset;
-			margin-left: 10px;
 		}
 		.ast-search-menu-icon.slide-search .search-form {
 			-webkit-backface-visibility: visible;
@@ -1081,7 +1154,56 @@ function astra_search_static_css() {
  * @return bool
  */
 function astra_showcase_upgrade_notices() {
-	return ( ! defined( 'ASTRA_EXT_VER' ) && astra_get_option( 'ast-disable-upgrade-notices', true ) ) ? true : false;
+	return ! defined( 'ASTRA_EXT_VER' ) && astra_get_option( 'ast-disable-upgrade-notices', true ) ? true : false;
+}
+
+/**
+ * Unix timestamp (seconds, UTC) for the start of the BFCM sale window
+ * (16 Nov 2026, 12:00 PM IST → 6:30 AM UTC).
+ *
+ * @since 4.14.3
+ * @return int
+ */
+function astra_bfcm_sale_start_timestamp() {
+	return gmmktime( 6, 30, 0, 11, 16, 2026 );
+}
+
+/**
+ * Unix timestamp (seconds, UTC) for the end of the BFCM sale window
+ * (end of 6 Dec 2026 IST → 12:00 AM 7 Dec IST → 6:30 PM 6 Dec UTC).
+ *
+ * @since 4.14.3
+ * @return int
+ */
+function astra_bfcm_sale_end_timestamp() {
+	return gmmktime( 18, 30, 0, 12, 6, 2026 );
+}
+
+/**
+ * Whether the Black Friday / Cyber Monday promotional sale window is currently live.
+ *
+ * @since 4.14.3
+ * @return bool
+ */
+function astra_is_bfcm_sale_active() {
+	$now = time();
+	return $now >= astra_bfcm_sale_start_timestamp() && $now < astra_bfcm_sale_end_timestamp();
+}
+
+/**
+ * BFCM sale schedule + active flag, localized to the dashboard, customizer and
+ * metabox apps so the sale window is defined once (here) for every surface.
+ * Timestamps are in milliseconds for the JS Date() constructor.
+ *
+ * @since 4.14.3
+ * @return array<string, mixed>
+ */
+function astra_get_bfcm_sale_data() {
+	return array(
+		'start'  => astra_bfcm_sale_start_timestamp() * 1000,
+		'end'    => astra_bfcm_sale_end_timestamp() * 1000,
+		'active' => astra_is_bfcm_sale_active(),
+	);
 }
 
 /**
@@ -1115,7 +1237,7 @@ function astra_get_font_extras( $config, $setting, $unit = false ) {
  * @param array  $font_size Font size.
  * @param string $font_extras contains all font controls.
  * @param string $color In most of cases color is also added, so included optional param here.
-
+ *
  * @return array  array of build CSS font settings.
  *
  * @since 4.0.0
@@ -1142,4 +1264,357 @@ function astra_get_font_array_css( $font_family, $font_weight, $font_size, $font
 		'letter-spacing'  => astra_get_font_extras( $font_extras_ast_option, 'letter-spacing', 'letter-spacing-unit' ),
 		'text-decoration' => astra_get_font_extras( $font_extras_ast_option, 'text-decoration' ),
 	);
+}
+
+/**
+ * Return the array of site's available image size.
+ *
+ * @param bool $add_custom Add custom image size.
+ * @since 4.4.0
+ * @return array
+ */
+function astra_get_site_image_sizes( $add_custom = false ) {
+	$image_sizes = array(
+		'thumbnail'    => esc_html__( 'Thumbnail', 'astra' ),
+		'medium'       => esc_html__( 'Medium', 'astra' ),
+		'medium_large' => esc_html__( 'Medium Large', 'astra' ),
+		'large'        => esc_html__( 'Large', 'astra' ),
+		'full'         => esc_html__( 'Full Size', 'astra' ),
+	);
+
+	// Gets the available intermediate image size names on site.
+	$all_sizes = get_intermediate_image_sizes();  // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_intermediate_image_sizes_get_intermediate_image_sizes -- Required for image sizes to work.
+
+	$refactored_sizes = array(
+		'full' => esc_html__( 'Full Size', 'astra' ),
+	);
+
+	foreach ( $all_sizes as $size ) {
+		if ( isset( $image_sizes[ $size ] ) ) {
+			$refactored_sizes[ $size ] = $image_sizes[ $size ];
+		} else {
+			$refactored_sizes[ $size ] = $size;
+		}
+	}
+
+	/** @psalm-suppress UndefinedClass */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+	if ( $add_custom && defined( 'ASTRA_EXT_VER' ) && Astra_Ext_Extension::is_active( 'blog-pro' ) ) {
+		/** @psalm-suppress UndefinedClass */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+		$refactored_sizes['custom'] = esc_html__( 'Custom', 'astra' );
+	}
+
+	return $refactored_sizes;
+}
+
+/**
+ * Return the aspect-ratio for dynamic image.
+ *
+ * @param string $aspect_ratio_type Aspect ratio type.
+ * @param string $predefined_scale Predefined scale.
+ * @param string $custom_scale_width Custom scale width.
+ * @param string $custom_scale_height Custom scale height.
+ *
+ * @since 4.4.0
+ * @return string
+ */
+function astra_get_dynamic_image_aspect_ratio( $aspect_ratio_type, $predefined_scale, $custom_scale_width, $custom_scale_height ) {
+	switch ( $aspect_ratio_type ) {
+		case 'predefined':
+			return $predefined_scale;
+		case 'custom':
+			return absint( $custom_scale_width ) . '/' . absint( $custom_scale_height );
+	}
+	return '';
+}
+
+/**
+ * Getting site active language & compatible with other plugins.
+ *
+ * @since 4.4.0
+ * @return string
+ */
+function astra_get_current_language_slug() {
+	$lang = '';
+	if ( function_exists( 'pll_current_language' ) ) {
+		$lang = pll_current_language();
+	}
+	return apply_filters( 'astra_addon_site_current_language', $lang );
+}
+
+/**
+ * Function which will return the supported post types from core.
+ *
+ * Further processing includes:
+ * 1. Dynamic customizer
+ * 2. Live Search
+ *
+ * @since 4.4.0
+ * @return array
+ */
+function astra_get_queried_post_types() {
+	$queried_post_types = array_keys(
+		get_post_types(
+			apply_filters(
+				'astra_dynamic_get_post_types_query_args',
+				array(
+					'public'   => true,
+					'_builtin' => false,
+				)
+			)
+		)
+	);
+
+	$queried_post_types   = array_diff(
+		$queried_post_types,
+		array(
+			'astra-advanced-hook',
+			'astra_adv_header',
+			'elementor_library',
+			'brizy_template',
+
+			'course',
+			'lesson',
+			'llms_membership',
+
+			'tutor_quiz',
+			'tutor_assignments',
+
+			'testimonial',
+			'frm_display',
+			'mec_esb',
+			'mec-events',
+
+			'sfwd-assignment',
+			'sfwd-essays',
+			'sfwd-transactions',
+			'sfwd-certificates',
+			'sfwd-quiz',
+			'e-landing-page',
+		)
+	);
+	$queried_post_types[] = 'post';
+	$queried_post_types[] = 'page';
+
+	return $queried_post_types;
+}
+
+/**
+ * Get Global Color Palette's presets
+ *
+ * @return array color presets array.
+ * @since 4.5.0
+ */
+function astra_get_palette_presets() {
+	$color_palette_reorganize = Astra_Dynamic_CSS::astra_4_8_0_compatibility();
+	return array(
+		'Oak'    => array(
+			'#0067FF',
+			'#005EE9',
+			'#0F172A',
+			'#364151',
+			$color_palette_reorganize ? '#FFFFFF' : '#E7F6FF',
+			$color_palette_reorganize ? '#E7F6FF' : '#FFFFFF',
+			$color_palette_reorganize ? '#070614' : '#D1DAE5',
+			$color_palette_reorganize ? '#D1DAE5' : '#070614',
+			'#222222',
+		),
+		'Viola'  => array(
+			'#6528F7',
+			'#5511F8',
+			'#0F172A',
+			'#454F5E',
+			$color_palette_reorganize ? '#FFFFFF' : '#F2F0FE',
+			$color_palette_reorganize ? '#F2F0FE' : '#FFFFFF',
+			$color_palette_reorganize ? '#0D0614' : '#D8D8F5',
+			$color_palette_reorganize ? '#D8D8F5' : '#0D0614',
+			'#222222',
+		),
+		'Cedar'  => array(
+			'#DD183B',
+			'#CC1939',
+			'#0F172A',
+			'#3A3A3A',
+			$color_palette_reorganize ? '#FFFFFF' : '#FFEDE6',
+			$color_palette_reorganize ? '#FFEDE6' : '#FFFFFF',
+			$color_palette_reorganize ? '#140609' : '#FFD1BF',
+			$color_palette_reorganize ? '#FFD1BF' : '#140609',
+			'#222222',
+		),
+		'Willow' => array(
+			'#54B435',
+			'#379237',
+			'#0F172A',
+			'#2F3B40',
+			$color_palette_reorganize ? '#FFFFFF' : '#EDFBE2',
+			$color_palette_reorganize ? '#EDFBE2' : '#FFFFFF',
+			$color_palette_reorganize ? '#0C1406' : '#D5EAD8',
+			$color_palette_reorganize ? '#D5EAD8' : '#0C1406',
+			'#222222',
+		),
+		'Lily'   => array(
+			'#DCA54A',
+			'#D09A40',
+			'#0F172A',
+			'#4A4A4A',
+			$color_palette_reorganize ? '#FFFFFF' : '#FAF5E5',
+			$color_palette_reorganize ? '#FAF5E5' : '#FFFFFF',
+			$color_palette_reorganize ? '#141004' : '#F0E6C5',
+			$color_palette_reorganize ? '#F0E6C5' : '#141004',
+			'#222222',
+		),
+		'Rose'   => array(
+			'#FB5FAB',
+			'#EA559D',
+			'#0F172A',
+			'#454F5E',
+			$color_palette_reorganize ? '#FFFFFF' : '#FCEEF5',
+			$color_palette_reorganize ? '#FCEEF5' : '#FFFFFF',
+			$color_palette_reorganize ? '#140610' : '#FAD8E9',
+			$color_palette_reorganize ? '#FAD8E9' : '#140610',
+			'#222222',
+		),
+		'Sage'   => array(
+			'#1B9C85',
+			'#178E79',
+			'#0F172A',
+			'#454F5E',
+			$color_palette_reorganize ? '#FFFFFF' : '#EDF6EE',
+			$color_palette_reorganize ? '#EDF6EE' : '#FFFFFF',
+			$color_palette_reorganize ? '#06140C' : '#D4F3D7',
+			$color_palette_reorganize ? '#D4F3D7' : '#06140C',
+			'#222222',
+		),
+		'Flare'  => array(
+			'#FD9800',
+			'#E98C00',
+			'#0F172A',
+			'#454F5E',
+			$color_palette_reorganize ? '#FFFFFF' : '#FEF9E1',
+			$color_palette_reorganize ? '#FEF9E1' : '#FFFFFF',
+			$color_palette_reorganize ? '#141006' : '#F9F0C8',
+			$color_palette_reorganize ? '#F9F0C8' : '#141006',
+			'#222222',
+		),
+		'Maple'  => array(
+			'#FF6210',
+			'#F15808',
+			'#1C0D0A',
+			'#353535',
+			$color_palette_reorganize ? '#FFFFFF' : '#FEF1E4',
+			$color_palette_reorganize ? '#FEF1E4' : '#FFFFFF',
+			$color_palette_reorganize ? '#140B06' : '#E5D7D1',
+			$color_palette_reorganize ? '#E5D7D1' : '#140B06',
+			'#222222',
+		),
+		'Birch'  => array(
+			'#737880',
+			'#65696F',
+			'#151616',
+			'#393C40',
+			$color_palette_reorganize ? '#FFFFFF' : '#F6F6F6',
+			$color_palette_reorganize ? '#F6F6F6' : '#FFFFFF',
+			$color_palette_reorganize ? '#232529' : '#F1F0F0',
+			$color_palette_reorganize ? '#F1F0F0' : '#232529',
+			'#222222',
+		),
+		'Dark'   => array(
+			'#0085FF',
+			'#0177E3',
+			'#FFFFFF',
+			'#E7F6FF',
+			'#212A37',
+			'#0F172A',
+			'#4F5B62',
+			'#070614',
+			'#222222',
+		),
+	);
+}
+
+/**
+ * Get Astra blog layout design.
+ * Search / Blog.
+ *
+ * @return string $blog_layout.
+ * @since 4.6.0
+ */
+function astra_get_blog_layout() {
+	return is_search() && '' !== astra_get_option( 'ast-search-results-style' ) ? astra_get_option( 'ast-search-results-style' ) : astra_get_option( 'blog-layout' );
+}
+
+/**
+ * Get Astra blog posts per page count.
+ * Search / Blog.
+ *
+ * @return int $blog_layout.
+ * @since 4.6.0
+ */
+function astra_get_blog_posts_per_page() {
+	$posts_per_page = is_search() && astra_get_option( 'ast-search-results-per-page' )
+		? astra_get_option( 'ast-search-results-per-page' )
+		: astra_get_option( 'blog-post-per-page' );
+
+	return is_numeric( $posts_per_page ) && $posts_per_page > 0 ? intval( $posts_per_page ) : 10;
+}
+
+/**
+ * Get the remote WP-Astra docs data.
+ *
+ * @since 4.6.0
+ */
+function astra_remote_docs_data() {
+	/**
+	 * Filter to disable docs loading.
+	 *
+	 * @param bool $disable_docs True to disable, false to enable.
+	 * @since 4.12.2
+	 */
+	if ( apply_filters( 'astra_disable_docs', true ) ) {
+		return false;
+	}
+
+	$astra_docs_instance = astra_docs_loader_instance( ASTRA_WEBSITE_BASE_URL . '/wp-json/powerful-docs/v1/get-docs', 'astra-docs' );
+	return json_decode( $astra_docs_instance->get_remote_data() );
+}
+
+/**
+ * Post types for live search.
+ *
+ * @since 4.4.0
+ */
+function astra_customizer_live_search_posttypes() {
+	$supported_post_types = array();
+	if ( is_customize_preview() ) {
+		$supported_post_types = astra_get_queried_post_types();
+	}
+	return apply_filters( 'astra_live_search_posttypes', $supported_post_types );
+}
+
+/**
+ * Get formatted live search post types.
+ *
+ * @since 4.4.0
+ * @return array
+ */
+function astra_customizer_search_post_types_choices() {
+	$all_post_types    = astra_customizer_live_search_posttypes();
+	$post_type_choices = array();
+	foreach ( $all_post_types as $post_type ) {
+		$post_type_object = get_post_type_object( $post_type );
+		/** @psalm-suppress PossiblyNullPropertyFetch */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+		$post_type_choices[ $post_type ] = ! empty( $post_type_object->labels->name ) ? $post_type_object->labels->name : $post_type;
+		/** @psalm-suppress PossiblyNullPropertyFetch */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+	}
+	return $post_type_choices;
+}
+
+/**
+ * Adding backward compatibility fag to manage EDD featured image by default state.
+ *
+ * @since 4.7.0
+ * @return bool
+ */
+function astra_enable_edd_featured_image_defaults() {
+	$astra_settings = astra_get_options();
+	return apply_filters( 'astra_enable_edd_featured_image_defaults', isset( $astra_settings['can-update-edd-featured-image-default'] ) ? false : true );
 }

@@ -205,7 +205,7 @@ final class FLBuilderUserAccess {
 
 		self::$settings = null;
 
-		FLBuilderModel::update_admin_settings_option( '_fl_builder_user_access', $settings, false );
+		FLBuilderModel::update_admin_settings_option( '_fl_builder_user_access', $settings, false, true );
 	}
 
 	/**
@@ -216,12 +216,15 @@ final class FLBuilderUserAccess {
 	 */
 	static public function get_all_roles() {
 		if ( ! function_exists( 'get_editable_roles' ) ) {
-			require_once( ABSPATH . 'wp-admin/includes/user.php' );
+			require_once ABSPATH . 'wp-admin/includes/user.php';
 		}
 
 		$editable_roles = get_editable_roles();
 		$roles          = array();
-		$caps           = apply_filters( 'fl_builder_user_access_capabilities', array( 'edit_posts' ) );
+		/**
+		 * WordPress capabilities used to determine which user roles can access the builder.
+		 */
+		$caps = apply_filters( 'fl_builder_user_access_capabilities', array( 'edit_posts' ) );
 
 		foreach ( $editable_roles as $role => $data ) {
 			foreach ( $caps as $cap ) {
@@ -276,9 +279,9 @@ final class FLBuilderUserAccess {
 	 * @private
 	 * @return void
 	 */
-	static function register_default_settings() {
+	public static function register_default_settings() {
 		self::register_setting( 'builder_access', array(
-			'default'     => 'all',
+			'default'     => [ 'administrator', 'editor' ],
 			'group'       => __( 'Frontend', 'fl-builder' ),
 			'label'       => __( 'Builder Access', 'fl-builder' ),
 			'description' => __( 'The selected roles will have access to the builder for editing posts, pages, and CPTs.', 'fl-builder' ),
@@ -286,7 +289,7 @@ final class FLBuilderUserAccess {
 		) );
 
 		self::register_setting( 'unrestricted_editing', array(
-			'default'     => 'all',
+			'default'     => [ 'administrator', 'editor' ],
 			'group'       => __( 'Frontend', 'fl-builder' ),
 			'label'       => __( 'Unrestricted Editing', 'fl-builder' ),
 			'description' => __( 'The selected roles will have unrestricted access to all editing features within the builder.', 'fl-builder' ),

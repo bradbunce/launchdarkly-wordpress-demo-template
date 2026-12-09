@@ -3,7 +3,8 @@
  * Frontend CSS & Google Fonts loading File.
  *
  * @since 2.0.0
- *
+ * @var mixed[] $attr
+ * @var int $id
  * @package uagb
  */
 
@@ -110,6 +111,43 @@ $m_selectors[' .slick-dots'] = array(
 	'margin-top' => UAGB_Helper::get_css_value( $attr['dotsMarginTopMobile'], $attr['dotsMarginTopUnit'] ) . ' !important',
 );
 
+if ( 'aboveTitle' === $attr['displayPostTaxonomyAboveTitle'] ) {
+
+	$selectors   = array_merge(
+		$selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpace'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpace'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
+	);
+	$m_selectors = array_merge(
+		$m_selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceMobile'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceMobile'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
+	);
+	$t_selectors = array_merge(
+		$t_selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceTablet'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceTablet'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
+	);
+}
+
 $combined_selectors = array(
 	'desktop' => $selectors,
 	'tablet'  => $t_selectors,
@@ -127,8 +165,10 @@ $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'meta', ' span.uag
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'meta', ' .uagb-post__inner-wrap .uagb-post__taxonomy.highlighted', $combined_selectors );
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'meta', ' .uagb-post__taxonomy', $combined_selectors );
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'excerpt', ' .uagb-post__text.uagb-post__excerpt', $combined_selectors );
-$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'cta', ' .uagb-post__text.uagb-post__cta', $combined_selectors );
-$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'cta', ' .uagb-post__text.uagb-post__cta a', $combined_selectors );
 
+if ( ! $attr['inheritFromThemeBtn'] ) {
+	$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'cta', ' .uagb-post__text.uagb-post__cta', $combined_selectors );
+	$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'cta', ' .uagb-post__text.uagb-post__cta a', $combined_selectors );
+}
 
 return UAGB_Helper::generate_all_css( $combined_selectors, '.uagb-block-' . $id );

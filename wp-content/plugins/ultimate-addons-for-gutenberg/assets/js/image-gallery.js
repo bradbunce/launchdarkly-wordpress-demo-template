@@ -1,6 +1,54 @@
 let spectraImageGalleryLoadStatus = true;
+let clickedImageId = null;
 
 const UAGBImageGalleryMasonry = {
+	initByOffset( $selector, instance ){
+		// Verify $selector and instance.
+		if ( ! $selector || ! instance ) {
+			return;
+		}
+
+		// Add class for scroll not init.
+		$selector.classList.add( 'scroll-not-init' );
+
+		// Add class for last image not loaded.
+		$selector.classList.add( 'last-image-not-loaded' );
+
+		const getAllImages = $selector.querySelectorAll( 'img' );
+		if( getAllImages.length ){
+			// Get last image.
+			const getLastImage = getAllImages[ getAllImages.length - 1 ];
+			// Add event listener for last image.
+			getLastImage.addEventListener( 'load', () => {
+					// You can perform additional actions here once the image has loaded.
+					// Remove class for last image not loaded.
+					$selector.classList.remove( 'last-image-not-loaded' );
+					setTimeout( function() {
+						instance.layout();
+					}, 100 );
+				}
+			);
+		}
+
+		let timeOutInstance = null;
+		// Get scroll position dynamically.
+		window.addEventListener( 'scroll', function() {
+			if ( ! $selector.classList.contains( 'scroll-not-init' ) ) {
+				return;
+			}
+			// Clear timeout instance.
+			clearTimeout( timeOutInstance );
+
+			if ( UAGBImageGalleryMasonry.presentInViewport( $selector ) ) {
+				// If $selector comes in view port then init masonry.
+				$selector.classList.remove( 'scroll-not-init' );
+				// Init masonry.
+				timeOutInstance = setTimeout( function() {
+					instance.layout();
+				}, 100 );
+			}
+		} );
+	},
 	init( $attr, $selector, lightboxSettings, thumbnailSettings ) {
 		let count = 2;
 		const windowHeight50 = window.innerHeight / 1.25;
@@ -20,7 +68,6 @@ const UAGBImageGalleryMasonry = {
 		const lightboxSwiper = new Swiper( `${$selector}+.spectra-image-gallery__control-lightbox .spectra-image-gallery__control-lightbox--main`,
 			lightboxSettings
 		)
-		lightboxSwiper.lazy.load();
 		loadLightBoxImages( $scope, lightboxSwiper, null, $attr, thumbnailSwiper );
 		const loader = $scope?.querySelector( '.spectra-image-gallery__control-loader' );
 		const loadButton = $scope?.querySelector( '.spectra-image-gallery__control-button' );
@@ -94,6 +141,12 @@ const UAGBImageGalleryMasonry = {
 			if ( imageURL ) {
 				image.style.cursor = 'pointer';
 				image.addEventListener( 'click', () => UAGBImageGalleryMasonry.openCustomURL( imageURL ) );
+				image.addEventListener( 'keydown', ( event ) => {
+					if ( 13 === event.keyCode || 32 === event.keyCode ) {
+						event.preventDefault();
+						UAGBImageGalleryMasonry.openCustomURL( imageURL );
+					}
+				} );
 			}
 		} );
 	},
@@ -115,35 +168,47 @@ const UAGBImageGalleryMasonry = {
 				if ( ! element ) {
 					element = $scope;
 				}
-				const isotope = new Isotope( element, {
-					itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
-					stagger: 10,
-				} );
-				isotope.insert( UAGBImageGalleryMasonry.createElementFromHTML( data.data ) );
-				imagesLoaded( element ).on( 'progress', function () {
-					isotope.layout();
-				} );
-				imagesLoaded( element ).on( 'always', function () {
-					const currentScope = document.querySelector( $selector );
-					const loadButton = currentScope?.querySelector( '.spectra-image-gallery__control-button' )
-						loadButton?.classList?.remove( 'disabled' );
-						loadLightBoxImages( currentScope, lightboxSwiper, null, $attr, thumbnailSwiper );
+
+				setTimeout( function () {
+					const isotope = new Isotope( element, {
+						itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
+						stagger: 10,
 					} );
-				if ( $attr.customLinks ) {
-					UAGBImageGalleryMasonry.addClickEvents( element, $attr );
-				}
-				spectraImageGalleryLoadStatus = true;
-				if ( true === append ) {
-					$scope?.querySelector( '.spectra-image-gallery__control-button' ).classList.toggle( 'disabled' );
-				}
-				if ( count === parseInt( $obj.total ) ) {
-					$scope.querySelector( '.spectra-image-gallery__control-button' ).style.opacity = 0;
-					setTimeout( () => {
-						$scope.querySelector( '.spectra-image-gallery__control-button' ).parentElement.style.display =
-							'none';
-					}, 2000 );
-				}
+					isotope.insert( UAGBImageGalleryMasonry.createElementFromHTML( data.data ) );
+					imagesLoaded( element ).on( 'progress', function () {
+						isotope.layout();
+					} );
+					imagesLoaded( element ).on( 'always', function () {
+						const currentScope = document.querySelector( $selector );
+						const loadButton = currentScope?.querySelector( '.spectra-image-gallery__control-button' )
+							loadButton?.classList?.remove( 'disabled' );
+							loadLightBoxImages( currentScope, lightboxSwiper, null, $attr, thumbnailSwiper );
+						} );
+					if ( 'url' === $attr.imageClickEvent && $attr.customLinks ) {
+						UAGBImageGalleryMasonry.addClickEvents( element, $attr );
+					}
+					spectraImageGalleryLoadStatus = true;
+					if ( true === append ) {
+						$scope?.querySelector( '.spectra-image-gallery__control-button' ).classList.toggle( 'disabled' );
+					}
+					if ( count === parseInt( $obj.total ) ) {
+						$scope.querySelector( '.spectra-image-gallery__control-button' ).style.opacity = 0;
+						setTimeout( () => {
+							$scope.querySelector( '.spectra-image-gallery__control-button' ).parentElement.style.display =
+								'none';
+						}, 2000 );
+					}
+				}, 500 );
 			} );
+	},
+	presentInViewport( element ) {
+		const rect = element.getBoundingClientRect();
+		return (
+			rect.top >= 0 &&
+			rect.left >= 0 &&
+			rect.bottom <= ( window.innerHeight || document.documentElement.clientHeight ) &&
+			rect.right <= ( window.innerWidth || document.documentElement.clientWidth )
+		);
 	},
 };
 
@@ -166,7 +231,6 @@ const UAGBImageGalleryPagedGrid = {
 		const lightboxSwiper = new Swiper( `${$selector}+.spectra-image-gallery__control-lightbox .spectra-image-gallery__control-lightbox--main`,
 			lightboxSettings
 		)
-		lightboxSwiper.lazy.load();
 		loadLightBoxImages( $scope, lightboxSwiper, count, $attr, thumbnailSwiper );
 		const arrows = $scope?.querySelectorAll( '.spectra-image-gallery__control-arrows--grid' );
 		const dots = $scope?.querySelectorAll( '.spectra-image-gallery__control-dot' );
@@ -231,7 +295,7 @@ const UAGBImageGalleryPagedGrid = {
 
 	getCustomURL( image, $attr ) {
 		const urlValidRegex = new RegExp(
-			'^((http|https)://)(www.)?[a-zA-Z0-9@:%._\\+~#?&//=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%._\\+~#?&//=]*)$'
+			'^((http|https)://)(www.)?[a-zA-Z0-9@:%._\\+~#?&//=\\-]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%._\\+~#?&//=]*)$'
 		);
 		const imageID = parseInt( image.getAttribute( 'data-spectra-gallery-image-id' ) );
 		return urlValidRegex.test( $attr?.customLinks[ imageID ] ) ? $attr.customLinks[ imageID ] : undefined;
@@ -247,7 +311,13 @@ const UAGBImageGalleryPagedGrid = {
 			const imageURL = UAGBImageGalleryPagedGrid.getCustomURL( image, $attr );
 			if ( imageURL ) {
 				image.style.cursor = 'pointer';
+				image.setAttribute( 'tabindex', '0' );
 				image.addEventListener( 'click', () => UAGBImageGalleryPagedGrid.openCustomURL( imageURL ) );
+				image.addEventListener( 'keydown', ( event ) => {
+					if ( 13 === event.keyCode || 32 === event.keyCode ) {
+						UAGBImageGalleryPagedGrid.openCustomURL( imageURL );
+					}
+				} );
 			}
 		} );
 	},
@@ -268,63 +338,101 @@ const UAGBImageGalleryPagedGrid = {
 				if ( data.success === false ) {
 					return;
 				}
-				let element = $scope?.querySelector( '.spectra-image-gallery__layout--isogrid' );
-				if ( ! element ) {
-					element = $scope;
-				}
-				const mediaElements = element.querySelectorAll( '.spectra-image-gallery__media-wrapper--isotope' );
-				const isotope = new Isotope( element, {
-					itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
-					layoutMode: 'fitRows',
-				} );
-				mediaElements.forEach( ( mediaEle ) => {
-					isotope.remove( mediaEle );
-					isotope.layout();
-				} );
-				isotope.insert( UAGBImageGalleryPagedGrid.createElementFromHTML( data.data ) );
-				imagesLoaded( element ).on( 'progress', function () {
-					isotope.layout();
-				} );
-				imagesLoaded( element ).on( 'always', function () {
-					const currentScope = document.querySelector( $selector );
-					loadLightBoxImages( currentScope, lightboxSwiper, parseInt( $obj.page_number ), $attr, thumbnailSwiper );
-				} );
-				if ( $attr.customLinks ) {
-					UAGBImageGalleryPagedGrid.addClickEvents( element, $attr );
-				}
-				if ( parseInt( $obj.page_number ) === 1 ) {
-					arrows.forEach( ( arrow ) => {
-						arrow.disabled = arrow.getAttribute( 'data-direction' ) === 'Prev';
+				setTimeout( function () {
+					let element = $scope?.querySelector( '.spectra-image-gallery__layout--isogrid' );
+					if ( ! element ) {
+						element = $scope;
+					}
+					const mediaElements = element.querySelectorAll( '.spectra-image-gallery__media-wrapper--isotope' );
+					const isotope = new Isotope( element, {
+						itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
+						layoutMode: 'fitRows',
 					} );
-				} else if ( parseInt( $obj.page_number ) === parseInt( $obj.total ) ) {
-					arrows.forEach( ( arrow ) => {
-						arrow.disabled = arrow.getAttribute( 'data-direction' ) === 'Next';
+					mediaElements.forEach( ( mediaEle ) => {
+						isotope.remove( mediaEle );
+						isotope.layout();
 					} );
-				} else {
-					arrows.forEach( ( arrow ) => {
-						arrow.disabled = false;
+					isotope.insert( UAGBImageGalleryPagedGrid.createElementFromHTML( data.data ) );
+					imagesLoaded( element ).on( 'progress', function () {
+						isotope.layout();
 					} );
-				}
-				$scope
-					?.querySelector( '.spectra-image-gallery__control-dot--active' )
-					.classList.toggle( 'spectra-image-gallery__control-dot--active' );
-				const $activeDot = $scope?.querySelectorAll( '.spectra-image-gallery__control-dot' );
-				$activeDot[ parseInt( $obj.page_number ) - 1 ].classList.toggle(
-					'spectra-image-gallery__control-dot--active'
-				);
+					imagesLoaded( element ).on( 'always', function () {
+						const currentScope = document.querySelector( $selector );
+						loadLightBoxImages( currentScope, lightboxSwiper, parseInt( $obj.page_number ), $attr, thumbnailSwiper );
+					} );
+					if ( $attr.customLinks ) {
+						UAGBImageGalleryPagedGrid.addClickEvents( element, $attr );
+					}
+					if ( parseInt( $obj.page_number ) === 1 ) {
+						arrows.forEach( ( arrow ) => {
+							arrow.disabled = arrow.getAttribute( 'data-direction' ) === 'Prev';
+						} );
+					} else if ( parseInt( $obj.page_number ) === parseInt( $obj.total ) ) {
+						arrows.forEach( ( arrow ) => {
+							arrow.disabled = arrow.getAttribute( 'data-direction' ) === 'Next';
+						} );
+					} else {
+						arrows.forEach( ( arrow ) => {
+							arrow.disabled = false;
+						} );
+					}
+					$scope
+						?.querySelector( '.spectra-image-gallery__control-dot--active' )
+						.classList.toggle( 'spectra-image-gallery__control-dot--active' );
+					const $activeDot = $scope?.querySelectorAll( '.spectra-image-gallery__control-dot' );
+					$activeDot[ parseInt( $obj.page_number ) - 1 ].classList.toggle(
+						'spectra-image-gallery__control-dot--active'
+					);
+				}, 500 );
 			} );
 	},
+};
+
+const cycleInLightbox = ( selector, e ) => {
+	// Check if Tab key was pressed
+	if ( e.key === 'Tab' ) {
+		const focusableElements = selector.querySelectorAll( 'button, div[data-role="button"], [href], [tabindex]:not([tabindex="-1"])' );
+		const firstFocusableElement = focusableElements[0];
+		const lastFocusableElement = focusableElements[focusableElements.length - 1];
+		
+		// Get the active element using ownerDocument
+		const activeElement = e.target.ownerDocument.activeElement;
+
+		// Check if Shift + Tab was pressed and if the current active element is the first one
+		if ( e.shiftKey && activeElement === firstFocusableElement ) {
+			e.preventDefault();
+			lastFocusableElement.focus();
+		}
+		// Check if Tab was pressed and if the current active element is the last one
+		else if ( !e.shiftKey && activeElement === lastFocusableElement ) {
+			e.preventDefault();
+			firstFocusableElement.focus();
+		}
+	}
+}
+
+
+// Swiper 9+ has no Lazy module. Load the active lightbox slide's image from its data-src the way
+// Swiper 8's lazy.load() did; Swiper still removes the slide's preloader once the image loads.
+const loadActiveLightboxImage = ( swiperInstance ) => {
+	const image = swiperInstance?.slides?.[ swiperInstance.activeIndex ]?.querySelector( 'img[data-src]' );
+	if ( ! image ) {
+		return;
+	}
+	image.src = image.getAttribute( 'data-src' );
+	image.removeAttribute( 'data-src' );
 };
 
 const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnailSwiper ) => {
 	if ( ! blockScope ) {
 		return;
 	}
+	loadActiveLightboxImage( lightboxSwiper );
 	const pageLimit = attr.paginateLimit;
 	
 	const theBody = document.querySelector( 'body' );
 	const updateCounter = ( curPage ) => {
-		const lightbox = blockScope.nextElementSibling;
+		const lightbox = blockScope?.nextElementSibling;
 		const counter = lightbox.querySelector( '.spectra-image-gallery__control-lightbox--count-page' );
 		if ( counter ) {
 			counter.innerHTML = parseInt( curPage ) + 1;
@@ -337,7 +445,7 @@ const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnai
 		if ( attr.lightboxDisplayCount ) {
 			updateCounter( swiperInstance.activeIndex );
 		}
-		lightboxSwiper.lazy.load();
+		loadActiveLightboxImage( swiperInstance );
 	} )
 	if ( attr.lightboxThumbnails ) {
 		thumbnailSwiper.on( 'activeIndexChange', ( swiperInstance ) => {
@@ -345,14 +453,40 @@ const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnai
 		} );
 
 	}
-	if ( blockScope.nextElementSibling.classList.contains( 'spectra-image-gallery__control-lightbox' ) ) {
-		const lightbox = blockScope.nextElementSibling;
+	const lightbox = blockScope?.nextElementSibling;
+	let lightboxHandlers = {};
+	if ( lightbox && lightbox?.classList.contains( 'spectra-image-gallery__control-lightbox' ) ) {
+		// create a lightbox cycle listeners.
+        const createListeners = () => {
+			const cycleInLightboxWithID = cycleInLightbox.bind( null, lightbox );
+
+			// Function to add the event listener
+			function addEventListener() {
+			  lightbox.addEventListener( 'keydown', cycleInLightboxWithID );
+			}
+
+			// Function to remove the event listener
+			function removeEventListener() {
+			  lightbox.removeEventListener( 'keydown', cycleInLightboxWithID );
+			}
+
+			return { addEventListener, removeEventListener };
+		};
+
+		lightboxHandlers = createListeners();
+
 		lightbox.addEventListener( 'keydown', ( event ) => {
 			if ( 27 === event.keyCode ) {
 				theBody.style.overflow = '';
 				lightbox.style.opacity = 0;
 				setTimeout( () => {
 					lightbox.style.display = 'none';
+					lightboxHandlers.removeEventListener();
+					if ( clickedImageId ) {
+						const clickedImage = document.querySelector( `[data-spectra-gallery-image-id="${clickedImageId}"]` );
+						clickedImage?.focus();  
+						clickedImageId = null;
+					}
 				}, 250 );
 			}
 		} );
@@ -365,6 +499,12 @@ const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnai
 					lightbox.style.opacity = 0;
 					setTimeout( () => {
 						lightbox.style.display = 'none';
+						if ( clickedImageId ) {
+							const clickedImage = document.querySelector( `[data-spectra-gallery-image-id="${clickedImageId}"]` );
+							clickedImage?.focus();  
+							clickedImageId = null;
+						}
+						lightboxHandlers.removeEventListener();
 					}, 250 );
 				} );
 			}
@@ -374,14 +514,11 @@ const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnai
 			lightboxTotal.innerHTML = attr.mediaGallery.length;
 		}
 	}
-	const enableLightbox = ( goTo ) => {
-		if ( ! lightboxSwiper ) {
+	const enableLightbox = ( goTo, clickedImage ) => {
+		if ( ! lightboxSwiper || !lightbox ) {
 			return;
 		}
-		const lightbox = blockScope?.nextElementSibling;
-		if ( ! lightbox ) {
-			return;
-		}
+		clickedImageId = clickedImage.getAttribute( 'data-spectra-gallery-image-id' );
 		lightbox.style.display = '';
 		lightbox.focus();
 		setTimeout( () => {
@@ -389,25 +526,74 @@ const loadLightBoxImages = ( blockScope, lightboxSwiper, pageNum, attr, thumbnai
 		}, 100 );
 		setTimeout( () => {
 			lightbox.style.opacity = 1;
-			theBody.style.overflow = 'hidden';
+			if ( lightbox?.classList.contains( 'spectra-image-gallery__control-lightbox' ) ) {
+				theBody.style.overflow = 'hidden';
+			}
+
+			lightboxHandlers.addEventListener();
+
 		}, 250 );
 	}
 
 	if ( pageNum !== null ) {
 		setTimeout( () => {
-			addClickListeners( blockScope, pageNum, enableLightbox, pageLimit );
+			addClickListeners( blockScope, pageNum, enableLightbox, pageLimit, attr );
 		}, 1000 );
 	} else {
-		addClickListeners( blockScope, null, enableLightbox );
+		addClickListeners( blockScope, null, enableLightbox, null, attr );
 	}
 };
 
-// Common function for adding click event listeners to images
-const addClickListeners = ( $scope, pageNum, enableLightbox, pageLimit )  => {
+const generateUniqueId = ( index ) => `image-${index}-${Date.now()}`;
+
+const addClickListeners = ( $scope, pageNum, enableLightbox, pageLimit, attr )  => {
 	const images = $scope.querySelectorAll( '.spectra-image-gallery__media-wrapper' );
+	const imageUrls = {};
+	if ( 'image' === attr.imageClickEvent ) {
+		const mediaGallery = attr.mediaGallery;
+		mediaGallery.forEach( media => {
+			imageUrls[ media.id ] = media.url;
+		} );
+	}
+
 	images.forEach( ( image, index ) => {
-		const nextImg = pageNum !== null ? index + ( pageNum - 1 ) * pageLimit : index;
 		image.style.cursor = 'pointer';
-		image.addEventListener( 'click', () => enableLightbox( nextImg ) );
+		const uniqueId = generateUniqueId( index );
+		if( 'lightbox' === attr.imageClickEvent ) {
+            image.setAttribute( 'data-spectra-gallery-image-id', uniqueId );
+		};
+        if ( 'image' === attr.imageClickEvent ) { 
+			const imgId = image.getAttribute( 'data-spectra-gallery-image-id' );
+			const imgURL = imageUrls[ imgId ];
+			image.addEventListener( 'click', () => {
+				openImageInWindow( imgURL ); // To avoid opening multiple tab at same when Popup and redirect is enabled.
+			} );
+			image.addEventListener( 'keydown', ( event ) => {
+				if ( 13 === event.keyCode || 32 === event.keyCode ) {
+					openImageInWindow( imgURL );
+				}
+			} );
+		} else {
+			const nextImg = pageNum !== null ? index + ( pageNum - 1 ) * pageLimit : index;
+		    image.addEventListener( 'click', () => enableLightbox( nextImg, image ) );
+		    image.addEventListener( 'keydown', ( event ) => {
+			if ( 13 === event.keyCode || 32 === event.keyCode ) {
+				event.preventDefault();
+				enableLightbox( nextImg, image );
+			}
+		} );
+		}
 	} );
+}
+
+let imageWindow = null;
+const openImageInWindow = ( imageUrl ) => {
+	// Check if the window is already open
+	if ( imageWindow && !imageWindow.closed ) {
+		// If open, focus on the existing window
+		imageWindow.focus();
+	} else {
+		// If not open or closed, open a new window
+		imageWindow = window.open( imageUrl, '_blank' );
+	}
 }

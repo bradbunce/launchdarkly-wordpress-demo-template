@@ -93,14 +93,16 @@ final class FLBuilderAJAX {
 		self::add_action( 'reset_col_widths', 'FLBuilderModel::reset_col_widths', array( 'group_id' ) );
 		self::add_action( 'resize_row_content', 'FLBuilderModel::resize_row_content', array( 'node', 'width' ) );
 		self::add_action( 'save_settings', 'FLBuilderModel::save_settings', array( 'node_id', 'settings' ) );
-		self::add_action( 'verify_settings', 'FLBuilderModel::verify_settings', array( 'settings' ) );
+		self::add_action( 'verify_settings', 'FLBuilderModel::verify_settings', array( 'settings', 'node_id' ) );
 		self::add_action( 'save_layout_settings', 'FLBuilderModel::save_layout_settings', array( 'settings' ) );
+		self::add_action( 'get_post_permalink', 'FLBuilderLayoutPostSettings::ajax_get_permalink' );
 		self::add_action( 'save_global_settings', 'FLBuilderModel::save_global_settings', array( 'settings' ) );
 		self::add_action( 'save_color_presets', 'FLBuilderModel::save_color_presets', array( 'presets' ) );
 		self::add_action( 'duplicate_post', 'FLBuilderModel::duplicate_post' );
 		self::add_action( 'duplicate_wpml_layout', 'FLBuilderModel::duplicate_wpml_layout', array( 'original_post_id', 'post_id' ) );
 		self::add_action( 'apply_user_template', 'FLBuilderModel::apply_user_template', array( 'template_id', 'append' ) );
 		self::add_action( 'apply_template', 'FLBuilderModel::apply_template', array( 'template_id', 'append' ) );
+		self::add_action( 'apply_module_alias', 'FLBuilderModel::apply_module_alias', array( 'node_id', 'alias', 'settings' ) );
 		self::add_action( 'save_layout', 'FLBuilderModel::save_layout', array( 'publish', 'exit' ) );
 		self::add_action( 'save_draft', 'FLBuilderModel::save_draft' );
 		self::add_action( 'clear_draft_layout', 'FLBuilderModel::clear_draft_layout' );
@@ -120,6 +122,7 @@ final class FLBuilderAJAX {
 		self::add_action( 'copy_col', 'FLBuilderAJAXLayout::copy_col', array( 'node_id', 'settings', 'settings_id' ) );
 		self::add_action( 'render_new_module', 'FLBuilderAJAXLayout::render_new_module', array( 'parent_id', 'position', 'type', 'alias', 'template_id', 'template_type' ) );
 		self::add_action( 'copy_module', 'FLBuilderAJAXLayout::copy_module', array( 'node_id', 'settings' ) );
+		self::add_action( 'unlink_global_node', 'FLBuilderAJAXLayout::unlink_global_node', array( 'node_id' ) );
 
 		// FLBuilderUISettingsForms
 		self::add_action( 'render_legacy_settings', 'FLBuilderUISettingsForms::render_legacy_settings', array( 'data', 'form', 'group', 'lightbox' ) );
@@ -148,7 +151,10 @@ final class FLBuilderAJAX {
 		self::add_action( 'get_autosuggest_values', 'FLBuilderAutoSuggest::get_values', array( 'fields' ) );
 
 		self::add_action( 'save_browser_stats', 'FLBuilderUsage::browser_stats', array( 'browser_data' ) );
-		//	self::add_action( 'clear_cache_for_layout', 'FLBuilderAJAXLayout::refresh_layout_cache' );
+		//  self::add_action( 'clear_cache_for_layout', 'FLBuilderAJAXLayout::refresh_layout_cache' );
+
+		// FLBuilderDynamicGlobal
+		self::add_action( 'get_dynamic_node_tabs', 'FLBuilderDynamicGlobal::get_dynamic_node_tabs', array( 'node_id' ) );
 	}
 
 	/**
@@ -245,7 +251,11 @@ final class FLBuilderAJAX {
 		 * Set header for JSON if headers have not been sent.
 		 */
 		if ( ! headers_sent() ) {
-			header( 'Content-Type:text/plain' );
+			header( 'Content-Type: application/json' );
+		}
+
+		if ( is_array( $result ) && ! empty( $result ) && 'fl_builder_autosuggest' !== $action['action'] && get_transient( 'fl_debug_mode' ) ) {
+			$result['mem_usage'] = $action['action'] . ' - ' . FLBuilderUtils::formatbytes( memory_get_peak_usage( true ) );
 		}
 
 		// JSON encode the result.

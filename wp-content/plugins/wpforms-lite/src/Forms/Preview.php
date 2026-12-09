@@ -19,6 +19,24 @@ class Preview {
 	public $form_data;
 
 	/**
+	 * Post type.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var string
+	 */
+	private $post_type;
+
+	/**
+	 * Whether this is a form template.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var bool
+	 */
+	private $is_form_template;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.5.1
@@ -39,7 +57,7 @@ class Preview {
 	 *
 	 * @return bool
 	 */
-	public function is_preview_page() {
+	public function is_preview_page(): bool {
 
 		// Only proceed for the form preview page.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -47,7 +65,7 @@ class Preview {
 			return false;
 		}
 
-		// Check for logged-in user with correct capabilities.
+		// Only logged-in users can access the preview page.
 		if ( ! is_user_logged_in() ) {
 			return false;
 		}
@@ -55,12 +73,19 @@ class Preview {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$form_id = absint( $_GET['wpforms_form_preview'] );
 
+		// Make sure the user is allowed to preview the form.
 		if ( ! wpforms_current_user_can( 'view_form_single', $form_id ) ) {
 			return false;
 		}
 
 		// Fetch form details.
-		$this->form_data = wpforms()->get( 'form' )->get( $form_id, [ 'content_only' => true ] );
+		$this->form_data = wpforms()->obj( 'form' )->get( $form_id, [ 'content_only' => true ] );
+
+		// Get the post type for preview item.
+		$this->post_type = get_post_type( $form_id );
+
+		// Check if this is a form template.
+		$this->is_form_template = $this->post_type === 'wpforms-template';
 
 		// Check valid form was found.
 		if ( empty( $this->form_data ) || empty( $this->form_data['id'] ) ) {
@@ -78,6 +103,7 @@ class Preview {
 	public function hooks() {
 
 		add_filter( 'wpforms_frontend_assets_header_force_load', '__return_true' );
+		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 		add_action( 'pre_get_posts', [ $this, 'pre_get_posts' ] );
 		add_filter( 'the_title', [ $this, 'the_title' ], 100, 1 );
 		add_filter( 'the_content', [ $this, 'the_content' ], 999 );
@@ -86,6 +112,24 @@ class Preview {
 		add_filter( 'frontpage_template_hierarchy', [ $this, 'force_page_template_hierarchy' ] );
 		add_filter( 'wpforms_smarttags_process_page_title_value', [ $this, 'smart_tags_process_page_title_value' ], 10, 5 );
 		add_filter( 'post_thumbnail_html', '__return_empty_string' );
+	}
+
+	/**
+	 * Enqueue additional form preview styles.
+	 *
+	 * @since 1.8.8
+	 */
+	public function enqueue_assets() {
+
+		$min = wpforms_get_min_suffix();
+
+		// Enqueue the form preview styles.
+		wp_enqueue_style(
+			'wpforms-preview',
+			WPFORMS_PLUGIN_URL . "assets/css/frontend/wpforms-form-preview{$min}.css",
+			[],
+			WPFORMS_VERSION
+		);
 	}
 
 	/**
@@ -103,7 +147,7 @@ class Preview {
 		}
 
 		$query->set( 'page_id', '' );
-		$query->set( 'post_type', 'wpforms' );
+		$query->set( 'post_type', $this->post_type ?? 'wpforms' );
 		$query->set( 'post__in', empty( $this->form_data['id'] ) ? [] : [ (int) $this->form_data['id'] ] );
 		$query->set( 'posts_per_page', 1 );
 
@@ -125,14 +169,21 @@ class Preview {
 	 */
 	public function the_title( $title ) {
 
-		if ( in_the_loop() ) {
-			$title = sprintf( /* translators: %s - form name. */
-				esc_html__( '%s Preview', 'wpforms-lite' ),
-				! empty( $this->form_data['settings']['form_title'] ) ? sanitize_text_field( $this->form_data['settings']['form_title'] ) : esc_html__( 'Form', 'wpforms-lite' )
+		if ( ! in_the_loop() ) {
+			return $title;
+		}
+
+		if ( $this->is_form_template ) {
+			return sprintf( /* translators: %s - form name. */
+				esc_html__( '%s Template Preview', 'wpforms-lite' ),
+				! empty( $this->form_data['settings']['form_title'] ) ? sanitize_text_field( $this->form_data['settings']['form_title'] ) : esc_html__( 'Form Template', 'wpforms-lite' )
 			);
 		}
 
-		return $title;
+		return sprintf( /* translators: %s - form name. */
+			esc_html__( '%s Preview', 'wpforms-lite' ),
+			! empty( $this->form_data['settings']['form_title'] ) ? sanitize_text_field( $this->form_data['settings']['form_title'] ) : esc_html__( 'Form', 'wpforms-lite' )
+		);
 	}
 
 	/**
@@ -152,23 +203,76 @@ class Preview {
 			return '';
 		}
 
-		$links = [];
+		$links = $this->get_preview_links();
 
-		if ( wpforms_current_user_can( 'edit_form_single', $this->form_data['id'] ) ) {
-			$links[] = [
-				'url'  => esc_url(
-					add_query_arg(
-						[
-							'page'    => 'wpforms-builder',
-							'view'    => 'fields',
-							'form_id' => absint( $this->form_data['id'] ),
-						],
-						admin_url( 'admin.php' )
-					)
-				),
-				'text' => esc_html__( 'Edit Form', 'wpforms-lite' ),
-			];
+		$content = '';
+
+		$content .= $this->add_preview_notice();
+
+		$content .= '<div class="wpforms-preview-notice-box">';
+
+		$content .= '<p>';
+		$content .= $this->is_form_template ?
+			esc_html__( 'This is a preview of the latest saved revision of your form template. If this preview does not match your template, save your changes and then refresh this page. This template preview is not publicly accessible.', 'wpforms-lite' ) :
+			esc_html__( 'This is a preview of the latest saved revision of your form. If this preview does not match your form, save your changes and then refresh this page. This form preview is not publicly accessible.', 'wpforms-lite' );
+
+		$content .= ' ';
+		$content .= sprintf(
+			wp_kses(
+				/* translators: %s - WPForms doc link. */
+				__( 'For form testing tips, <a href="%s" target="_blank" rel="noopener noreferrer">check out our complete guide</a>!', 'wpforms-lite' ),
+				[
+					'a' => [
+						'href'   => [],
+						'target' => [],
+						'rel'    => [],
+					],
+				]
+			),
+			esc_url(
+				wpforms_utm_link(
+					'https://wpforms.com/docs/how-to-properly-test-your-wordpress-forms-before-launching-checklist/',
+					$this->is_form_template ? 'Form Template Preview' : 'Form Preview',
+					'Form Testing Tips Documentation'
+				)
+			)
+		);
+		$content .= '</p>';
+
+		if ( ! empty( $links ) ) {
+			$content .= '<p class="wpforms-preview-notice-links">';
+
+			foreach ( $links as $key => $link ) {
+				$link_class = empty( $link['class'] ) ? '' : ' class="' . esc_attr( $link['class'] ) . '"';
+				$content   .= '<a href="' . $link['url'] . '"' . $link_class . '>' . $link['text'] . '</a>';
+				$l          = array_keys( $links );
+
+				if ( end( $l ) !== $key ) {
+					$content .= '<span class="wpforms-preview-notice-separator">|</span>';
+				}
+			}
+
+			$content .= '</p>';
 		}
+
+		$content .= '</div>';
+
+		$content .= do_shortcode( '[wpforms id="' . absint( $this->form_data['id'] ) . '"]' );
+
+		return $content;
+	}
+
+	/**
+	 * Get the links shown above the previewed form.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @return array
+	 */
+	private function get_preview_links(): array {
+
+		$admin_url = admin_url( 'admin.php' );
+		$links     = $this->get_edit_links( $admin_url );
 
 		if ( wpforms()->is_pro() && wpforms_current_user_can( 'view_entries_form_single', $this->form_data['id'] ) ) {
 			$links[] = [
@@ -179,60 +283,122 @@ class Preview {
 							'view'    => 'list',
 							'form_id' => absint( $this->form_data['id'] ),
 						],
-						admin_url( 'admin.php' )
+						$admin_url
 					)
 				),
 				'text' => esc_html__( 'View Entries', 'wpforms-lite' ),
 			];
 		}
 
+		if (
+			! $this->is_form_template &&
+			wpforms_current_user_can( wpforms_get_capability_manage_options(), $this->form_data['id'] ) &&
+			wpforms()->obj( 'payment' )->get_by( 'form_id', $this->form_data['id'] )
+		) {
+				$links[] = [
+					'url'  => esc_url(
+						add_query_arg(
+							[
+								'page'    => 'wpforms-payments',
+								'form_id' => absint( $this->form_data['id'] ),
+							],
+							$admin_url
+						)
+					),
+					'text' => esc_html__( 'View Payments', 'wpforms-lite' ),
+				];
+		}
+
 		if ( ! empty( $_GET['new_window'] ) ) { // phpcs:ignore
 			$links[] = [
 				'url'  => 'javascript:window.close();',
-				'text' => esc_html__( 'Close this window', 'wpforms-lite' ),
+				'text' => esc_html__( 'Close this Tab', 'wpforms-lite' ),
 			];
 		}
 
-		$content  = '<p>';
-		$content .= esc_html__( 'This is a preview of the latest saved revision of your form. If this preview does not match your form, save your changes and then refresh this page. This form preview is not publicly accessible.', 'wpforms-lite' );
+		return $links;
+	}
 
-		if ( ! empty( $links ) ) {
-			$content .= '<br>';
-			$content .= '<span class="wpforms-preview-notice-links">';
+	/**
+	 * Get the links of a user who can edit the form: the builder and, when supported, the themes editor.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param string $admin_url Admin URL.
+	 *
+	 * @return array
+	 */
+	private function get_edit_links( string $admin_url ): array {
 
-			foreach ( $links as $key => $link ) {
-				$content .= '<a href="' . $link['url'] . '">' . $link['text'] . '</a>';
-				$l        = array_keys( $links );
-
-				if ( end( $l ) !== $key ) {
-					$content .= ' <span style="display:inline-block;margin:0 6px;opacity: 0.5">|</span> ';
-				}
-			}
-
-			$content .= '</span>';
+		if ( ! wpforms_current_user_can( 'edit_form_single', $this->form_data['id'] ) ) {
+			return [];
 		}
-		$content .= '</p>';
 
-		$content .= '<p>';
+		$links = [
+			[
+				'url'  => esc_url(
+					add_query_arg(
+						[
+							'page'    => 'wpforms-builder',
+							'view'    => 'fields',
+							'form_id' => absint( $this->form_data['id'] ),
+						],
+						$admin_url
+					)
+				),
+				'text' => $this->is_form_template ? esc_html__( 'Edit Form Template', 'wpforms-lite' ) : esc_html__( 'Edit Form', 'wpforms-lite' ),
+			],
+		];
+
+		$themes_editor = wpforms()->obj( 'themes_editor' );
+
+		if ( $themes_editor && $themes_editor->is_form_supported( $this->form_data ) ) {
+			$links[] = [
+				'url'   => '#',
+				'class' => 'wpforms-themes-editor-link',
+				'text'  => esc_html__( 'Edit Theme', 'wpforms-lite' ),
+			];
+		}
+
+		return $links;
+	}
+
+	/**
+	 * Add preview notice.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @return string HTML content.
+	 */
+	private function add_preview_notice(): string {
+
+		if ( ! $this->is_form_template ) {
+			return '';
+		}
+
+		$content  = '<div class="wpforms-preview-notice">';
 		$content .= sprintf(
-			wp_kses(
-				/* translators: %s - WPForms doc link. */
-				__( 'For form testing tips, check out our <a href="%s" target="_blank" rel="noopener noreferrer">complete guide!</a>', 'wpforms-lite' ),
-				[
-					'a' => [
-						'href'   => [],
-						'target' => [],
-						'rel'    => [],
-					],
-				]
-			),
-			esc_url( wpforms_utm_link( 'https://wpforms.com/docs/how-to-properly-test-your-wordpress-forms-before-launching-checklist/', 'Form Preview', 'Form Testing Tips Documentation' ) )
+			'<strong>%s</strong> %s',
+			esc_html__( 'Heads up!', 'wpforms-lite' ),
+			esc_html__( 'You\'re viewing a preview of a form template.', 'wpforms-lite' )
 		);
-		$content .= '</p>';
 
-		$content .= do_shortcode( '[wpforms id="' . absint( $this->form_data['id'] ) . '"]' );
+		if ( wpforms()->is_pro() ) {
+			/** This filter is documented in wpforms/src/Pro/Tasks/Actions/PurgeTemplateEntryTask.php */
+			$delay = (int) apply_filters( 'wpforms_pro_tasks_actions_purge_template_entry_task_delay', DAY_IN_SECONDS ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
-		return $content;
+			$message = sprintf( /* translators: %s - time period, e.g. 24 hours. */
+				__( 'Entries are automatically deleted after %s.', 'wpforms-lite' ),
+				// The `- 1` hack is to avoid the "1 day" message in favor of "24 hours".
+				human_time_diff( time(), time() + $delay - 1 )
+			);
+
+			$content .= sprintf( '<p>%s</p>', esc_html( $message ) );
+		}
+
+		$content .= '</div>';
+
+		return wp_kses_post( $content );
 	}
 
 	/**
@@ -268,20 +434,5 @@ class Preview {
 			esc_html__( '%s Preview', 'wpforms-lite' ),
 			! empty( $form_data['settings']['form_title'] ) ? sanitize_text_field( $form_data['settings']['form_title'] ) : esc_html__( 'Form', 'wpforms-lite' )
 		);
-	}
-
-	/**
-	 * Force page template types.
-	 *
-	 * @since 1.5.1
-	 * @deprecated 1.7.2
-	 *
-	 * @return string
-	 */
-	public function template_include() {
-
-		_deprecated_function( __METHOD__, '1.7.2 of the WPForms plugin' );
-
-		return locate_template( [ 'page.php', 'single.php', 'index.php' ] );
 	}
 }

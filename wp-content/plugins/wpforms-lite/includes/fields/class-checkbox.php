@@ -1,5 +1,9 @@
 <?php
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /**
  * Checkbox field.
  *
@@ -47,6 +51,10 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			],
 		];
 
+		$this->default_settings = [
+			'choices' => $this->defaults,
+		];
+
 		$this->hooks();
 	}
 
@@ -59,59 +67,47 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 
 		// Customize HTML field values.
 		add_filter( 'wpforms_html_field_value', [ $this, 'field_html_value' ], 10, 4 );
+		add_filter( "wpforms_{$this->type}_field_html_value_images", [ $this, 'field_html_value_images' ], 10, 3 );
 
 		// Define additional field properties.
 		add_filter( 'wpforms_field_properties_checkbox', [ $this, 'field_properties' ], 5, 3 );
 
 		// This field requires fieldset+legend instead of the field label.
 		add_filter( "wpforms_frontend_modern_is_field_requires_fieldset_{$this->type}", '__return_true', PHP_INT_MAX, 2 );
+
+		// Handle export of the Other choice.
+		add_filter( 'wpforms_pro_admin_entries_export_ajax_get_entry_fields_data_field', [ $this, 'prepare_field_for_export' ], 10, 1 );
 	}
 
 	/**
-	 * Return images, if any, for HTML supported values.
+	 * Adjust builder preview container classes.
 	 *
-	 * @since 1.4.5
+	 * Adds size-{small|medium|large} to the Checkbox field container in the Builder
+	 * when the "Add Other Choice" option is enabled.
 	 *
-	 * @param string $value     Field value.
-	 * @param array  $field     Field settings.
-	 * @param array  $form_data Form data and settings.
-	 * @param string $context   Value display context.
+	 * @since 2.0.3
+	 *
+	 * @param string $css   Existing class string.
+	 * @param array  $field Field data and settings.
 	 *
 	 * @return string
 	 */
-	public function field_html_value( $value, $field, $form_data = [], $context = '' ) {
+	public function preview_field_class( $css, $field ): string {
 
-		// Only use HTML formatting for checkbox fields, with image choices
-		// enabled, and exclude the entry table display. Lastly, provides a
-		// filter to disable fancy display.
-		if (
-			! empty( $field['value'] ) &&
-			$this->type === $field['type'] &&
-			! empty( $field['images'] ) &&
-			'entry-table' !== $context &&
-			apply_filters( 'wpforms_checkbox_field_html_value_images', true, $context )
-		) {
+		$css = (string) $css;
+		$css = parent::preview_field_class( $css, $field );
 
-			$items  = [];
-			$values = explode( "\n", $field['value'] );
-
-			foreach ( $values as $key => $val ) {
-
-				if ( ! empty( $field['images'][ $key ] ) ) {
-					$items[] = sprintf(
-						'<span style="max-width:200px;display:block;margin:0 0 5px 0;"><img src="%s" style="max-width:100%%;display:block;margin:0;"></span>%s',
-						esc_url( $field['images'][ $key ] ),
-						$val
-					);
-				} else {
-					$items[] = $val;
-				}
-			}
-
-			return implode( '<br><br>', $items );
+		if ( $field['type'] !== $this->type ) {
+			return $css;
 		}
 
-		return $value;
+		// Apply a size class to the field container when Other Choice is enabled.
+		if ( $this->has_other_choice( $field ) ) {
+			$size = ! empty( $field['other_size'] ) ? sanitize_html_class( $field['other_size'] ) : 'medium';
+			$css .= ' size-' . $size;
+		}
+
+		return $css;
 	}
 
 	/**
@@ -125,11 +121,11 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 	 *
 	 * @return array
 	 */
-	public function field_properties( $properties, $field, $form_data ) {
+	public function field_properties( $properties, $field, $form_data ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.MaxExceeded
 
 		// Define data.
 		$form_id  = absint( $form_data['id'] );
-		$field_id = absint( $field['id'] );
+		$field_id = wpforms_validate_field_id( $field['id'] );
 		$choices  = $field['choices'];
 		$dynamic  = wpforms_get_field_dynamic_choices( $field, $form_id, $form_data );
 
@@ -138,8 +134,8 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			$field['show_values'] = true;
 		}
 
-		// Remove primary input.
-		unset( $properties['inputs']['primary'] );
+		// Remove primary input, unset for attribute for label.
+		unset( $properties['inputs']['primary'], $properties['label']['attr']['for'] );
 
 		// Set input container (ul) properties.
 		$properties['input_container'] = [
@@ -149,8 +145,9 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			'id'    => "wpforms-{$form_id}-field_{$field_id}",
 		];
 
-		$field['choice_limit'] = empty( $field['choice_limit'] ) ? 0 : (int) $field['choice_limit'];
-		if ( $field['choice_limit'] > 0 ) {
+		$is_choice_limit_set = ! empty( $field['choice_limit'] ) && (int) $field['choice_limit'] > 0;
+
+		if ( $is_choice_limit_set ) {
 			$properties['input_container']['data']['choice-limit'] = $field['choice_limit'];
 		}
 
@@ -174,10 +171,19 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 				}
 			}
 
+			// Check if this is the "Other" choice.
+			$is_other_choice = isset( $choice['other'] ) && (bool) $choice['other'] === true;
+
+			$container_classes = [ "choice-{$key}", "depth-{$depth}" ];
+
+			if ( $is_other_choice ) {
+				$container_classes[] = 'wpforms-other-choice';
+			}
+
 			$properties['inputs'][ $key ] = [
 				'container'  => [
 					'attr'  => [],
-					'class' => [ "choice-{$key}", "depth-{$depth}" ],
+					'class' => $container_classes,
 					'data'  => [],
 					'id'    => '',
 				],
@@ -195,7 +201,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 					'value' => $value,
 				],
 				'class'      => [],
-				'data'       => [],
+				'data'       => $is_other_choice ? [ 'other-choice' => 'true' ] : [],
 				'id'         => "wpforms-{$form_id}-field_{$field_id}_{$key}",
 				'icon'       => isset( $choice['icon'] ) ? $choice['icon'] : '',
 				'icon_style' => isset( $choice['icon_style'] ) ? $choice['icon_style'] : '',
@@ -205,7 +211,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			];
 
 			// Rule for validator only if needed.
-			if ( $field['choice_limit'] > 0 ) {
+			if ( $is_choice_limit_set ) {
 				$properties['inputs'][ $key ]['data']['rule-check-limit'] = 'true';
 			}
 		}
@@ -229,7 +235,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 				}
 			}
 		} elseif ( ! $dynamic && ! empty( $field['choices_icons'] ) ) {
-			$properties = wpforms()->get( 'icon_choices' )->field_properties( $properties, $field );
+			$properties = wpforms()->obj( 'icon_choices' )->field_properties( $properties, $field );
 		}
 
 		// Custom properties for disclaimer format display.
@@ -276,8 +282,30 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 		// Choices.
 		$this->field_option( 'choices', $field );
 
+		// AI Feature.
+		$this->field_option(
+			'ai_modal_button',
+			$field,
+			[
+				'value' => esc_html__( 'Generate Choices', 'wpforms-lite' ),
+				'type'  => 'choices',
+			]
+		);
+
+		// Add Other Choice.
+		$this->field_option( 'choices_other', $field );
+
+		// Other Field Size for "Other" input.
+		$this->field_option( 'other_size', $field );
+
+		// Other Placeholder for "Other" input.
+		$this->field_option( 'other_placeholder', $field );
+
 		// Choices Images.
 		$this->field_option( 'choices_images', $field );
+
+		// Hide Choices Images.
+		$this->field_option( 'choices_images_hide', $field );
 
 		// Choices Images Style (theme).
 		$this->field_option( 'choices_images_style', $field );
@@ -369,36 +397,9 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 		$this->field_option( 'input_columns', $field );
 
 		// Choice Limit.
-		$field['choice_limit'] = empty( $field['choice_limit'] ) ? 0 : (int) $field['choice_limit'];
-		$this->field_element(
-			'row',
-			$field,
-			[
-				'slug'    => 'choice_limit',
-				'content' =>
-					$this->field_element(
-						'label',
-						$field,
-						[
-							'slug'    => 'choice_limit',
-							'value'   => esc_html__( 'Choice Limit', 'wpforms-lite' ),
-							'tooltip' => esc_html__( 'Limit the number of checkboxes a user can select. Leave empty for unlimited.', 'wpforms-lite' ),
-						],
-						false
-					) . $this->field_element(
-						'text',
-						$field,
-						[
-							'slug'  => 'choice_limit',
-							'value' => $field['choice_limit'] > 0 ? $field['choice_limit'] : '',
-							'type'  => 'number',
-						],
-						false
-					),
-			]
-		);
+		$this->field_option( 'choice_limit', $field );
 
-			// Dynamic choice auto-populating toggle.
+		// Dynamic choice auto-populating toggle.
 		$this->field_option( 'dynamic_choices', $field );
 
 		// Dynamic choice source.
@@ -476,8 +477,8 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 	 */
 	public function field_display( $field, $deprecated, $form_data ) {
 
-		$using_image_choices = empty( $field['dynamic_choices'] ) && ! empty( $field['choices_images'] );
-		$using_icon_choices  = empty( $field['dynamic_choices'] ) && empty( $field['choices_images'] ) && ! empty( $field['choices_icons'] );
+		$using_image_choices = $this->is_image_choices( $field );
+		$using_icon_choices  = $this->is_icon_choices( $field );
 
 		// Define data.
 		$container = $field['properties']['input_container'];
@@ -516,12 +517,15 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			wpforms_html_attributes( $container['id'], $container['class'], $container['data'], $container['attr'] )
 		);
 
+		$other_input_html = '';
+
 			foreach ( $choices as $key => $choice ) {
+				$label = $this->get_choices_label( $choice['label']['text'] ?? '', $key, $field );
 
 				if ( wpforms_is_amp() && ( $using_image_choices || $using_icon_choices ) ) {
 					$choice['container']['attr']['[class]'] = sprintf(
 						'%s + ( %s[%s] ? " wpforms-selected" : "")',
-						wp_json_encode( implode( ' ', $choice['container']['class'] ) ),
+						wp_json_encode( wpforms_sanitize_classes( $choice['container']['class'], is_array( $choice['container']['class'] ) ) ),
 						$amp_state_id,
 						wp_json_encode( $choice['id'] )
 					);
@@ -559,6 +563,9 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 							);
 							$choice['label']['attr']['role'] = 'button';
 						}
+						if ( is_array( $choice['label']['class'] ) && wpforms_is_empty_string( $label ) ) {
+							$choice['label']['class'][] = 'wpforms-field-label-inline-empty';
+						}
 
 						// Image choices.
 						printf(
@@ -566,14 +573,18 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 							wpforms_html_attributes( $choice['label']['id'], $choice['label']['class'], $choice['label']['data'], $choice['label']['attr'] )
 						);
 
+							echo '<span class="wpforms-image-choices-image">';
+
 							if ( ! empty( $choice['image'] ) ) {
 								printf(
-									'<span class="wpforms-image-choices-image"><img src="%s" alt="%s"%s></span>',
+									'<img src="%s" alt="%s"%s>',
 									esc_url( $choice['image'] ),
-									esc_attr( $choice['label']['text'] ),
-									! empty( $choice['label']['text'] ) ? ' title="' . esc_attr( $choice['label']['text'] ) . '"' : ''
+									esc_attr( $label ),
+									! empty( $label ) ? ' title="' . esc_attr( $label ) . '"' : ''
 								);
 							}
+
+							echo '</span>';
 
 							if ( $field['choices_images_style'] === 'none' ) {
 								echo '<br>';
@@ -596,7 +607,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 								checked( '1', $choice['default'], false )
 							);
 
-							echo '<span class="wpforms-image-choices-label">' . wp_kses_post( $choice['label']['text'] ) . '</span>';
+							echo '<span class="wpforms-image-choices-label">' . wp_kses_post( $label ) . '</span>';
 
 						echo '</label>';
 
@@ -614,7 +625,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 						}
 
 						// Icon Choices.
-						wpforms()->get( 'icon_choices' )->field_display( $field, $choice, 'checkbox' );
+						wpforms()->obj( 'icon_choices' )->field_display( $field, $choice, 'checkbox' );
 
 					} else {
 
@@ -629,7 +640,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 						printf(
 							'<label %s>%s%s</label>',
 							wpforms_html_attributes( $choice['label']['id'], $choice['label']['class'], $choice['label']['data'], $choice['label']['attr'] ),
-							wp_kses_post( $choice['label']['text'] ),
+							wp_kses_post( $label ),
 							wp_kses(
 								$required,
 								[
@@ -641,10 +652,18 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 						);
 					}
 
+					// Capture the text field for "Other" choice to render separately below the list.
+					$other_input_html = $this->render_other_input( $field, $choice, (string) $key, $label, $form_data );
+
 				echo '</li>';
 			}
 
 		echo '</ul>';
+
+		// Render the captured "Other" input separately, under the list of options.
+		if ( ! empty( $other_input_html ) ) {
+			echo $other_input_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
 	}
 
 	/**
@@ -653,27 +672,29 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 	 * @since 1.5.2
 	 *
 	 * @param int   $field_id     Field ID.
-	 * @param array $field_submit Submitted field value (selected option).
+	 * @param array $field_submit Submitted field value (raw data).
 	 * @param array $form_data    Form data.
 	 */
 	public function validate( $field_id, $field_submit, $form_data ) {
 
-		$field = $form_data['fields'][ $field_id ];
+		$field_id = (int) $field_id;
+		$field    = $form_data['fields'][ $field_id ];
 
 		// Skip validation if field is dynamic and choices are empty.
 		if ( $this->is_dynamic_choices_empty( $field, $form_data ) ) {
 			return;
 		}
 
-		$field_submit  = (array) $field_submit;
-		$choice_limit  = empty( $form_data['fields'][ $field_id ]['choice_limit'] ) ? 0 : (int) $form_data['fields'][ $field_id ]['choice_limit'];
-		$count_choices = count( $field_submit );
-
-		if ( $choice_limit > 0 && $count_choices > $choice_limit ) {
-			// Generating the error.
-			$error = wpforms_setting( 'validation-check-limit', esc_html__( 'You have exceeded the number of allowed selections: {#}.', 'wpforms-lite' ) );
-			$error = str_replace( '{#}', $choice_limit, $error );
+		if ( ! is_array( $field_submit ) ) {
+			$field_submit = wpforms_is_empty_string( $field_submit ) ? [] : (array) $field_submit;
 		}
+
+		// The standalone Other text input is not a selection and must not count toward the limit.
+		$choice_submit = $field_submit;
+
+		unset( $choice_submit['other'] );
+
+		$this->validate_field_choice_limit( $field_id, $choice_submit, $form_data );
 
 		// Basic required check - If field is marked as required, check for entry data.
 		if (
@@ -690,8 +711,322 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 		}
 
 		if ( ! empty( $error ) ) {
-			wpforms()->process->errors[ $form_data['id'] ][ $field_id ] = $error;
+			wpforms()->obj( 'process' )->errors[ $form_data['id'] ][ $field_id ] = $error;
 		}
+
+		$this->validate_other_choice_value( $field_id, $field_submit, $form_data );
+		$this->validate_choices_allowlist( $field_id, $field_submit, $form_data );
+	}
+
+	/**
+	 * Render the "Other" text input field.
+	 *
+	 * Generates HTML for the text input that allows users to enter custom text
+	 * when the "Other" choice is selected.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array  $field     Field data and settings.
+	 * @param array  $choice    Current choice data.
+	 * @param string $key       Choice key.
+	 * @param string $label     Choice label.
+	 * @param array  $form_data Form data and settings.
+	 *
+	 * @return string HTML for the Other input field, or empty string if not applicable.
+	 */
+	private function render_other_input( array $field, array $choice, string $key, string $label, array $form_data ): string {
+
+		if ( empty( $choice['data']['other-choice'] ) ) {
+			return '';
+		}
+
+		$default_value = '';
+		$size          = ! empty( $field['other_size'] ) ? sanitize_html_class( $field['other_size'] ) : 'medium';
+		$size_class    = 'wpforms-field-' . $size;
+
+		// Do not hide the Other input if this choice is set as default.
+		$hidden_class = ! empty( $choice['default'] ) ? '' : ' wpforms-hidden';
+
+		if ( isset( $field['choices'][ $key ]['value'] ) && $field['choices'][ $key ]['value'] !== '' ) {
+			$default_value = $field['choices'][ $key ]['value'];
+		}
+
+		/**
+		 * Filters the default value of the Other choice input for checkbox fields.
+		 *
+		 * This filter allows modifying what value should be prefilled for the Other choice input.
+		 *
+		 * @since 2.0.3
+		 *
+		 * @param string $default_value Default value for the "Other" choice input.
+		 * @param array  $field         Field data and settings.
+		 * @param string $label         Choice label.
+		 */
+		$default_value = apply_filters( 'wpforms_field_checkbox_other_choice_default_value', $default_value, $field, $label );
+
+		$other_atts = [
+			'name'  => "wpforms[fields][{$field['id']}][other]",
+			'value' => $default_value,
+		];
+
+		if ( empty( $choice['default'] ) ) {
+			$other_atts['disabled'] = 'disabled';
+		}
+
+		if ( ! empty( $field['other_placeholder'] ) ) {
+			$other_atts['placeholder'] = $field['other_placeholder'];
+		}
+
+		// A read-only field strips the required flag on save; mirror that on the Other input.
+		$is_required = empty( $field['read_only'] );
+
+		return sprintf(
+			'<input type="text" %s%s>',
+			wpforms_html_attributes(
+				"wpforms-{$form_data['id']}-field_{$field['id']}_other",
+				[ 'wpforms-other-input', $is_required ? 'wpforms-field-required' : '', $size_class, $hidden_class ],
+				[],
+				$other_atts
+			),
+			$is_required ? ' required' : ''
+		);
+	}
+
+	/**
+	 * Format the "Other" option data for storage.
+	 *
+	 * Processes the custom text entered for the Other choice and adds it to the
+	 * field data with proper formatting.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array  &$data               Field data array (passed by reference).
+	 * @param array  $field               Field settings.
+	 * @param string $other_submitted_raw Raw submitted Other value.
+	 */
+	private function format_other_option( array &$data, array $field, string $other_submitted_raw ): void {
+
+		$other_choice = $this->find_other_choice( $field );
+
+		if ( $other_choice === null || wpforms_is_empty_string( $other_submitted_raw ) ) {
+			return;
+		}
+
+		$other_value = sanitize_text_field( $other_submitted_raw );
+		$other_label = $other_choice['label'];
+
+		$data['is_other']    = true;
+		$data['other_label'] = $other_label;
+		$data['other_value'] = $other_value;
+
+		$data['value'] = $this->build_value_with_other( $data['value'], $other_label, $other_value );
+	}
+
+	/**
+	 * Build the final value string including the formatted Other choice.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param string $current_value Current value string.
+	 * @param string $other_label   Other choice label.
+	 * @param string $other_value   Submitted Other value.
+	 *
+	 * @return string
+	 */
+	private function build_value_with_other( string $current_value, string $other_label, string $other_value ): string {
+
+		$formatted_other = $this->format_other_label_value( $other_label, $other_value );
+
+		if ( wpforms_is_empty_string( $current_value ) ) {
+			return $formatted_other;
+		}
+
+		$value_parts = array_filter(
+			explode( "\n", $current_value ),
+			static function ( $part ) use ( $other_label ) {
+
+				return trim( $part ) !== $other_label;
+			}
+		);
+
+		$value_parts[] = $formatted_other;
+
+		return implode( "\n", $value_parts );
+	}
+
+	/**
+	 * Format the Other label and value into a single string.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param string $label Other choice label.
+	 * @param string $value Submitted value.
+	 *
+	 * @return string
+	 */
+	private function format_other_label_value( string $label, string $value ): string {
+
+		if ( wpforms_is_empty_string( $label ) ) {
+			return $value;
+		}
+
+		if ( wpforms_is_empty_string( $value ) ) {
+			return '';
+		}
+
+		return sprintf( '%s: %s', $label, $value );
+	}
+
+	/**
+	 * Prepare field data for export with proper handling of the Other choice.
+	 *
+	 * This method normalizes checkbox field data when the Other choice is selected
+	 * to ensure proper export functionality with multiple columns. It stores both
+	 * the normalized value for matching and the full formatted value for display.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array|mixed $field Entry field data.
+	 *
+	 * @return array Modified field data.
+	 */
+	public function prepare_field_for_export( $field ): array {
+
+		$field = (array) $field;
+
+		// Only process checkbox fields with the Other choice selected.
+		if (
+			empty( $field['type'] ) ||
+			$field['type'] !== $this->type ||
+			empty( $field['is_other'] ) ||
+			empty( $field['other_label'] )
+		) {
+			return $field;
+		}
+
+		$other_label  = trim( $field['other_label'] );
+		$other_prefix = $other_label . ': ';
+
+		// Get all values from the field.
+		$values = explode( "\n", $field['value'] );
+
+		// Store the mapping of normalized values to display values.
+		$field['export_value_map'] = [];
+
+		// Process each value.
+		foreach ( $values as $index => $value ) {
+			$value = trim( $value );
+
+			// Check if this value is the "Other" choice (formatted as "Other: custom value").
+			if ( strpos( $value, $other_prefix ) === 0 ) {
+				// Store the full formatted value in the map for later use.
+				$field['export_value_map'][ $other_label ] = $value;
+
+				// Replace the formatted value with just the label for matching.
+				$values[ $index ] = $other_label;
+			}
+		}
+
+		// Update the value field with normalized values.
+		$field['value'] = implode( "\n", $values );
+
+		return $field;
+	}
+
+	/**
+	 * Find the Other choice in the field choices.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array $field Field settings.
+	 *
+	 * @return array|null Array with 'key' and 'label', or null if not found.
+	 */
+	private function find_other_choice( array $field ): ?array {
+
+		if ( empty( $field['choices'] ) || ! is_array( $field['choices'] ) ) {
+			return null;
+		}
+
+		foreach ( $field['choices'] as $key => $choice ) {
+			if ( ! empty( $choice['other'] ) ) {
+				return [
+					'key'   => $key,
+					'label' => $choice['label'] ?? '',
+				];
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Return choice value, including the typed Other text if applicable.
+	 *
+	 * It overrides the parent method because with Show Values enabled the parent
+	 * returns raw values, where the Other line holds the static configured value
+	 * and silently drops the typed custom text.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param array $field     Field settings.
+	 * @param array $form_data Form data.
+	 *
+	 * @return string
+	 */
+	protected function get_choices_value( array $field, array $form_data ): string {
+
+		$value = parent::get_choices_value( $field, $form_data );
+
+		if (
+			empty( $field['is_other'] ) ||
+			! isset( $field['other_value'] ) ||
+			empty( $form_data['fields'][ $field['id'] ]['show_values'] )
+		) {
+			return $value;
+		}
+
+		return $this->replace_other_raw_value( $value, $field, $form_data );
+	}
+
+	/**
+	 * Replace the Other choice's static value line with the formatted typed text.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param string $value     Raw values string, one value per line.
+	 * @param array  $field     Entry field data.
+	 * @param array  $form_data Form data.
+	 *
+	 * @return string
+	 */
+	private function replace_other_raw_value( string $value, array $field, array $form_data ): string {
+
+		$field_config = $form_data['fields'][ $field['id'] ] ?? [];
+		$other_choice = $this->find_other_choice( $field_config );
+
+		if ( $other_choice === null ) {
+			return $value;
+		}
+
+		$other_raw = (string) ( $field_config['choices'][ $other_choice['key'] ]['value'] ?? '' );
+		$formatted = $this->format_other_label_value( $field['other_label'] ?? '', (string) $field['other_value'] );
+
+		if ( wpforms_is_empty_string( $other_raw ) || wpforms_is_empty_string( $formatted ) ) {
+			return $value;
+		}
+
+		$value_parts = explode( "\n", $value );
+
+		foreach ( $value_parts as $key => $part ) {
+			if ( trim( $part ) === $other_raw ) {
+				$value_parts[ $key ] = $formatted;
+
+				break;
+			}
+		}
+
+		return implode( "\n", $value_parts );
 	}
 
 	/**
@@ -707,15 +1042,23 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 
 		$field_submit = (array) $field_submit;
 		$field        = $form_data['fields'][ $field_id ];
+		$field_submit = (array) $this->sanitize_choices_submission( $field_submit, $field, $form_data );
 		$dynamic      = ! empty( $field['dynamic_choices'] ) ? $field['dynamic_choices'] : false;
 		$name         = sanitize_text_field( $field['label'] );
-		$value_raw    = wpforms_sanitize_array_combine( $field_submit );
+		// A non-scalar Other value can only come from a hand-crafted request; treat it as absent.
+		$other_submitted_raw = isset( $field_submit['other'] ) && is_scalar( $field_submit['other'] ) ? (string) wp_unslash( $field_submit['other'] ) : '';
+
+		// Remove the standalone Other input from the main submitted values before combining.
+		unset( $field_submit['other'] );
+
+		$combined  = wpforms_sanitize_array_combine( $field_submit );
+		$value_raw = is_string( $combined ) ? $combined : '';
 
 		$data = [
 			'name'      => $name,
 			'value'     => '',
 			'value_raw' => $value_raw,
-			'id'        => absint( $field_id ),
+			'id'        => wpforms_validate_field_id( $field_id ),
 			'type'      => $this->type,
 		];
 
@@ -727,15 +1070,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			$data['dynamic']           = 'post_type';
 			$data['dynamic_items']     = $value_raw;
 			$data['dynamic_post_type'] = $field['dynamic_post_type'];
-			$posts                     = [];
-
-			foreach ( $field_submit as $id ) {
-				$post = get_post( $id );
-
-				if ( ! is_wp_error( $post ) && ! empty( $post ) && $data['dynamic_post_type'] === $post->post_type ) {
-					$posts[] = esc_html( wpforms_get_post_title( $post ) );
-				}
-			}
+			$posts                     = array_map( 'esc_html', $this->get_submitted_dynamic_choice_labels( $field_submit, $field, $form_data ) );
 
 			$data['value'] = ! empty( $posts ) ? wpforms_sanitize_array_combine( $posts ) : '';
 
@@ -748,15 +1083,7 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			$data['dynamic']          = 'taxonomy';
 			$data['dynamic_items']    = $value_raw;
 			$data['dynamic_taxonomy'] = $field['dynamic_taxonomy'];
-			$terms                    = [];
-
-			foreach ( $field_submit as $id ) {
-				$term = get_term( $id, $field['dynamic_taxonomy'] );
-
-				if ( ! is_wp_error( $term ) && ! empty( $term ) ) {
-					$terms[] = esc_html( wpforms_get_term_name( $term ) );
-				}
-			}
+			$terms                    = array_map( 'esc_html', $this->get_submitted_dynamic_choice_labels( $field_submit, $field, $form_data ) );
 
 			$data['value'] = ! empty( $terms ) ? wpforms_sanitize_array_combine( $terms ) : '';
 
@@ -772,8 +1099,16 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 
 				foreach ( $field_submit as $item ) {
 					foreach ( $field['choices'] as $key => $choice ) {
-						if ( $item === $choice['value'] || ( empty( $choice['value'] ) && (int) str_replace( 'Choice ', '', $item ) === $key ) ) {
-							$value[]       = $choice['label'];
+						// Check if the submitted value is the same as the choice value or if the value is empty and the key matches.
+						// Skip if the submitted value is empty.
+						if ( ( ! empty( $item ) && $item === $choice['value'] ) || ( empty( $choice['value'] ) && (int) str_replace( 'Choice ', '', $item ) === $key ) ) {
+							$label = $this->get_choices_label( $choice['label'] ?? '', $key, $field );
+
+							// Icon and Image choices resolve an empty label to an empty string: skip it, so the combined value never contains empty lines.
+							if ( ! wpforms_is_empty_string( $label ) ) {
+								$value[] = $label;
+							}
+
 							$choice_keys[] = $key;
 
 							break;
@@ -790,8 +1125,10 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 				// Determine choices keys, this is needed for image choices.
 				foreach ( $field_submit as $item ) {
 					foreach ( $field['choices'] as $key => $choice ) {
+						$label = isset( $choice['label'] ) ? $choice['label'] : '';
+
 						/* translators: %s - choice number. */
-						if ( $item === $choice['label'] || $item === sprintf( esc_html__( 'Choice %s', 'wpforms-lite' ), $key ) ) {
+						if ( $item === $label || $item === sprintf( esc_html__( 'Choice %s', 'wpforms-lite' ), $key ) ) {
 							$choice_keys[] = $key;
 
 							break;
@@ -811,8 +1148,11 @@ class WPForms_Field_Checkbox extends WPForms_Field {
 			}
 		}
 
+		// Handle the Other option when it is enabled and submitted.
+		$this->format_other_option( $data, $field, $other_submitted_raw );
+
 		// Push field details to be saved.
-		wpforms()->process->fields[ $field_id ] = $data;
+		wpforms()->obj( 'process' )->fields[ $field_id ] = $data;
 	}
 }
 

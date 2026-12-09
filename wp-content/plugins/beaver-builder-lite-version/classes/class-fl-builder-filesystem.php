@@ -23,7 +23,7 @@ class FL_Filesystem {
 	 * file_get_contents using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function file_get_contents( $path ) {
+	public function file_get_contents( $path ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->get_contents( $path );
@@ -33,7 +33,7 @@ class FL_Filesystem {
 	 * is_writable using wp_filesystem.
 	 * @since 2.1.2
 	 */
-	function is_writable( $path ) {
+	public function is_writable( $path ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->is_writable( $path );
@@ -43,17 +43,75 @@ class FL_Filesystem {
 	 * file_put_contents using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function file_put_contents( $path, $contents ) {
+	public function file_put_contents( $path, $contents ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->put_contents( $path, $contents, FS_CHMOD_FILE );
 	}
 
 	/**
+	 * Atomic file_put_contents — writes to temp file, then renames.
+	 * Prevents race conditions where the file is read before fully written.
+	 * @since 2.9.1
+	 */
+	public function file_put_contents_atomic( $path, $contents ) {
+
+		$wp_filesystem = $this->get_filesystem();
+
+		// Temp file in same directory ensures same filesystem for atomic rename.
+		$temp_path = $path . '.tmp.' . uniqid();
+
+		$result = $wp_filesystem->put_contents( $temp_path, $contents, FS_CHMOD_FILE );
+
+		if ( ! $result ) {
+			// Could not stage a temp file; try writing the final path directly.
+			return $this->write_direct( $wp_filesystem, $path, $contents );
+		}
+
+		// Atomic rename (overwrites existing). rename() can fail on network
+		// filesystems (e.g. Pantheon) under concurrency; fall back to a direct
+		// write so the cache still persists instead of never converging.
+		$moved = $wp_filesystem->move( $temp_path, $path, true );
+
+		if ( ! $moved ) {
+			$wp_filesystem->delete( $temp_path );
+			return $this->write_direct( $wp_filesystem, $path, $contents );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Write directly to the final path as a fallback for file_put_contents_atomic()
+	 * when the atomic temp+rename cannot complete (e.g. rename() fails on a network
+	 * filesystem). Removes any truncated remnant on failure so callers re-render
+	 * cleanly instead of serving a partial file.
+	 *
+	 * @since 2.11
+	 * @param object $wp_filesystem The WP_Filesystem instance.
+	 * @param string $path          Destination path.
+	 * @param string $contents      File contents.
+	 * @return bool True on success, false if the direct write also failed.
+	 */
+	private function write_direct( $wp_filesystem, $path, $contents ) {
+
+		$written = $wp_filesystem->put_contents( $path, $contents, FS_CHMOD_FILE );
+
+		if ( ! $written ) {
+			// put_contents opens with 'wb' (truncates on open); a partial write can
+			// leave a truncated file. Delete it so the enqueue guard re-renders.
+			$wp_filesystem->delete( $path );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * mkdir using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function mkdir( $path ) {
+	public function mkdir( $path ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->mkdir( $path );
@@ -63,7 +121,7 @@ class FL_Filesystem {
 	 * is_dir using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function is_dir( $path ) {
+	public function is_dir( $path ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->is_dir( $path );
@@ -73,7 +131,7 @@ class FL_Filesystem {
 	 * dirlist using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function dirlist( $path ) {
+	public function dirlist( $path ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->dirlist( $path );
@@ -83,17 +141,27 @@ class FL_Filesystem {
 	 * move using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function move( $old, $new ) {
+	public function move( $old_path, $new_path ) {
 
 		$wp_filesystem = $this->get_filesystem();
-		return $wp_filesystem->move( $old, $new );
+		return $wp_filesystem->move( $old_path, $new_path );
+	}
+
+	/**
+	 * copy using wp_filesystem.
+	 * @since 2.11
+	 */
+	public function copy( $old_path, $new_path ) {
+
+		$wp_filesystem = $this->get_filesystem();
+		return $wp_filesystem->copy( $old_path, $new_path, true );
 	}
 
 	/**
 	 * rmdir using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function rmdir( $path, $recursive = false ) {
+	public function rmdir( $path, $recursive = false ) {
 
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->rmdir( $path, $recursive );
@@ -103,7 +171,7 @@ class FL_Filesystem {
 	 * unlink using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function unlink( $path ) {
+	public function unlink( $path ) {
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->delete( $path );
 	}
@@ -112,7 +180,7 @@ class FL_Filesystem {
 	 * unlink using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function file_exists( $path ) {
+	public function file_exists( $path ) {
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->exists( $path );
 	}
@@ -121,7 +189,7 @@ class FL_Filesystem {
 	 * filesize using wp_filesystem.
 	 * @since 2.0.6
 	 */
-	function filesize( $path ) {
+	public function filesize( $path ) {
 		$wp_filesystem = $this->get_filesystem();
 		return $wp_filesystem->size( $path );
 	}
@@ -130,7 +198,7 @@ class FL_Filesystem {
 	 * Return an instance of WP_Filesystem.
 	 * @since 2.0.6
 	 */
-	function get_filesystem() {
+	public function get_filesystem() {
 
 		global $wp_filesystem;
 
@@ -169,7 +237,7 @@ class FL_Filesystem {
 	 * Sets method to direct.
 	 * @since 2.0.6
 	 */
-	function filesystem_method() {
+	public function filesystem_method() {
 		return 'direct';
 	}
 
@@ -177,10 +245,9 @@ class FL_Filesystem {
 	 * Sets credentials to true.
 	 * @since 2.0.6
 	 */
-	function request_filesystem_credentials() {
+	public function request_filesystem_credentials() {
 		return true;
 	}
-
 }
 
 /**

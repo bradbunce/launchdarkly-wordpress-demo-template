@@ -8,6 +8,8 @@
  * @since 1.0.0
  */
 
+use STImporter\Importer\Helpers\ST_Image_Importer;
+
 if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 
 	/**
@@ -47,6 +49,7 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 		public function __construct() {
 			add_action( 'astra_sites_after_plugin_activation', array( $this, 'astra_pro' ), 10, 2 );
 			add_action( 'astra_sites_import_start', array( $this, 'import_enabled_extension' ), 10, 2 );
+			add_action( 'astra_sites_import_complete', array( $this, 'import_enabled_extension' ), 10, 1 );
 			add_action( 'astra_sites_import_complete', array( $this, 'clear_cache' ) );
 		}
 
@@ -118,11 +121,17 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 		 * @param  array $demo_api_uri Demo URL.
 		 */
 		public function import_enabled_extension( $demo_data = array(), $demo_api_uri = '' ) {
+			// Check if the demo data has enabled extensions data, if not then try to get it from the site data (in case of import complete action).
+			if ( ! empty( $demo_data ) && isset( $demo_data['astra-enabled-extensions'] ) ) {
+				$enabled_extensions = $demo_data['astra-enabled-extensions'];
+			} elseif ( function_exists( 'astra_get_site_data' ) ) {
+				$enabled_extensions = astra_get_site_data( 'astra-enabled-extensions' );
+			} else {
+				return;
+			}
 
-			if ( isset( $demo_data['astra-enabled-extensions'] ) ) {
-				if ( is_callable( 'Astra_Admin_Helper::update_admin_settings_option' ) ) {
-					Astra_Admin_Helper::update_admin_settings_option( '_astra_ext_enabled_extensions', $demo_data['astra-enabled-extensions'] );
-				}
+			if ( ! empty( $enabled_extensions ) && is_callable( 'Astra_Admin_Helper::update_admin_settings_option' ) ) {
+				Astra_Admin_Helper::update_admin_settings_option( '_astra_ext_enabled_extensions', $enabled_extensions );
 			}
 		}
 
@@ -134,7 +143,7 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 		 * @return null     If there is no import option data found.
 		 */
 		public static function start_post_mapping() {
-			$demo_data = get_option( 'astra_sites_import_data', array() );
+			$demo_data = Astra_Sites_File_System::get_instance()->get_demo_content();
 			if ( ! isset( $demo_data['astra-post-data-mapping'] ) ) {
 				return;
 			}
@@ -143,7 +152,8 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 			$posts     = ( isset( $demo_data['astra-post-data-mapping'][ $post_type ] ) ) ? $demo_data['astra-post-data-mapping'][ $post_type ] : array();
 			if ( ! empty( $posts ) ) {
 				foreach ( $posts as $key => $post ) {
-					$page = get_page_by_title( $post['post_title'], OBJECT, $post_type );
+					$page = Astra_Site_Options_Import::instance()->get_page_by_title( $post['post_title'], $post_type );
+					
 					if ( is_object( $page ) ) {
 						if ( defined( 'WP_CLI' ) ) {
 							WP_CLI::line( 'Setting Location Rules for ' . $post['post_title'] );
@@ -157,7 +167,8 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 			$posts     = ( isset( $demo_data['astra-post-data-mapping'][ $post_type ] ) ) ? $demo_data['astra-post-data-mapping'][ $post_type ] : array();
 			if ( ! empty( $posts ) ) {
 				foreach ( $posts as $key => $post ) {
-					$page = get_page_by_title( $post['post_title'], OBJECT, $post_type );
+					$page = Astra_Site_Options_Import::instance()->get_page_by_title( $post['post_title'], $post_type );
+
 					if ( is_object( $page ) ) {
 						if ( defined( 'WP_CLI' ) ) {
 							WP_CLI::line( 'Setting Location Rules for ' . $post['post_title'] );
@@ -279,7 +290,7 @@ if ( ! class_exists( 'Astra_Sites_Compatibility_Astra_Pro' ) ) :
 			if ( isset( $headers_data['images'] ) && ! empty( $headers_data['images'] ) ) {
 				foreach ( $headers_data['images'] as $key => $image_data ) {
 					if ( isset( $image_data['image'] ) && ! empty( $image_data['image'] ) ) {
-						$downloaded_image = Astra_Sites_Image_Importer::get_instance()->import( $image_data['image'] );
+						$downloaded_image = ST_Image_Importer::get_instance()->import( $image_data['image'] );
 
 						$headers_old[ $image_data['key_map']['url'] ] = $downloaded_image['url'];
 						$headers_old[ $image_data['key_map']['id'] ]  = $downloaded_image['id'];

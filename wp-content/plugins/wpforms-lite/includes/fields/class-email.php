@@ -1,5 +1,7 @@
 <?php
 
+use WPForms\Vendor\TrueBV\Punycode;
+
 /**
  * Email text field.
  *
@@ -27,6 +29,15 @@ class WPForms_Field_Email extends WPForms_Field {
 	 * @since 1.7.5
 	 */
 	const RULES = 'rules';
+
+	/**
+	 * Restricted rules.
+	 *
+	 * @since 1.8.9
+	 *
+	 * @var array
+	 */
+	private $restricted_rules = [];
 
 	/**
 	 * Primary class constructor.
@@ -114,7 +125,7 @@ class WPForms_Field_Email extends WPForms_Field {
 	 */
 	public function confirmation_field_properties( $properties, $field, $form_data ) {
 		$form_id  = absint( $form_data['id'] );
-		$field_id = absint( $field['id'] );
+		$field_id = wpforms_validate_field_id( $field['id'] );
 
 		// Email confirmation setting enabled.
 		$props = [
@@ -188,6 +199,11 @@ class WPForms_Field_Email extends WPForms_Field {
 		// Input Secondary: add required class if needed.
 		if ( ! empty( $field['required'] ) ) {
 			$properties['inputs']['secondary']['class'][] = 'wpforms-field-required';
+		}
+
+		// Remove reference to an input element to prevent duplication.
+		if ( empty( $field['sublabel_hide'] ) ) {
+			unset( $properties['label']['attr']['for'] );
 		}
 
 		return $properties;
@@ -436,6 +452,26 @@ class WPForms_Field_Email extends WPForms_Field {
 		// Hide sublabels.
 		$this->field_option( 'sublabel_hide', $field );
 
+		// Disable email suggestions.
+		$this->field_element(
+			'row',
+			$field,
+			[
+				'slug'    => 'disable_suggestions',
+				'content' => $this->field_element(
+					'toggle',
+					$field,
+					[
+						'slug'    => 'disable_suggestions',
+						'value'   => isset( $field['disable_suggestions'] ) ? '1' : '0',
+						'desc'    => esc_html__( 'Disable Suggestions', 'wpforms-lite' ),
+						'tooltip' => esc_html__( 'Prevent email suggestions for common typos. Enable this if you find the suggestions distracting.', 'wpforms-lite' ),
+					],
+					false
+				),
+			]
+		);
+
 		// Options close markup.
 		$args = [
 			'markup' => 'close',
@@ -485,20 +521,31 @@ class WPForms_Field_Email extends WPForms_Field {
 	 * Field display on the form front-end.
 	 *
 	 * @since 1.0.0
-	 * @param array $field
-	 * @param array $deprecated
-	 * @param array $form_data
+	 *
+	 * @param array $field      Field data and settings.
+	 * @param array $deprecated Deprecated field attributes. Use field properties.
+	 * @param array $form_data  Form data and settings.
 	 */
 	public function field_display( $field, $deprecated, $form_data ) {
 
 		// Define data.
-		$form_id      = absint( $form_data['id'] );
-		$confirmation = ! empty( $field['confirmation'] );
-		$primary      = $field['properties']['inputs']['primary'];
-		$secondary    = ! empty( $field['properties']['inputs']['secondary'] ) ? $field['properties']['inputs']['secondary'] : '';
+		$primary   = $field['properties']['inputs']['primary'];
+		$secondary = ! empty( $field['properties']['inputs']['secondary'] ) ? $field['properties']['inputs']['secondary'] : [];
+
+		$is_confirmation_enabled = ! empty( $field['confirmation'] );
+		$is_suggestions_disabled = ! empty( $field['disable_suggestions'] );
+
+		// Set data attributes if suggestions are disabled.
+		if ( $is_suggestions_disabled ) {
+			$primary['data']['disable-suggestions'] = true;
+
+			if ( ! empty( $secondary ) ) {
+				$secondary['data']['disable-suggestions'] = true;
+			}
+		}
 
 		// Standard email field.
-		if ( ! $confirmation ) {
+		if ( ! $is_confirmation_enabled ) {
 
 			// Primary field.
 			printf(
@@ -520,7 +567,7 @@ class WPForms_Field_Email extends WPForms_Field {
 					printf(
 						'<input type="email" %s %s>',
 						wpforms_html_attributes( $primary['id'], $primary['class'], $primary['data'], $primary['attr'] ),
-						$primary['required']
+						esc_attr( $primary['required'] )
 					);
 					$this->field_display_sublabel( 'primary', 'after', $field );
 					$this->field_display_error( 'primary', $field );
@@ -532,7 +579,7 @@ class WPForms_Field_Email extends WPForms_Field {
 					printf(
 						'<input type="email" %s %s>',
 						wpforms_html_attributes( $secondary['id'], $secondary['class'], $secondary['data'], $secondary['attr'] ),
-						$secondary['required']
+						esc_attr( $secondary['required'] )
 					);
 					$this->field_display_sublabel( 'secondary', 'after', $field );
 					$this->field_display_error( 'secondary', $field );
@@ -540,7 +587,7 @@ class WPForms_Field_Email extends WPForms_Field {
 
 			echo '</div>';
 
-		} // End if().
+		}
 	}
 
 	/**
@@ -560,8 +607,11 @@ class WPForms_Field_Email extends WPForms_Field {
 			$value = ! empty( $field_submit ) ? $field_submit : '';
 		}
 
-		if ( $value && ! wpforms_is_email( $value ) ) {
-			wpforms()->get( 'process' )->errors[ $form_data['id'] ][ $field_id ] = esc_html__( 'The provided email is not valid.', 'wpforms-lite' );
+		// Validate before decoding: Punycode expects a well-formed string.
+		$decoded = ( $value && wpforms_is_email( $value, false ) ) ? $this->decode_punycode( $value ) : '';
+
+		if ( $value && $decoded === '' ) {
+			wpforms()->obj( 'process' )->errors[ $form_data['id'] ][ $field_id ] = esc_html__( 'The provided email is not valid.', 'wpforms-lite' );
 
 			return;
 		}
@@ -569,10 +619,10 @@ class WPForms_Field_Email extends WPForms_Field {
 		$name = ! empty( $form_data['fields'][ $field_id ] ['label'] ) ? $form_data['fields'][ $field_id ]['label'] : '';
 
 		// Set final field details.
-		wpforms()->process->fields[ $field_id ] = [
+		wpforms()->obj( 'process' )->fields[ $field_id ] = [
 			'name'  => sanitize_text_field( $name ),
-			'value' => sanitize_text_field( $this->decode_punycode( $value ) ),
-			'id'    => absint( $field_id ),
+			'value' => sanitize_text_field( $decoded ),
+			'id'    => wpforms_validate_field_id( $field_id ),
 			'type'  => $this->type,
 		];
 	}
@@ -583,10 +633,10 @@ class WPForms_Field_Email extends WPForms_Field {
 	 * @since 1.0.0
 	 *
 	 * @param int   $field_id     Field ID.
-	 * @param mixed $field_submit Field value that was submitted.
+	 * @param mixed $field_submit Submitted field value (raw data).
 	 * @param array $form_data    Form data and settings.
 	 */
-	public function validate( $field_id, $field_submit, $form_data ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+	public function validate( $field_id, $field_submit, $form_data ) {
 
 		$form_id = (int) $form_data['id'];
 
@@ -602,7 +652,7 @@ class WPForms_Field_Email extends WPForms_Field {
 			return;
 		}
 
-		$process = wpforms()->get( 'process' );
+		$process = wpforms()->obj( 'process' );
 
 		if ( ! $process ) {
 			return;
@@ -649,18 +699,23 @@ class WPForms_Field_Email extends WPForms_Field {
 	 * Ajax handler to detect restricted email.
 	 *
 	 * @since 1.6.3
+	 * @since 1.9.1 Added repeater field compatibility.
 	 */
 	public function ajax_check_restricted_email() {
 
 		$form_id  = filter_input( INPUT_POST, 'form_id', FILTER_SANITIZE_NUMBER_INT );
-		$field_id = filter_input( INPUT_POST, 'field_id', FILTER_SANITIZE_NUMBER_INT );
-		$email    = filter_input( INPUT_POST, 'email', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$field_id = absint( filter_input( INPUT_POST, 'field_id', FILTER_SANITIZE_FULL_SPECIAL_CHARS ) );
+		$email    = filter_input( INPUT_POST, 'email', FILTER_SANITIZE_FULL_SPECIAL_CHARS, FILTER_FLAG_NO_ENCODE_QUOTES );
+
+		// The valid email can contain such characters: !#$%&'*+/=?^_`{|}~-.
+		// After filtering the email, we need to decode the `&amp;`, otherwise the email with `&` couldn't be properly recognized.
+		$email = str_replace( '&amp;', '&', $email );
 
 		if ( ! $form_id || ! $field_id || ! $email ) {
 			wp_send_json_error();
 		}
 
-		$form_data = wpforms()->form->get(
+		$form_data = wpforms()->obj( 'form' )->get(
 			$form_id,
 			[ 'content_only' => true ]
 		);
@@ -715,6 +770,8 @@ class WPForms_Field_Email extends WPForms_Field {
 			wp_send_json_error();
 		}
 
+		$this->restricted_rules = [];
+
 		switch ( $type ) {
 			case self::RULES:
 				$current         = $content['current'];
@@ -734,6 +791,10 @@ class WPForms_Field_Email extends WPForms_Field {
 				break;
 
 			case self::EMAIL:
+				if ( $this->is_smart_tag_value( $content ) ) {
+					wp_send_json_success( $content );
+				}
+
 				list( $local, $domain ) = $this->parse_email_pattern( $content );
 
 				$local  = $this->sanitize_local_pattern( $local );
@@ -744,6 +805,10 @@ class WPForms_Field_Email extends WPForms_Field {
 
 			default:
 				break;
+		}
+
+		if ( ! empty( $this->restricted_rules ) ) {
+			$content['restricted'] = count( $this->restricted_rules );
 		}
 
 		wp_send_json_success( $content );
@@ -914,6 +979,20 @@ class WPForms_Field_Email extends WPForms_Field {
 	}
 
 	/**
+	 * Check if a value contains a smart tag token.
+	 *
+	 * @since 1.10.2
+	 *
+	 * @param mixed $value Value to check.
+	 *
+	 * @return bool
+	 */
+	private function is_smart_tag_value( $value ) {
+
+		return is_string( $value ) && ! empty( wpforms_get_all_smart_tags( $value ) );
+	}
+
+	/**
 	 * Sanitize restricted rules.
 	 *
 	 * @since 1.6.3
@@ -932,6 +1011,8 @@ class WPForms_Field_Email extends WPForms_Field {
 
 			if ( ! $email_pattern ) {
 				unset( $patterns[ $key ] );
+				$this->restricted_rules[] = $pattern;
+
 				continue;
 			}
 
@@ -969,6 +1050,11 @@ class WPForms_Field_Email extends WPForms_Field {
 			$email = $this->decode_punycode( $email );
 		}
 
+		// An address Punycode can't decode can't be matched against the rules either.
+		if ( $email === '' ) {
+			return false;
+		}
+
 		$patterns = $this->sanitize_restricted_rules( $field[ $field['filter_type'] ] );
 		$patterns = array_map( [ $this, 'decode_punycode' ], $patterns );
 		$patterns = array_map( [ $this, 'sanitize_email_pattern' ], $patterns );
@@ -985,6 +1071,22 @@ class WPForms_Field_Email extends WPForms_Field {
 	}
 
 	/**
+	 * Check if the email address is allowed by the field filter (denylist/allowlist).
+	 *
+	 * @since 1.10.1
+	 *
+	 * @param string $email Email address to check.
+	 * @param array  $field Field configuration data.
+	 *
+	 * @return bool True if the email is allowed, false if it is restricted.
+	 */
+	public function is_email_allowed( string $email, array $field ): bool {
+
+		// is_restricted_email() returns true when the email is allowed (not blocked).
+		return $this->is_restricted_email( $email, $field );
+	}
+
+	/**
 	 * Sanitize from email patter a REGEX pattern.
 	 *
 	 * @since 1.6.3
@@ -995,8 +1097,11 @@ class WPForms_Field_Email extends WPForms_Field {
 	 */
 	private function sanitize_email_pattern( $pattern ) {
 
+		$chars   = [ '.', '*', '/' ];
+		$replace = [ '\.', '.*', '\/' ];
+
 		// Create regex pattern from a string.
-		return '^' . str_replace( [ '.', '*' ], [ '\.', '.*' ], $pattern ) . '$';
+		return '^' . str_replace( $chars, $replace, $pattern ) . '$';
 	}
 
 	/**
@@ -1021,9 +1126,32 @@ class WPForms_Field_Email extends WPForms_Field {
 					continue;
 				}
 
-				$form_data['fields'][ $key ]['allowlist']     = ! empty( $field['allowlist'] ) ? implode( PHP_EOL, $this->sanitize_restricted_rules( $field['allowlist'] ) ) : '';
-				$form_data['fields'][ $key ]['denylist']      = ! empty( $field['denylist'] ) ? implode( PHP_EOL, $this->sanitize_restricted_rules( $field['denylist'] ) ) : '';
-				$form_data['fields'][ $key ]['default_value'] = isset( $field['default_value'] ) ? wpforms_is_email( $field['default_value'] ) : '';
+				$form_data['fields'][ $key ]['allowlist'] = ! empty( $field['allowlist'] ) ? implode( PHP_EOL, $this->sanitize_restricted_rules( $field['allowlist'] ) ) : '';
+				$form_data['fields'][ $key ]['denylist']  = ! empty( $field['denylist'] ) ? implode( PHP_EOL, $this->sanitize_restricted_rules( $field['denylist'] ) ) : '';
+
+				$default = $field['default_value'] ?? '';
+
+				$form_data['fields'][ $key ]['default_value'] = $this->is_smart_tag_value( $default )
+					? $default
+					: (string) wpforms_is_email( $default );
+
+				/**
+				 * Filters the default value of an Email field when saving form arguments.
+				 *
+				 * @since 1.10.2
+				 *
+				 * @param string $default_value Processed default value.
+				 * @param string $default       Raw default value before processing.
+				 * @param array  $field         Field data.
+				 * @param array  $form_data     Full form data.
+				 */
+				$form_data['fields'][ $key ]['default_value'] = apply_filters(
+					'wpforms_field_email_save_form_args_default_value',
+					$form_data['fields'][ $key ]['default_value'],
+					$default,
+					$field,
+					$form_data
+				);
 			}
 		}
 
@@ -1044,12 +1172,22 @@ class WPForms_Field_Email extends WPForms_Field {
 	 */
 	public function add_builder_strings( $strings, $form ) {
 
-		$strings['allow_deny_lists_intersect'] = esc_html__(
-			'We’ve detected the same text in your allowlist and denylist. To prevent a conflict, we’ve removed the following text from the list you’re currently viewing:',
-			'wpforms-lite'
-		);
+		$email_strings = [
+			'allow_deny_lists_intersect' => esc_html__(
+				'We’ve detected the same text in your allowlist and denylist. To prevent a conflict, we’ve removed the following text from the list you’re currently viewing:',
+				'wpforms-lite'
+			),
+			'restricted_rules'           => esc_html__(
+				'At least one of the emails in your list contained an error and has been removed.',
+				'wpforms-lite'
+			),
+			'restricted_default_email'   => esc_html__(
+				'The provided email is not valid.',
+				'wpforms-lite'
+			),
+		];
 
-		return $strings;
+		return array_merge( $strings, $email_strings );
 	}
 
 	/**
@@ -1057,14 +1195,14 @@ class WPForms_Field_Email extends WPForms_Field {
 	 *
 	 * @since 1.6.9
 	 *
-	 * @return \TrueBV\Punycode
+	 * @return WPForms\Vendor\TrueBV\Punycode
 	 */
 	private function get_punycode() {
 
 		static $punycode;
 
 		if ( ! $punycode ) {
-			$punycode = new \TrueBV\Punycode();
+			$punycode = new Punycode();
 		}
 
 		return $punycode;
@@ -1169,11 +1307,14 @@ class WPForms_Field_Email extends WPForms_Field {
 	 */
 	private function email_encode_punycode( $email ) {
 
-		if ( ! wpforms_is_email( $email ) ) {
+		if ( ! wpforms_is_email( $email, false ) ) {
 			return '';
 		}
 
-		return $this->encode_punycode( $email );
+		$encoded = $this->encode_punycode( $email );
+
+		// is_restricted_email() decodes it back, so an address that can't be decoded is invalid, not restricted.
+		return $this->decode_punycode( $encoded ) === '' ? '' : $encoded;
 	}
 
 	/**
@@ -1204,13 +1345,7 @@ class WPForms_Field_Email extends WPForms_Field {
 	 */
 	private function encode_punycode( $email_pattern ) {
 
-		try {
-			$encoded = $this->transform_punycode( $email_pattern, [ $this->get_punycode(), 'encode' ] );
-		} catch ( Exception $e ) {
-			return '';
-		}
-
-		return $encoded;
+		return $this->transform_punycode( $email_pattern, [ $this->get_punycode(), 'encode' ] );
 	}
 
 	/**
@@ -1235,18 +1370,22 @@ class WPForms_Field_Email extends WPForms_Field {
 	 * @param string   $email_pattern Email pattern.
 	 * @param callable $callback      Punycode callback.
 	 *
-	 * @return string
+	 * @return string Transformed pattern, or an empty string when Punycode rejects a label.
 	 */
 	private function transform_punycode( $email_pattern, callable $callback ) {
 
 		$parts = $this->get_email_pattern_parts( $email_pattern );
 
-		foreach ( $parts as $key => $part ) {
-			if ( ! $part[0] ) {
-				continue;
-			}
+		try {
+			foreach ( $parts as $key => $part ) {
+				if ( ! $part[0] ) {
+					continue;
+				}
 
-			$parts[ $key ][0] = call_user_func( $callback, $part[0] );
+				$parts[ $key ][0] = call_user_func( $callback, $part[0] );
+			}
+		} catch ( Exception $e ) {
+			return '';
 		}
 
 		return $this->glue_email_pattern_parts( $parts );

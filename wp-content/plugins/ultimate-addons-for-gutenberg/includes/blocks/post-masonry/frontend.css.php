@@ -3,7 +3,8 @@
  * Frontend CSS & Google Fonts loading File.
  *
  * @since 2.0.0
- *
+ * @var mixed[] $attr
+ * @var int $id
  * @package uagb
  */
 
@@ -114,6 +115,42 @@ if ( 'infinite' === $attr['paginationType'] ) {
 		'width'            => UAGB_Helper::get_css_value( $attr['loaderSize'], 'px' ),
 		'height'           => UAGB_Helper::get_css_value( $attr['loaderSize'], 'px' ),
 		'background-color' => $attr['loaderColor'],
+	);
+}
+
+if ( 'aboveTitle' === $attr['displayPostTaxonomyAboveTitle'] ) {
+	$selectors   = array_merge(
+		$selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpace'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpace'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
+	);
+	$m_selectors = array_merge(
+		$m_selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceMobile'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceMobile'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
+	);
+	$t_selectors = array_merge(
+		$t_selectors,
+		array(
+			' span.uagb-post__taxonomy' => array(
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceTablet'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+			' .uagb-post__inner-wrap span.uagb-post__taxonomy.highlighted' => array(
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['taxonomyBottomSpaceTablet'], $attr['taxonomyBottomSpaceUnit'] ),
+			),
+		)
 	);
 }
 

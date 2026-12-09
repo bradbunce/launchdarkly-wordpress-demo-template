@@ -2,11 +2,22 @@
 
 namespace WPForms\Integrations\UsageTracking;
 
+use WPForms\Admin\Builder\Settings\QrCode;
 use WPForms\Admin\Builder\Templates;
+use WPForms\Integrations\AI\Helpers as AIHelpers;
 use WPForms\Integrations\IntegrationInterface;
+use WPForms\Integrations\LiteConnect\Integration;
+use WPForms\Lite\Reports\EntriesWindow;
+use WPForms\Migrations\Tasks\AntiSpamUpgradeTask;
+use WPForms\SetupChecklist\Checklist;
+use WPForms\SetupChecklist\CompletionDetector;
+use WPForms\SetupChecklist\Config;
+use WPForms\SetupChecklist\State;
+use WPForms\SetupWizard\Service\PluginCatalog;
+use WPForms\SetupWizard\Service\PluginDetector;
 
 /**
- * Usage Tracker functionality to understand what's going on on client's sites.
+ * Usage Tracker functionality to understand what's going on client's sites.
  *
  * @since 1.6.1
  */
@@ -20,13 +31,27 @@ class UsageTracking implements IntegrationInterface {
 	const SETTINGS_SLUG = 'usage-tracking-enabled';
 
 	/**
+	 * The 7-day entries period.
+	 *
+	 * @since 2.0.2.2
+	 */
+	private const PERIOD_7DAYS = '7days';
+
+	/**
+	 * The 30-day entries period.
+	 *
+	 * @since 2.0.2.2
+	 */
+	private const PERIOD_30DAYS = '30days';
+
+	/**
 	 * Indicate if current integration is allowed to load.
 	 *
 	 * @since 1.6.1
 	 *
 	 * @return bool
 	 */
-	public function allow_load() {
+	public function allow_load(): bool {
 
 		/**
 		 * Whether the Usage Tracking code is allowed to be loaded.
@@ -45,7 +70,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return bool
 	 */
-	public function is_enabled() {
+	public function is_enabled(): bool {
 
 		/**
 		 * Whether the Usage Tracking is enabled.
@@ -63,6 +88,16 @@ class UsageTracking implements IntegrationInterface {
 	 * @since 1.6.1
 	 */
 	public function load() {
+
+		$this->hooks();
+	}
+
+	/**
+	 * Register hooks.
+	 *
+	 * @since 1.10.0
+	 */
+	private function hooks() {
 
 		add_filter( 'wpforms_settings_defaults', [ $this, 'settings_misc_option' ], 4 );
 
@@ -103,10 +138,11 @@ class UsageTracking implements IntegrationInterface {
 	public function settings_misc_option( $settings ) {
 
 		$settings['misc'][ self::SETTINGS_SLUG ] = [
-			'id'   => self::SETTINGS_SLUG,
-			'name' => esc_html__( 'Allow Usage Tracking', 'wpforms-lite' ),
-			'desc' => esc_html__( 'By allowing us to track usage data, we can better help you, as we will know which WordPress configurations, themes, and plugins we should test.', 'wpforms-lite' ),
-			'type' => 'checkbox',
+			'id'     => self::SETTINGS_SLUG,
+			'name'   => esc_html__( 'Allow Usage Tracking', 'wpforms-lite' ),
+			'desc'   => esc_html__( 'By allowing us to track usage data, we can better help you, as we will know which WordPress configurations, themes, and plugins we should test.', 'wpforms-lite' ),
+			'type'   => 'toggle',
+			'status' => true,
 		];
 
 		return $settings;
@@ -119,7 +155,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return string
 	 */
-	public function get_user_agent() {
+	public function get_user_agent(): string {
 
 		return 'WPForms/' . WPFORMS_VERSION . '; ' . get_bloginfo( 'url' );
 	}
@@ -133,17 +169,18 @@ class UsageTracking implements IntegrationInterface {
 	 * @noinspection PhpUndefinedConstantInspection
 	 * @noinspection PhpUndefinedFunctionInspection
 	 */
-	public function get_data() {
+	public function get_data(): array {
 
 		global $wpdb;
 
-		$theme_data        = wp_get_theme();
-		$activated_dates   = get_option( 'wpforms_activated', [] );
-		$first_form_date   = get_option( 'wpforms_forms_first_created' );
-		$forms             = $this->get_all_forms();
-		$forms_total       = count( $forms );
-		$entries_total     = $this->get_entries_total();
-		$form_fields_count = $this->get_form_fields_count( $forms );
+		$theme_data           = wp_get_theme();
+		$activated_dates      = get_option( 'wpforms_activated', [] );
+		$first_form_date      = get_option( 'wpforms_forms_first_created' );
+		$forms                = $this->get_all_forms();
+		$forms_total          = count( $forms );
+		$form_templates_total = count( $this->get_all_forms( 'wpforms-template' ) );
+		$entries_total        = (int) $this->get_entries_total();
+		$form_fields_count    = $this->get_form_fields_count( $forms );
 
 		$data = [
 			// Generic data (environment).
@@ -162,10 +199,10 @@ class UsageTracking implements IntegrationInterface {
 			'is_user_logged_in'              => is_user_logged_in(),
 			'sites_count'                    => $this->get_sites_total(),
 			'active_plugins'                 => $this->get_active_plugins(),
-			'theme_name'                     => $theme_data->name,
-			'theme_version'                  => $theme_data->version,
+			'theme_name'                     => $theme_data->get( 'Name' ),
+			'theme_version'                  => $theme_data->get( 'Version' ),
 			'locale'                         => get_locale(),
-			'timezone_offset'                => $this->get_timezone_offset(),
+			'timezone_offset'                => wp_timezone_string(),
 			// WPForms-specific data.
 			'wpforms_version'                => WPFORMS_VERSION,
 			'wpforms_license_key'            => wpforms_get_license_key(),
@@ -173,25 +210,138 @@ class UsageTracking implements IntegrationInterface {
 			'wpforms_license_status'         => $this->get_license_status(),
 			'wpforms_is_pro'                 => wpforms()->is_pro(),
 			'wpforms_entries_avg'            => $this->get_entries_avg( $forms_total, $entries_total ),
+			'wpforms_entries_median'         => $this->get_entries_median( $forms ),
 			'wpforms_entries_total'          => $entries_total,
-			'wpforms_entries_last_7days'     => $this->get_entries_total( '7days' ),
-			'wpforms_entries_last_30days'    => $this->get_entries_total( '30days' ),
 			'wpforms_forms_total'            => $forms_total,
 			'wpforms_form_fields_count'      => $form_fields_count,
+			'wpforms_form_templates_total'   => $form_templates_total,
+			'wpforms_form_antispam_stat'     => $this->get_form_antispam_stat( $forms ),
+			'wpforms_antispam_upgrade'       => AntiSpamUpgradeTask::get_stats(),
+			'wpforms_qr_code_stat'           => $this->get_qr_code_stat( $forms ),
 			'wpforms_challenge_stats'        => get_option( 'wpforms_challenge', [] ),
 			'wpforms_lite_installed_date'    => $this->get_installed( $activated_dates, 'lite' ),
 			'wpforms_pro_installed_date'     => $this->get_installed( $activated_dates, 'pro' ),
 			'wpforms_builder_opened_date'    => (int) get_option( 'wpforms_builder_opened_date', 0 ),
-			'wpforms_settings'               => $this->get_settings(),
+			'wpforms_settings'               => $this->get_settings( $forms ),
 			'wpforms_integration_active'     => $this->get_forms_integrations( $forms ),
 			'wpforms_payments_active'        => $this->get_payments_active( $forms ),
+			'wpforms_product_quantities'     => [
+				'payment-single' => $this->count_fields_with_setting( $forms, 'payment-single', 'enable_quantity' ),
+				'payment-select' => $this->count_fields_with_setting( $forms, 'payment-select', 'enable_quantity' ),
+			],
+			'wpforms_order_summaries'        => $this->count_fields_with_setting( $forms, 'payment-total', 'summary' ),
 			'wpforms_multiple_confirmations' => count( $this->get_forms_with_multiple_confirmations( $forms ) ),
 			'wpforms_multiple_notifications' => count( $this->get_forms_with_multiple_notifications( $forms ) ),
+			'wpforms_conditional_logic'      => count( $this->get_forms_with_conditional_logic( $forms ) ),
 			'wpforms_ajax_form_submissions'  => count( $this->get_ajax_form_submissions( $forms ) ),
+			'wpforms_notification_count'     => wpforms()->obj( 'notifications' )->get_count(),
+			'wpforms_stats'                  => $this->get_additional_stats(),
+			'wpforms_ai'                     => AIHelpers::is_used(),
+			'wpforms_ai_killswitch'          => AIHelpers::is_disabled(),
+			'wpforms_disabled_entries_count' => count( $this->get_forms_with_disabled_entries( $forms ) ),
+			'wpforms_addons_dates'           => $this->get_addons_dates_data(),
+			'wpforms_adoption_tooltips'      => $this->get_adoption_tooltips_data(),
+			'wpforms_email_summaries'        => $this->get_email_summaries_data(),
+			'wpforms_setup_checklist'        => $this->get_setup_checklist_data(),
 		];
+
+		$data = $this->add_promotion_plugin_data( $data );
+
+		$entries_last_7days  = $this->get_entries_total( self::PERIOD_7DAYS );
+		$entries_last_30days = $this->get_entries_total( self::PERIOD_30DAYS );
+
+		// Lite counts these from a rolling window that only becomes meaningful once it is old
+		// enough to cover the period, so an unknown count omits the key instead of sending zero.
+		if ( $entries_last_7days !== null ) {
+			$data['wpforms_entries_last_7days'] = $entries_last_7days;
+		}
+
+		if ( $entries_last_30days !== null ) {
+			$data['wpforms_entries_last_30days'] = $entries_last_30days;
+		}
 
 		if ( ! empty( $first_form_date ) ) {
 			$data['wpforms_forms_first_created'] = $first_form_date;
+		}
+
+		if ( $data['is_multisite'] ) {
+			$data['url_primary'] = network_site_url();
+		}
+
+		// Kept last: it is the largest key, and no other key should depend on it fitting into the request.
+		$data['wpforms_abilities'] = $this->get_abilities_data();
+
+		return $data;
+	}
+
+	/**
+	 * Setup Checklist engagement metrics, for the Lite-only onboarding checklist.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return array
+	 */
+	private function get_setup_checklist_data(): array {
+
+		if ( wpforms()->is_pro() ) {
+			return [];
+		}
+
+		$plugin_detector = new PluginDetector();
+
+		$state     = new State();
+		$checklist = new Checklist(
+			new Config(),
+			new CompletionDetector( $state, $plugin_detector ),
+			$plugin_detector,
+			new PluginCatalog()
+		);
+
+		$completed_items = [];
+
+		foreach ( $checklist->get_sections() as $section ) {
+			foreach ( $section['items'] as $item ) {
+				if ( ! empty( $item['complete'] ) ) {
+					$completed_items[] = $item['id'];
+				}
+			}
+		}
+
+		return [
+			'is_dismissed'          => $state->is_dismissed(),
+			'progress_percent'      => $checklist->get_progress()['percent'],
+			'progress_at_dismissal' => $state->get_progress_at_dismissal(),
+			'completed_items'       => $completed_items,
+		];
+	}
+
+	/**
+	 * Adds promotional plugin data to the provided array.
+	 *
+	 * @since 1.9.8.6
+	 *
+	 * @param array $data An array of existing data.
+	 *
+	 * @return array Modified data array with promotional plugin information added, if applicable.
+	 */
+	private function add_promotion_plugin_data( array $data ): array {
+
+		$plugins = [
+			'wpconsent',
+			'sugar-calendar',
+			'duplicator',
+			'uncannyautomator',
+			'activelayer',
+			'wpvibe',
+		];
+
+		foreach ( $plugins as $plugin ) {
+			$source = (string) get_option( $plugin . '_source', '' );
+			$date   = (int) get_option( $plugin . '_date', 0 );
+
+			if ( $date && strpos( $source, 'WPForms' ) !== false ) {
+				$data[ 'wpforms_' . $plugin . '_date' ] = $date;
+			}
 		}
 
 		return $data;
@@ -206,7 +356,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return string
 	 */
-	private function get_license_type() {
+	private function get_license_type(): string {
 
 		return wpforms()->is_pro() ? wpforms_get_license_type() : 'lite';
 	}
@@ -218,7 +368,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return string
 	 */
-	private function get_license_status() {
+	private function get_license_status(): string {
 
 		if ( ! wpforms()->is_pro() ) {
 			return 'lite';
@@ -252,96 +402,71 @@ class UsageTracking implements IntegrationInterface {
 	}
 
 	/**
-	 * Get all settings, except those with sensitive data.
+	 * Get the settings that are reported.
 	 *
 	 * @since 1.6.1
+	 * @since 1.9.3 Added $forms parameter.
+	 * @since 2.0.5.3 Only the settings listed in SettingsList are sent.
+	 *
+	 * @param array $forms List of forms.
 	 *
 	 * @return array
 	 */
-	private function get_settings() {
+	private function get_settings( array $forms ): array {
 
-		// Remove keys with exact names that we don't need.
-		$settings = array_diff_key(
-			get_option( 'wpforms_settings', [] ),
-			array_flip(
-				[
-					'stripe-test-secret-key',
-					'stripe-test-publishable-key',
-					'stripe-live-secret-key',
-					'stripe-live-publishable-key',
-					'authorize_net-test-api-login-id',
-					'authorize_net-test-transaction-key',
-					'authorize_net-live-api-login-id',
-					'authorize_net-live-transaction-key',
-					'square-location-id-sandbox',
-					'square-location-id-production',
-					'geolocation-google-places-api-key',
-					'geolocation-algolia-places-application-id',
-					'geolocation-algolia-places-search-only-api-key',
-					'geolocation-mapbox-search-access-token',
-					'recaptcha-site-key',
-					'recaptcha-secret-key',
-					'recaptcha-fail-msg',
-					'hcaptcha-site-key',
-					'hcaptcha-secret-key',
-					'hcaptcha-fail-msg',
-				]
-			)
-		);
+		$data = ( new SettingsList() )->get_allowed( get_option( 'wpforms_settings', [] ) );
 
-		$data = [];
+		$lite_connect_data = get_option( Integration::get_option_name() );
 
-		// Remove keys with a vague names that we don't need.
-		foreach ( $settings as $key => $value ) {
-			if ( strpos( $key, 'validation-' ) !== false ) {
-				continue;
-			}
-
-			$data[ $key ] = $value;
+		// If lite connect has been restored, set lite connect data.
+		if (
+			isset( $lite_connect_data['import']['status'] ) &&
+			$lite_connect_data['import']['status'] === 'done'
+		) {
+			$data['lite_connect'] = [
+				'restore_date'         => $lite_connect_data['import']['ended_at'],
+				'restored_entry_count' => Integration::get_entries_count(),
+			];
 		}
+
+		// Add Dropbox Delete Local Files setting usage count.
+		$data['dropbox_delete_local_files_setting_count'] = $this->get_dropbox_delete_local_files_setting_count( $forms );
 
 		// Add favorite templates to the settings array.
 		return array_merge( $data, $this->get_favorite_templates() );
 	}
 
 	/**
-	 * Get timezone offset.
-	 * We use `wp_timezone_string()` when it's available (WP 5.3+),
-	 * otherwise fallback to the same code, copy-pasted.
+	 * Get the count of forms with Delete Local Files active option for Dropbox.
 	 *
-	 * @see wp_timezone_string()
+	 * @since 1.9.3
 	 *
-	 * @since 1.6.1
+	 * @param array $forms List of forms.
 	 *
-	 * @return string
+	 * @return int
 	 */
-	private function get_timezone_offset() {
+	private function get_dropbox_delete_local_files_setting_count( array $forms ): int {
 
-		// It was added in WordPress 5.3.
-		if ( function_exists( 'wp_timezone_string' ) ) {
-			return wp_timezone_string();
+		$delete_local_files_count = 0;
+
+		foreach ( $forms as $form ) {
+			// Check if the Dropbox integration is configured in the form.
+			if ( empty( $form->post_content['providers']['dropbox'] ) ) {
+				continue;
+			}
+
+			// Delete Local Files option is applied for all connections if applied,
+			// so it's enough to check the first connection only.
+			$connection = current( $form->post_content['providers']['dropbox'] );
+
+			if ( ! $connection || ! isset( $connection['delete_local_files'] ) ) {
+				continue;
+			}
+
+			++$delete_local_files_count;
 		}
 
-		/*
-		 * The code below is basically a copy-paste from that function.
-		 */
-
-		$timezone_string = get_option( 'timezone_string' );
-
-		if ( $timezone_string ) {
-			return $timezone_string;
-		}
-
-		$offset  = (float) get_option( 'gmt_offset' );
-		$hours   = (int) $offset;
-		$minutes = ( $offset - $hours );
-
-		$sign      = ( $offset < 0 ) ? '-' : '+';
-		$abs_hour  = abs( $hours );
-		$abs_mins  = abs( $minutes * 60 );
-		$tz_offset = sprintf( '%s%02d:%02d', $sign, $abs_hour, $abs_mins );
-
-		return $tz_offset;
+		return $delete_local_files_count;
 	}
 
 	/**
@@ -351,12 +476,14 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array
 	 */
-	private function get_active_plugins() {
+	private function get_active_plugins(): array {
 
 		if ( ! function_exists( 'get_plugins' ) ) {
 			include ABSPATH . '/wp-admin/includes/plugin.php';
 		}
-		$active  = get_option( 'active_plugins', [] );
+		$active  = is_multisite() ?
+			array_merge( get_option( 'active_plugins', [] ), array_flip( get_site_option( 'active_sitewide_plugins', [] ) ) ) :
+			get_option( 'active_plugins', [] );
 		$plugins = array_intersect_key( get_plugins(), array_flip( $active ) );
 
 		return array_map(
@@ -382,7 +509,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return mixed
 	 */
-	private function get_installed( $activated_dates, $key ) {
+	private function get_installed( array $activated_dates, string $key ) {
 
 		if ( ! empty( $activated_dates[ $key ] ) ) {
 			return $activated_dates[ $key ];
@@ -400,16 +527,16 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array List of forms with active integrations count.
 	 */
-	private function get_forms_integrations( $forms ) {
+	private function get_forms_integrations( array $forms ): array {
 
 		$integrations = array_map(
 			static function ( $form ) {
 
-				if ( ! empty( $form->post_content['providers'] ) ) {
-					return array_keys( $form->post_content['providers'] );
+				if ( empty( $form->post_content['providers'] ) ) {
+					return false;
 				}
 
-				return false;
+				return self::get_connected_providers( (array) $form->post_content['providers'] );
 			},
 			$forms
 		);
@@ -424,6 +551,28 @@ class UsageTracking implements IntegrationInterface {
 	}
 
 	/**
+	 * The providers a form actually uses: those with at least one connection.
+	 *
+	 * @since 2.0.2.1
+	 *
+	 * @param array $providers The form's `providers` data, keyed by provider slug.
+	 *
+	 * @return array Provider slugs, in the form's order.
+	 */
+	public static function get_connected_providers( array $providers ): array {
+
+		$connected = [];
+
+		foreach ( $providers as $slug => $connections ) {
+			if ( ! empty( $connections ) ) {
+				$connected[] = (string) $slug;
+			}
+		}
+
+		return $connected;
+	}
+
+	/**
 	 * Number of forms with active payments.
 	 *
 	 * @since 1.6.1
@@ -432,7 +581,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array List of forms with active payments count.
 	 */
-	private function get_payments_active( $forms ) {
+	private function get_payments_active( array $forms ): array {
 
 		$payments = array_map(
 			static function ( $form ) {
@@ -444,7 +593,11 @@ class UsageTracking implements IntegrationInterface {
 				$enabled = [];
 
 				foreach ( $form->post_content['payments'] as $key => $value ) {
-					if ( ! empty( $value['enable'] ) ) {
+					if (
+						! empty( $value['enable'] )              // Authorize.Net and PayPal Standard always, plus legacy Stripe forms.
+						|| ! empty( $value['enable_one_time'] )  // Modern one-time payments.
+						|| ! empty( $value['enable_recurring'] ) // Modern recurring payments.
+					) {
 						$enabled[] = $key;
 					}
 				}
@@ -472,7 +625,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array List of forms with multiple notifications.
 	 */
-	private function get_forms_with_multiple_notifications( $forms ) {
+	private function get_forms_with_multiple_notifications( array $forms ): array {
 
 		return array_filter(
 			$forms,
@@ -492,7 +645,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array List of forms with multiple confirmations.
 	 */
-	private function get_forms_with_multiple_confirmations( $forms ) {
+	private function get_forms_with_multiple_confirmations( array $forms ): array {
 
 		return array_filter(
 			$forms,
@@ -504,6 +657,69 @@ class UsageTracking implements IntegrationInterface {
 	}
 
 	/**
+	 * Forms with field-level conditional logic.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param array $forms List of forms to check.
+	 *
+	 * @return array List of forms with at least one field using conditional logic.
+	 */
+	private function get_forms_with_conditional_logic( array $forms ): array {
+
+		return array_filter(
+			$forms,
+			function ( $form ) {
+
+				$fields = $form->post_content['fields'] ?? [];
+
+				foreach ( (array) $fields as $field ) {
+					if ( $this->field_has_configured_conditional_logic( (array) $field ) ) {
+						return true;
+					}
+				}
+
+				return false;
+			}
+		);
+	}
+
+	/**
+	 * Whether a field has Conditional Logic enabled with at least one complete rule.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param array $field Field data.
+	 *
+	 * @return bool
+	 */
+	private function field_has_configured_conditional_logic( array $field ): bool {
+
+		if ( empty( $field['conditional_logic'] ) || empty( $field['conditionals'] ) ) {
+			return false;
+		}
+
+		foreach ( (array) $field['conditionals'] as $group ) {
+			foreach ( (array) $group as $rule ) {
+				$rule = (array) $rule;
+
+				if ( empty( $rule['operator'] ) || ! isset( $rule['field'] ) || trim( (string) $rule['field'] ) === '' ) {
+					continue;
+				}
+
+				if (
+					in_array( $rule['operator'], [ 'e', '!e' ], true ) ||
+					( isset( $rule['value'] ) && trim( (string) $rule['value'] ) !== '' )
+				) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Forms with ajax submission option enabled.
 	 *
 	 * @since 1.6.1
@@ -512,7 +728,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array
 	 */
-	private function get_ajax_form_submissions( $forms ) {
+	private function get_ajax_form_submissions( array $forms ): array {
 
 		return array_filter(
 			$forms,
@@ -524,13 +740,33 @@ class UsageTracking implements IntegrationInterface {
 	}
 
 	/**
+	 * Retrieve forms with disabled entries.
+	 *
+	 * @since 1.9.8
+	 *
+	 * @param array $forms List of forms.
+	 *
+	 * @return array.
+	 */
+	private function get_forms_with_disabled_entries( array $forms ): array {
+
+		return array_filter(
+			$forms,
+			static function ( $form ) {
+
+				return ! empty( $form->post_content['settings']['disable_entries'] );
+			}
+		);
+	}
+
+	/**
 	 * Total number of sites.
 	 *
 	 * @since 1.6.1
 	 *
 	 * @return int
 	 */
-	private function get_sites_total() {
+	private function get_sites_total(): int {
 
 		return function_exists( 'get_blog_count' ) ? (int) get_blog_count() : 1;
 	}
@@ -543,34 +779,25 @@ class UsageTracking implements IntegrationInterface {
 	 * @param string $period Which period should be counted? Possible values: 7days, 30days.
 	 *                       Everything else will mean "all" entries.
 	 *
-	 * @return int
+	 * @return int|null Null when the count for the requested period is unknown.
 	 */
-	private function get_entries_total( $period = 'all' ) {
+	public function get_entries_total( string $period = 'all' ): ?int {
 
 		if ( ! wpforms()->is_pro() ) {
-
-			switch ( $period ) {
-				case '7days':
-				case '30days':
-					$count = 0;
-					break;
-
-				default:
-					global $wpdb;
-					$count = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching
-						"SELECT SUM(meta_value)
-						FROM $wpdb->postmeta
-						WHERE meta_key = 'wpforms_entries_count';"
-					);
-			}
-
-			return $count;
+			return $this->get_entries_total_lite( $period );
 		}
 
 		$args = [];
 
+		// Limit results to only forms, excluding form templates.
+		$form_ids = wp_list_pluck( $this->get_all_forms(), 'ID' );
+
+		if ( ! empty( $form_ids ) ) {
+			$args['form_id'] = $form_ids;
+		}
+
 		switch ( $period ) {
-			case '7days':
+			case self::PERIOD_7DAYS:
 				$args = [
 					'date' => [
 						gmdate( 'Y-m-d', strtotime( '-7 days' ) ),
@@ -579,7 +806,7 @@ class UsageTracking implements IntegrationInterface {
 				];
 				break;
 
-			case '30days':
+			case self::PERIOD_30DAYS:
 				$args = [
 					'date' => [
 						gmdate( 'Y-m-d', strtotime( '-30 days' ) ),
@@ -589,7 +816,50 @@ class UsageTracking implements IntegrationInterface {
 				break;
 		}
 
-		return wpforms()->entry->get_entries( $args, true );
+		$entry_obj = wpforms()->obj( 'entry' );
+
+		return $entry_obj ? $entry_obj->get_entries( $args, true ) : 0;
+	}
+
+	/**
+	 * Total number of entries in Lite.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @param string $period Which period should be counted? Possible values: 7days, 30days.
+	 *                       Everything else will mean "all" entries.
+	 *
+	 * @return int|null Null when the rolling window is younger than the requested period.
+	 */
+	private function get_entries_total_lite( string $period = 'all' ): ?int {
+
+		if ( $period === self::PERIOD_7DAYS ) {
+			return ( new EntriesWindow() )->get_total( 7 );
+		}
+
+		if ( $period === self::PERIOD_30DAYS ) {
+			return ( new EntriesWindow() )->get_total( 30 );
+		}
+
+		return EntriesWindow::get_lifetime_total();
+	}
+
+	/**
+	 * Total number of entries counted by the Lite per-form counter.
+	 *
+	 * Pro never increments the Lite counter, so on Pro the sum is the frozen pre-upgrade total.
+	 * Draft and trashed forms count too, the same as in the Lite lifetime total.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @return int
+	 */
+	public function get_entries_total_lite_counter(): int {
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( "SELECT SUM( meta_value ) FROM $wpdb->postmeta WHERE meta_key = 'wpforms_entries_count'" );
 	}
 
 	/**
@@ -601,20 +871,21 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array List of field occurrences in all forms created.
 	 */
-	private function get_form_fields_count( $forms ) {
+	private function get_form_fields_count( array $forms ): array {
 
 		// Bail early, in case there are no forms created yet!
 		if ( empty( $forms ) ) {
 			return [];
 		}
 
-		$fields         = array_map(
-			static function( $form ) {
+		$fields = array_map(
+			static function ( $form ) {
 
-				return isset( $form->post_content['fields'] ) ? $form->post_content['fields'] : [];
+				return $form->post_content['fields'] ?? [];
 			},
 			$forms
 		);
+
 		$fields_flatten = array_merge( [], ...$fields );
 		$field_types    = array_column( $fields_flatten, 'type' );
 
@@ -630,7 +901,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return bool
 	 */
-	private function is_active_for_network() {
+	private function is_active_for_network(): bool {
 
 		// Bail early, in case we are not in multisite.
 		if ( ! is_multisite() ) {
@@ -658,28 +929,181 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return int
 	 */
-	private function get_entries_avg( $forms, $entries ) {
+	private function get_entries_avg( int $forms, int $entries ): int {
 
 		return $forms ? round( $entries / $forms ) : 0;
+	}
+
+	/**
+	 * Median entries count.
+	 *
+	 * Provides a more accurate representation of typical form usage by reducing
+	 * the impact of outliers compared to the average.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @param array $forms List of forms.
+	 *
+	 * @return int
+	 */
+	private function get_entries_median( array $forms ): int {
+
+		// Bail early if no forms exist.
+		if ( empty( $forms ) ) {
+			return 0;
+		}
+
+		$form_ids = wp_list_pluck( $forms, 'ID' );
+
+		if ( empty( $form_ids ) ) {
+			return 0;
+		}
+
+		// For Pro, count entries from the entries table for each form.
+		if ( wpforms()->is_pro() ) {
+			return $this->get_entries_median_pro( $form_ids );
+		}
+
+		// For Lite, use entries count from postmeta.
+		return $this->get_entries_median_lite( $form_ids );
+	}
+
+	/**
+	 * Get median entries count for forms using a custom query.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @param array  $form_ids List of form IDs.
+	 * @param string $query    SQL query to get entry counts. Must use wpforms_wpdb_prepare_in().
+	 *
+	 * @return int
+	 */
+	private function get_entries_median_from_query( array $form_ids, string $query ): int {
+
+		global $wpdb;
+
+		// phpcs:disable
+		$entry_counts = $wpdb->get_col( $query );
+		$entry_counts = array_map( 'intval', $entry_counts );
+		// phpcs:enable
+
+		$forms_with_data = count( $entry_counts );
+		$total_forms     = count( $form_ids );
+
+		// Add 0 for forms without entries.
+		if ( $forms_with_data < $total_forms ) {
+			$entry_counts = array_merge(
+				$entry_counts,
+				array_fill( 0, $total_forms - $forms_with_data, 0 )
+			);
+		}
+
+		return $this->calculate_median( $entry_counts );
+	}
+
+	/**
+	 * Get median entries count for Pro version.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @param array $form_ids List of form IDs.
+	 *
+	 * @return int
+	 */
+	private function get_entries_median_pro( array $form_ids ): int {
+
+		global $wpdb;
+
+		/**
+		 * Note: We use a direct database query instead of get_entries() in a loop
+		 * for performance reasons. With 100+ forms, looping would create N queries.
+		 * A single SQL query with GROUP BY is much more efficient.
+		 * We also exclude spam entries from the count.
+		 */
+		$query = "SELECT COUNT(entry_id)
+			FROM {$wpdb->prefix}wpforms_entries
+			WHERE form_id IN (" . wpforms_wpdb_prepare_in( $form_ids, '%d' ) . ")
+			AND status NOT IN ( 'spam', 'trash' )
+			GROUP BY form_id";
+
+		return $this->get_entries_median_from_query( $form_ids, $query );
+	}
+
+	/**
+	 * Get median entries count for Lite version.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @param array $form_ids List of form IDs.
+	 *
+	 * @return int
+	 */
+	private function get_entries_median_lite( array $form_ids ): int {
+
+		global $wpdb;
+
+		/**
+		 * Note: We use a direct database query instead of get_post_meta() in a loop
+		 * for performance reasons. With many forms (e.g., 100+ forms), looping through
+		 * get_post_meta() would create N separate database queries. A single SQL query
+		 * with an IN clause is much more efficient for bulk operations.
+		 */
+		$query = "SELECT CAST(meta_value AS UNSIGNED) as count
+			FROM $wpdb->postmeta
+			WHERE post_id IN (" . wpforms_wpdb_prepare_in( $form_ids, '%d' ) . ")
+			AND meta_key = 'wpforms_entries_count'";
+
+		return $this->get_entries_median_from_query( $form_ids, $query );
+	}
+
+	/**
+	 * Calculate median from an array of numbers.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @param array $numbers Array of numeric values.
+	 *
+	 * @return int
+	 */
+	private function calculate_median( array $numbers ): int {
+
+		if ( empty( $numbers ) ) {
+			return 0;
+		}
+
+		sort( $numbers );
+		$count = count( $numbers );
+		$mid   = (int) floor( $count / 2 );
+
+		// If odd number of elements, return the middle one.
+		if ( $count % 2 !== 0 ) {
+			return (int) $numbers[ $mid ];
+		}
+
+		// If even number of elements, return average of two middle elements.
+		return (int) round( ( $numbers[ $mid - 1 ] + $numbers[ $mid ] ) / 2 );
 	}
 
 	/**
 	 * Get all forms.
 	 *
 	 * @since 1.6.1
+	 * @since 1.8.9 Added post_type parameter.
+	 *
+	 * @param string|string[] $post_type Allow to sort result by post_type. By default, it's 'wpforms'.
 	 *
 	 * @return array
 	 */
-	private function get_all_forms() {
+	private function get_all_forms( $post_type = 'wpforms' ): array {
 
-		$forms = wpforms()->get( 'form' )->get( '' );
+		$forms = wpforms()->obj( 'form' )->get( '', [ 'post_type' => $post_type ] );
 
 		if ( ! is_array( $forms ) ) {
 			return [];
 		}
 
 		return array_map(
-			static function( $form ) {
+			static function ( $form ) {
 
 				$form->post_content = wpforms_decode( $form->post_content );
 
@@ -696,7 +1120,7 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return array
 	 */
-	private function get_favorite_templates() {
+	private function get_favorite_templates(): array {
 
 		$settings  = [];
 		$templates = (array) get_option( Templates::FAVORITE_TEMPLATES_OPTION, [] );
@@ -704,7 +1128,7 @@ class UsageTracking implements IntegrationInterface {
 		foreach ( $templates as $user_templates ) {
 			foreach ( $user_templates as $template => $v ) {
 				$name              = 'fav_templates_' . str_replace( '-', '_', $template );
-				$settings[ $name ] = empty( $settings[ $name ] ) ? 1 : ++ $settings[ $name ];
+				$settings[ $name ] = empty( $settings[ $name ] ) ? 1 : ++$settings[ $name ];
 			}
 		}
 
@@ -721,11 +1145,12 @@ class UsageTracking implements IntegrationInterface {
 	 *
 	 * @return bool
 	 */
-	private function is_rest_api_enabled() {
+	private function is_rest_api_enabled(): bool {
 
 		// phpcs:disable WPForms.PHP.ValidateHooks.InvalidHookName
 		/** This filter is documented in wp-includes/class-wp-http-streams.php */
 		$sslverify = apply_filters( 'https_local_ssl_verify', false );
+		// phpcs:enable WPForms.PHP.ValidateHooks.InvalidHookName
 
 		$url      = rest_url( 'wp/v2/types/post' );
 		$response = wp_remote_get(
@@ -758,5 +1183,288 @@ class UsageTracking implements IntegrationInterface {
 
 		// We are all set. Confirm the connection.
 		return true;
+	}
+
+	/**
+	 * Retrieves additional statistics.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @return array
+	 */
+	private function get_additional_stats(): array {
+
+		// Initialize an empty array to store the statistics.
+		$stats = [];
+
+		return $this->get_admin_pointer_stats( $stats );
+	}
+
+	/**
+	 * Retrieves statistics for admin pointers.
+	 * This function retrieves statistics for admin pointers based on their engagement or dismissal status.
+	 *
+	 * Note: Pointers can only be engaged (interacted with) or dismissed.
+	 *
+	 * - If the value is 1 or true, it means the pointer is shown and interacted with (engaged).
+	 * - If the value is 0 or false, it means the pointer is dismissed.
+	 * - If there is no pointer ID in the stats, it means the user hasn't seen the pointer yet.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param array $stats An array containing existing statistics.
+	 *
+	 * @return array
+	 */
+	private function get_admin_pointer_stats( array $stats ): array {
+
+		$pointers = get_option( 'wpforms_pointers', [] );
+
+		// If there are no pointers, return empty statistics.
+		if ( empty( $pointers ) ) {
+			return $stats;
+		}
+
+		// Pointers can only be interacted with or dismissed.
+
+		// If there are engagement pointers, process them.
+		if ( isset( $pointers['engagement'] ) ) {
+			foreach ( $pointers['engagement'] as $pointer ) {
+				$stats[ sanitize_key( $pointer ) ] = true;
+			}
+		}
+
+		// If there are dismiss pointers, process them.
+		if ( isset( $pointers['dismiss'] ) ) {
+			foreach ( $pointers['dismiss'] as $pointer ) {
+				$stats[ sanitize_key( $pointer ) ] = false;
+			}
+		}
+
+		return $stats;
+	}
+
+	/**
+	 * Retrieves form anti-spam settings statistic.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @param array $forms List of forms and their settings.
+	 *
+	 * @return array
+	 */
+	private function get_form_antispam_stat( array $forms ): array { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+
+		$stat = [
+			'honeypot'           => 0,
+			'antispam'           => 0,
+			'antispam_v3'        => 0,
+			'akismet'            => 0,
+			'store_spam_entries' => 0,
+			'time_limit'         => 0,
+			'country_filter'     => 0,
+			'keyword_filter'     => 0,
+			'captcha'            => 0,
+		];
+
+		foreach ( $forms as $form ) {
+			$settings = $form->post_content['settings'] ?? [];
+
+			// Counted ahead of the gate below: a honeypot-only form carries neither
+			// `antispam` nor `antispam_v3`, so the gate drops it and the legacy
+			// honeypot cohort stays invisible in telemetry.
+			$stat['honeypot'] += ! empty( $settings['honeypot'] ) ? 1 : 0;
+
+			// Skip forms with disabled anti-spam settings.
+			if ( empty( $settings['antispam'] ) && empty( $settings['antispam_v3'] ) ) {
+				continue;
+			}
+
+			// Increment the counters for each form with enabled anti-spam settings.
+			$stat['antispam']    += ! empty( $settings['antispam'] ) ? 1 : 0; // Classic anti-spam enabled.
+			$stat['antispam_v3'] += ! empty( $settings['antispam_v3'] ) ? 1 : 0; // Modern anti-spam enabled.
+
+			$anti_spam = $settings['anti_spam'] ?? [];
+
+			// Increment the counter for each enabled anti-spam feature.
+			$stat['akismet']            += ! empty( $anti_spam['akismet'] ) ? 1 : 0;
+			$stat['store_spam_entries'] += ! empty( $settings['store_spam_entries'] ) ? 1 : 0;
+			$stat['time_limit']         += ! empty( $anti_spam['time_limit']['enable'] ) ? 1 : 0;
+			$stat['country_filter']     += ! empty( $anti_spam['country_filter']['enable'] ) ? 1 : 0;
+			$stat['keyword_filter']     += ! empty( $anti_spam['keyword_filter']['enable'] ) ? 1 : 0;
+			$stat['captcha']            += ! empty( $settings['recaptcha'] ) ? 1 : 0;
+		}
+
+		// Count the list of keywords for the keyword filter.
+		$keyword_filter = wpforms()->obj( 'antispam_keyword_filter' );
+
+		$keywords = [];
+
+		if ( $keyword_filter && method_exists( $keyword_filter, 'get_keywords' ) ) {
+			$keywords = $keyword_filter->get_keywords();
+		}
+
+		$stat['keywords'] = count( $keywords );
+
+		return $stat;
+	}
+
+	/**
+	 * Get the QR Code setting adoption stat: counts only, no URLs or page IDs leave the site.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param array $forms Published forms.
+	 *
+	 * @return array
+	 */
+	private function get_qr_code_stat( array $forms ): array {
+
+		$stat = [
+			'forms_with_qr'    => 0,
+			'forms_generated'  => 0,
+			'destination_page' => 0,
+			'destination_url'  => 0,
+			'logo_none'        => 0,
+			'logo_wpforms'     => 0,
+			'logo_custom'      => 0,
+		];
+
+		foreach ( $forms as $form ) {
+			$settings    = $form->post_content['settings'] ?? [];
+			$destination = $settings['qr_code'] ?? 'none';
+
+			// Skip forms with the QR Code setting off.
+			if ( ! in_array( $destination, [ 'page', 'url' ], true ) ) {
+				continue;
+			}
+
+			$logo = $settings['qr_code_logo'] ?? 'wpforms';
+
+			// Guard the dynamic stat key against values saved in bypass of the builder sanitization.
+			if ( ! in_array( $logo, QrCode::LOGOS, true ) ) {
+				$logo = 'wpforms';
+			}
+
+			++$stat['forms_with_qr'];
+
+			$stat['forms_generated']              += empty( $settings['qr_code_generated'] ) ? 0 : 1;
+			$stat[ 'destination_' . $destination ] = ( $stat[ 'destination_' . $destination ] ?? 0 ) + 1;
+			$stat[ 'logo_' . $logo ]               = ( $stat[ 'logo_' . $logo ] ?? 0 ) + 1;
+		}
+
+		$stat['logo_upsell'] = QrCode::get_logo_upsell_events();
+
+		return $stat;
+	}
+
+	/**
+	 * Count how many field have a specific setting enabled.
+	 *
+	 * @since 1.9.0.3
+	 *
+	 * @param array  $forms         Published forms.
+	 * @param string $field_type    Field type.
+	 * @param string $field_setting Field setting.
+	 *
+	 * @return int
+	 */
+	private function count_fields_with_setting( array $forms, string $field_type, string $field_setting ): int {
+
+		$counter = 0;
+
+		// Bail early, in case there are no forms.
+		if ( empty( $forms ) ) {
+			return $counter;
+		}
+
+		// Go through all forms.
+		foreach ( $forms as $form ) {
+
+			$fields = $form->post_content['fields'] ?? [];
+
+			if ( empty( $fields ) ) {
+				continue;
+			}
+
+			// Go through all fields on the form.
+			foreach ( $fields as $field ) {
+
+				if ( ! empty( $field['type'] ) && $field['type'] === $field_type && ! empty( $field[ $field_setting ] ) ) {
+					++$counter;
+				}
+			}
+		}
+
+		return $counter;
+	}
+
+	/**
+	 * Get addons dates data.
+	 *
+	 * @since 1.10.0
+	 *
+	 * @return array
+	 */
+	private function get_addons_dates_data(): array {
+
+		/**
+		 * Filter addons dates data for usage tracking.
+		 *
+		 * @since 1.10.0
+		 *
+		 * @param array $addons_dates Addons dates data.
+		 */
+		return (array) apply_filters( 'wpforms_integrations_usage_tracking_usage_tracking_get_addons_dates', [] );
+	}
+
+	/**
+	 * Get weekly summary email block counters.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @return array
+	 */
+	private function get_email_summaries_data(): array {
+
+		/**
+		 * Filter weekly summary email block counters for usage tracking.
+		 *
+		 * @since 2.0.3
+		 *
+		 * @param array $events Per-block event counters.
+		 */
+		return (array) apply_filters( 'wpforms_integrations_usage_tracking_usage_tracking_get_email_summaries_data', [] );
+	}
+
+	/**
+	 * Get monthly Abilities API call counters.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @return array
+	 */
+	private function get_abilities_data(): array {
+
+		return ( new AbilitiesStats() )->get_report();
+	}
+
+	/**
+	 * Get adoption tooltips data.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return array
+	 */
+	private function get_adoption_tooltips_data(): array {
+
+		/**
+		 * Filter adoption tooltips data for usage tracking.
+		 *
+		 * @since 2.0.1
+		 *
+		 * @param array $events Adoption tooltip event counters.
+		 */
+		return (array) apply_filters( 'wpforms_integrations_usage_tracking_usage_tracking_get_adoption_tooltips_data', [] );
 	}
 }

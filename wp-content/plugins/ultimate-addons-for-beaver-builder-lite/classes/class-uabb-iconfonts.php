@@ -24,6 +24,7 @@ class UABB_IconFonts {
 	 * Function that initializes UABB reload Icons
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
 	public function init() {
 		add_action( 'wp_ajax_uabb_reload_icons', array( $this, 'reload_icons' ) );
@@ -33,16 +34,18 @@ class UABB_IconFonts {
 	 * Function that renders reload Icons
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function reload_icons() {
-		
-		if ( ! wp_verify_nonce( $_POST['nonce'], 'uabb-reload-icons' ) || ! current_user_can( 'manage_options' ) ) {
+	public function reload_icons() {
+
+		if ( ! check_ajax_referer( 'uabb-reload-icons', 'nonce', false ) || ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error(
 				array(
 					'success' => false,
 					'message' => __( 'You are not authorized to perform this action.', 'uabb' ),
 				)
 			);
+			return;
 		}
 
 		delete_option( '_uabb_enabled_icons' );
@@ -53,13 +56,14 @@ class UABB_IconFonts {
 	 * Function that registers UABB Icons
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function register_icons() {
+	public function register_icons() {
 
 		// Update initially.
 		$uabb_icons = get_option( '_uabb_enabled_icons', 0 );
 
-		if ( 0 == $uabb_icons ) {
+		if ( 0 === $uabb_icons ) {
 
 			// Copy IconFonts from UABB to BB.
 			$dir = FLBuilderModel::get_cache_dir( 'icons' );
@@ -73,7 +77,7 @@ class UABB_IconFonts {
 			foreach ( $folders as $folder ) {
 				$folder = trailingslashit( $folder );
 				$key    = basename( $folder );
-				if ( is_array( $enabled_icons ) && ! in_array( $key, $enabled_icons ) ) {
+				if ( is_array( $enabled_icons ) && ! in_array( $key, $enabled_icons ) ) { //phpcs:ignore WordPress.PHP.StrictInArray.MissingTrueStrict
 					$enabled_icons[] = $key;
 				}
 			}
@@ -91,16 +95,17 @@ class UABB_IconFonts {
 	 * @param array $src an array to get the src.
 	 * @param array $dst an object to get destination of the file.
 	 */
-	function recurse_copy( $src, $dst ) {
+	public function recurse_copy( $src, $dst ) {
 		$dir = opendir( $src );
 
 		// Create directory if not exist.
 		if ( ! is_dir( $dst ) ) {
-			@mkdir( $dst );
+			@mkdir( $dst ); //phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
 		}
 
+		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
 		while ( false !== ( $file = readdir( $dir ) ) ) {
-			if ( ( '.' != $file ) && ( '..' != $file ) ) {
+			if ( ( '.' !== $file ) && ( '..' !== $file ) ) {
 				if ( is_dir( $src . '/' . $file ) ) {
 					$this->recurse_copy( $src . '/' . $file, $dst . '/' . $file );
 				} else {
@@ -110,7 +115,6 @@ class UABB_IconFonts {
 		}
 		closedir( $dir );
 	}
-
 }
 
 $UABB_IconFonts = new UABB_IconFonts(); // @codingStandardsIgnoreLine.

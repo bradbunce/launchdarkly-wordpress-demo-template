@@ -3,19 +3,21 @@
  * Frontend CSS loading File.
  *
  * @since 2.2.0
- *
+ * @var mixed[] $attr
+ * @var int $id
  * @package uagb
  */
 
 // Adds Fonts.
 UAGB_Block_JS::blocks_modal_gfont( $attr );
-$m_selectors     = array();
-$t_selectors     = array();
-$selectors       = array();
-$is_rtl          = is_rtl();
-$btn_icon_size   = UAGB_Helper::get_css_value( $attr['btnFontSize'], $attr['btnFontSizeType'] );
-$t_btn_icon_size = UAGB_Helper::get_css_value( $attr['btnFontSizeTablet'], $attr['btnFontSizeType'] );
-$m_btn_icon_size = UAGB_Helper::get_css_value( $attr['btnFontSizeMobile'], $attr['btnFontSizeType'] );
+$m_selectors        = array();
+$t_selectors        = array();
+$selectors          = array();
+$is_rtl             = is_rtl();
+$btn_font_size_type = is_string( $attr['btnFontSizeType'] ) ? $attr['btnFontSizeType'] : '';
+$btn_icon_size      = UAGB_Helper::get_css_value( $attr['btnFontSize'], $btn_font_size_type );
+$t_btn_icon_size    = UAGB_Helper::get_css_value( $attr['btnFontSizeTablet'], $btn_font_size_type );
+$m_btn_icon_size    = UAGB_Helper::get_css_value( $attr['btnFontSizeMobile'], $btn_font_size_type );
 
 $btn_border_css        = UAGB_Block_Helper::uag_generate_border_css( $attr, 'btn' );
 $btn_border_css_tablet = UAGB_Block_Helper::uag_generate_border_css( $attr, 'btn', 'tablet' );
@@ -53,7 +55,7 @@ $bg_obj_desktop           = array(
 );
 $container_bg_css_desktop = UAGB_Block_Helper::uag_get_background_obj( $bg_obj_desktop );
 
-$selectors               = array(
+$selectors                = array(
 	'.uagb-modal-popup .uagb-modal-popup-wrap'   => array(
 		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidth'], $attr['modalWidthType'] ),
 		'height'                     => UAGB_Helper::get_css_value( $attr['modalHeight'], $attr['modalHeightType'] ),
@@ -63,6 +65,7 @@ $selectors               = array(
 		'border-top-right-radius'    => UAGB_Helper::get_css_value( $attr['contentBorderTopRightRadius'], $attr['contentBorderRadiusUnit'] ),
 		'border-bottom-left-radius'  => UAGB_Helper::get_css_value( $attr['contentBorderBottomLeftRadius'], $attr['contentBorderRadiusUnit'] ),
 		'border-bottom-right-radius' => UAGB_Helper::get_css_value( $attr['contentBorderBottomRightRadius'], $attr['contentBorderRadiusUnit'] ),
+		'z-index'                    => '99999',
 	),
 	' .uagb-modal-popup-content:hover'           => array(
 		'border-color' => $attr['contentBorderHColor'],
@@ -74,8 +77,12 @@ $selectors               = array(
 		'font-size'   => UAGB_Helper::get_css_value( $attr['closeIconSize'], 'px' ),
 		'fill'        => $attr['closeIconColor'],
 	),
+	' .uagb-modal-popup-close:focus svg'         => array(
+		'filter' => 'drop-shadow(0 0 1px ' . $attr['closeIconColor'] . ')',
+	),
 	'.uagb-modal-popup.active'                   => array(
 		'background' => $attr['overlayColor'],
+		'z-index'    => '99999',
 	),
 	' .uagb-modal-popup-content'                 => array_merge(
 		array(
@@ -87,24 +94,6 @@ $selectors               = array(
 		$content_border_css,
 		$container_bg_css_desktop
 ),
-	'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
-		'padding-left'     => UAGB_Helper::get_css_value( $attr['paddingBtnLeft'], $attr['paddingBtnUnit'] ),
-		'padding-right'    => UAGB_Helper::get_css_value( $attr['paddingBtnRight'], $attr['paddingBtnUnit'] ),
-		'padding-top'      => UAGB_Helper::get_css_value( $attr['paddingBtnTop'], $attr['paddingBtnUnit'] ),
-		'padding-bottom'   => UAGB_Helper::get_css_value( $attr['paddingBtnBottom'], $attr['paddingBtnUnit'] ),
-		'color'            => $attr['btnLinkColor'],
-		'background-color' => ( 'color' === $attr['modalTriggerBgType'] ) ? $attr['btnBgColor'] : 'transparent',
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:hover' => array(
-		'color'            => $attr['btnLinkHoverColor'] ? $attr['btnLinkHoverColor'] : $attr['btnLinkColor'],
-		'background-color' => ( 'color' === $attr['modalTriggerBgHoverType'] ) ? $attr['btnBgHoverColor'] : 'transparent',
-		'border-color'     => $attr['btnBorderHColor'],
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:focus' => array(
-		'color'            => $attr['btnLinkHoverColor'] ? $attr['btnLinkHoverColor'] : $attr['btnLinkColor'],
-		'background-color' => ( 'color' === $attr['modalTriggerBgHoverType'] ) ? $attr['btnBgHoverColor'] : 'transparent',
-		'border-color'     => $attr['btnBorderHColor'],
-	),
 	' .uagb-modal-trigger svg'                   => array(
 		'width'       => UAGB_Helper::get_css_value( $attr['iconSize'], 'px' ),
 		'height'      => UAGB_Helper::get_css_value( $attr['iconSize'], 'px' ),
@@ -118,31 +107,18 @@ $selectors               = array(
 	'.uagb-modal-wrapper img.uagb-modal-trigger' => array(
 		'border-radius' => UAGB_Helper::get_css_value( $attr['iconimgBorderRadius'], $attr['iconimgBorderRadiusUnit'] ),
 	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
-		'width'       => $btn_icon_size,
-		'height'      => $btn_icon_size,
-		'line-height' => $btn_icon_size,
-		'font-size'   => $btn_icon_size,
-		'fill'        => $attr['btnLinkColor'],
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:hover svg' => array(
-		'fill' => $attr['btnLinkHoverColor'],
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:focus svg' => array(
-		'fill' => $attr['btnLinkHoverColor'],
-	),
 );
-$bg_obj_tablet           = array(
+$bg_obj_tablet            = array(
 	'backgroundType'           => $attr['backgroundType'],
-	'backgroundImage'          => $attr['backgroundImageTablet'],
+	'backgroundImage'          => ! empty( $attr['backgroundImageTablet'] ) ? $attr['backgroundImageTablet'] : $attr['backgroundImageDesktop'], // Tablet uses tablet image if it exists, otherwise fallback to desktop.
 	'backgroundColor'          => $attr['backgroundColor'],
 	'gradientValue'            => $attr['gradientValue'],
 	'gradientColor1'           => $attr['gradientColor1'],
 	'gradientColor2'           => $attr['gradientColor2'],
 	'gradientType'             => $attr['gradientType'],
-	'gradientLocation1'        => $attr['gradientLocation1'],
-	'gradientLocation2'        => $attr['gradientLocation2'],
-	'gradientAngle'            => $attr['gradientAngle'],
+	'gradientLocation1'        => is_numeric( $attr['gradientLocationTablet1'] ) ? $attr['gradientLocationTablet1'] : $bg_obj_desktop['gradientLocation1'],
+	'gradientLocation2'        => is_numeric( $attr['gradientLocationTablet2'] ) ? $attr['gradientLocationTablet2'] : $bg_obj_desktop['gradientLocation2'],
+	'gradientAngle'            => is_numeric( $attr['gradientAngleTablet'] ) ? $attr['gradientAngleTablet'] : $bg_obj_desktop['gradientAngle'],
 	'selectGradient'           => $attr['selectGradient'],
 	'backgroundRepeat'         => $attr['backgroundRepeatTablet'],
 	'backgroundPosition'       => $attr['backgroundPositionTablet'],
@@ -158,14 +134,16 @@ $bg_obj_tablet           = array(
 	'yPosition'                => $attr['yPositionTablet'],
 	'yPositionType'            => $attr['yPositionTypeTablet'],
 );
-$container_bg_css_tablet = UAGB_Block_Helper::uag_get_background_obj( $bg_obj_tablet );
-$t_selectors             = array(
+$container_bg_css_tablet  = UAGB_Block_Helper::uag_get_background_obj( $bg_obj_tablet );
+$modal_width_type_tablet  = '' !== $attr['modalWidthTypeTablet'] ? $attr['modalWidthTypeTablet'] : $attr['modalWidthType'];
+$modal_height_type_tablet = '' !== $attr['modalHeightTypeTablet'] ? $attr['modalHeightTypeTablet'] : $attr['modalHeightType'];
+$t_selectors              = array(
 	'.uagb-modal-wrapper'                      => array(
 		'text-align' => $attr['modalAlignTablet'],
 	),
 	'.uagb-modal-popup .uagb-modal-popup-wrap' => array(
-		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthTablet'], $attr['modalWidthType'] ),
-		'height'                     => UAGB_Helper::get_css_value( $attr['modalHeightTablet'], $attr['modalHeightType'] ),
+		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthTablet'], $modal_width_type_tablet ),
+		'height'                     => UAGB_Helper::get_css_value( $attr['modalHeightTablet'], $modal_height_type_tablet ),
 		'border-style'               => 'none',
 		'border-color'               => 'none',
 		'border-top-left-radius'     => UAGB_Helper::get_css_value( $attr['contentBorderTopLeftRadiusTablet'], $attr['contentBorderRadiusUnitTablet'] ),
@@ -183,30 +161,26 @@ $t_selectors             = array(
 		$content_border_css_tablet,
 		$container_bg_css_tablet
 	),
-	'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
-		'padding-left'   => UAGB_Helper::get_css_value( $attr['paddingBtnLeftTablet'], $attr['tabletPaddingBtnUnit'] ),
-		'padding-right'  => UAGB_Helper::get_css_value( $attr['paddingBtnRightTablet'], $attr['tabletPaddingBtnUnit'] ),
-		'padding-top'    => UAGB_Helper::get_css_value( $attr['paddingBtnTopTablet'], $attr['tabletPaddingBtnUnit'] ),
-		'padding-bottom' => UAGB_Helper::get_css_value( $attr['paddingBtnBottomTablet'], $attr['tabletPaddingBtnUnit'] ),
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
-		'width'       => $t_btn_icon_size,
-		'height'      => $t_btn_icon_size,
-		'line-height' => $t_btn_icon_size,
-		'font-size'   => $t_btn_icon_size,
-	),
 );
-$bg_obj_mobile           = array(
+// Mobile fallback chain: Mobile → Tablet → Desktop.
+$mobile_bg_image = $attr['backgroundImageDesktop']; // Default fallback.
+if ( ! empty( $attr['backgroundImageMobile'] ) ) {
+	$mobile_bg_image = $attr['backgroundImageMobile'];
+} elseif ( ! empty( $attr['backgroundImageTablet'] ) ) {
+	$mobile_bg_image = $attr['backgroundImageTablet'];
+}
+
+$bg_obj_mobile            = array(
 	'backgroundType'           => $attr['backgroundType'],
-	'backgroundImage'          => $attr['backgroundImageMobile'],
+	'backgroundImage'          => $mobile_bg_image,
 	'backgroundColor'          => $attr['backgroundColor'],
 	'gradientValue'            => $attr['gradientValue'],
 	'gradientColor1'           => $attr['gradientColor1'],
 	'gradientColor2'           => $attr['gradientColor2'],
 	'gradientType'             => $attr['gradientType'],
-	'gradientLocation1'        => $attr['gradientLocation1'],
-	'gradientLocation2'        => $attr['gradientLocation2'],
-	'gradientAngle'            => $attr['gradientAngle'],
+	'gradientLocation1'        => is_numeric( $attr['gradientLocationMobile1'] ) ? $attr['gradientLocationMobile1'] : $bg_obj_tablet['gradientLocation1'],
+	'gradientLocation2'        => is_numeric( $attr['gradientLocationMobile2'] ) ? $attr['gradientLocationMobile2'] : $bg_obj_tablet['gradientLocation2'],
+	'gradientAngle'            => is_numeric( $attr['gradientAngleMobile'] ) ? $attr['gradientAngleMobile'] : $bg_obj_tablet['gradientAngle'],
 	'selectGradient'           => $attr['selectGradient'],
 	'backgroundRepeat'         => $attr['backgroundRepeatMobile'],
 	'backgroundPosition'       => $attr['backgroundPositionMobile'],
@@ -222,14 +196,16 @@ $bg_obj_mobile           = array(
 	'yPosition'                => $attr['yPositionMobile'],
 	'yPositionType'            => $attr['yPositionTypeMobile'],
 );
-$container_bg_css_mobile = UAGB_Block_Helper::uag_get_background_obj( $bg_obj_mobile );
-$m_selectors             = array(
+$container_bg_css_mobile  = UAGB_Block_Helper::uag_get_background_obj( $bg_obj_mobile );
+$modal_width_type_mobile  = '' !== $attr['modalWidthTypeMobile'] ? $attr['modalWidthTypeMobile'] : $attr['modalWidthType'];
+$modal_height_type_mobile = '' !== $attr['modalHeightTypeMobile'] ? $attr['modalHeightTypeMobile'] : $attr['modalHeightType'];
+$m_selectors              = array(
 	'.uagb-modal-wrapper'                      => array(
 		'text-align' => $attr['modalAlignMobile'],
 	),
 	'.uagb-modal-popup .uagb-modal-popup-wrap' => array(
-		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthMobile'], $attr['modalWidthType'] ),
-		'height'                     => UAGB_Helper::get_css_value( $attr['modalHeightMobile'], $attr['modalHeightType'] ),
+		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthMobile'], $modal_width_type_mobile ),
+		'height'                     => UAGB_Helper::get_css_value( $attr['modalHeightMobile'], $modal_height_type_mobile ),
 		'border-style'               => 'none',
 		'border-color'               => 'none',
 		'border-top-left-radius'     => UAGB_Helper::get_css_value( $attr['contentBorderTopLeftRadiusMobile'], $attr['contentBorderRadiusUnitMobile'] ),
@@ -247,19 +223,86 @@ $m_selectors             = array(
 		$content_border_css_mobile,
 		$container_bg_css_mobile
 	),
-	'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
-		'padding-left'   => UAGB_Helper::get_css_value( $attr['paddingBtnLeftMobile'], $attr['mobilePaddingBtnUnit'] ),
-		'padding-right'  => UAGB_Helper::get_css_value( $attr['paddingBtnRightMobile'], $attr['mobilePaddingBtnUnit'] ),
-		'padding-top'    => UAGB_Helper::get_css_value( $attr['paddingBtnTopMobile'], $attr['mobilePaddingBtnUnit'] ),
-		'padding-bottom' => UAGB_Helper::get_css_value( $attr['paddingBtnBottomMobile'], $attr['mobilePaddingBtnUnit'] ),
-	),
-	' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
-		'width'       => $m_btn_icon_size,
-		'height'      => $m_btn_icon_size,
-		'line-height' => $m_btn_icon_size,
-		'font-size'   => $m_btn_icon_size,
-	),
 );
+
+if ( ! $attr['inheritFromTheme'] ) {
+	$selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger']   = $btn_border_css;
+	$t_selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger'] = $btn_border_css_tablet;
+	$m_selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger'] = $btn_border_css_mobile;
+	$selectors = array_merge(
+		$selectors,
+		array(
+			'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
+				'padding-left'     => UAGB_Helper::get_css_value( $attr['paddingBtnLeft'], $attr['paddingBtnUnit'] ),
+				'padding-right'    => UAGB_Helper::get_css_value( $attr['paddingBtnRight'], $attr['paddingBtnUnit'] ),
+				'padding-top'      => UAGB_Helper::get_css_value( $attr['paddingBtnTop'], $attr['paddingBtnUnit'] ),
+				'padding-bottom'   => UAGB_Helper::get_css_value( $attr['paddingBtnBottom'], $attr['paddingBtnUnit'] ),
+				'color'            => $attr['btnLinkColor'],
+				'background-color' => ( 'color' === $attr['modalTriggerBgType'] ) ? $attr['btnBgColor'] : 'transparent',
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:hover' => array(
+				'color'            => $attr['btnLinkHoverColor'] ? $attr['btnLinkHoverColor'] : $attr['btnLinkColor'],
+				'background-color' => ( 'color' === $attr['modalTriggerBgHoverType'] ) ? $attr['btnBgHoverColor'] : 'transparent',
+				'border-color'     => $attr['btnBorderHColor'],
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:focus' => array(
+				'color'            => $attr['btnLinkHoverColor'] ? $attr['btnLinkHoverColor'] : $attr['btnLinkColor'],
+				'background-color' => ( 'color' === $attr['modalTriggerBgHoverType'] ) ? $attr['btnBgHoverColor'] : 'transparent',
+				'border-color'     => $attr['btnBorderHColor'],
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
+				'width'       => $btn_icon_size,
+				'height'      => $btn_icon_size,
+				'line-height' => $btn_icon_size,
+				'font-size'   => $btn_icon_size,
+				'fill'        => $attr['btnLinkColor'],
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:hover svg' => array(
+				'fill' => $attr['btnLinkHoverColor'],
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger:focus svg' => array(
+				'fill' => $attr['btnLinkHoverColor'],
+			),
+		)
+	);
+
+	$t_selectors = array_merge( 
+		$t_selectors,
+		array(
+			'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
+				'padding-left'   => UAGB_Helper::get_css_value( $attr['paddingBtnLeftTablet'], $attr['tabletPaddingBtnUnit'] ),
+				'padding-right'  => UAGB_Helper::get_css_value( $attr['paddingBtnRightTablet'], $attr['tabletPaddingBtnUnit'] ),
+				'padding-top'    => UAGB_Helper::get_css_value( $attr['paddingBtnTopTablet'], $attr['tabletPaddingBtnUnit'] ),
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['paddingBtnBottomTablet'], $attr['tabletPaddingBtnUnit'] ),
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
+				'width'       => $t_btn_icon_size,
+				'height'      => $t_btn_icon_size,
+				'line-height' => $t_btn_icon_size,
+				'font-size'   => $t_btn_icon_size,
+			),
+		)
+	);
+
+	$m_selectors = array_merge(
+		$m_selectors,
+		array(
+			'.uagb-modal-wrapper .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger' => array(
+				'padding-left'   => UAGB_Helper::get_css_value( $attr['paddingBtnLeftMobile'], $attr['mobilePaddingBtnUnit'] ),
+				'padding-right'  => UAGB_Helper::get_css_value( $attr['paddingBtnRightMobile'], $attr['mobilePaddingBtnUnit'] ),
+				'padding-top'    => UAGB_Helper::get_css_value( $attr['paddingBtnTopMobile'], $attr['mobilePaddingBtnUnit'] ),
+				'padding-bottom' => UAGB_Helper::get_css_value( $attr['paddingBtnBottomMobile'], $attr['mobilePaddingBtnUnit'] ),
+			),
+			' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger svg' => array(
+				'width'       => $m_btn_icon_size,
+				'height'      => $m_btn_icon_size,
+				'line-height' => $m_btn_icon_size,
+				'font-size'   => $m_btn_icon_size,
+			),
+		)
+	);
+
+}
 
 if ( 'popup-top-right' === $attr['closeIconPosition'] ) {
 	$selectors['.uagb-modal-popup.active .uagb-modal-popup-close'] = array(
@@ -342,10 +385,6 @@ if ( 'image' === $attr['modalTrigger'] && $attr['imageWidthType'] ) {
 
 }
 
-$selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger']   = $btn_border_css;
-$t_selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger'] = $btn_border_css_tablet;
-$m_selectors[' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger'] = $btn_border_css_mobile;
-
 if ( 'custom' !== $attr['modalBoxHeight'] ) {
 	$selectors['.uagb-modal-popup .uagb-modal-popup-wrap']   = array(
 		'height'                     => 'auto',
@@ -360,7 +399,7 @@ if ( 'custom' !== $attr['modalBoxHeight'] ) {
 	);
 	$t_selectors['.uagb-modal-popup .uagb-modal-popup-wrap'] = array(
 		'height'                     => 'auto',
-		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthTablet'], $attr['modalWidthType'] ),
+		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthTablet'], $modal_width_type_tablet ),
 		'max-height'                 => UAGB_Helper::get_css_value( $attr['maxHeightTablet'], $attr['maxHeightType'] ),
 		'border-style'               => 'none',
 		'border-color'               => 'none',
@@ -371,7 +410,7 @@ if ( 'custom' !== $attr['modalBoxHeight'] ) {
 	);
 	$m_selectors['.uagb-modal-popup .uagb-modal-popup-wrap'] = array(
 		'height'                     => 'auto',
-		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthMobile'], $attr['modalWidthType'] ),
+		'width'                      => UAGB_Helper::get_css_value( $attr['modalWidthMobile'], $modal_width_type_mobile ),
 		'max-height'                 => UAGB_Helper::get_css_value( $attr['maxHeightMobile'], $attr['maxHeightType'] ),
 		'border-style'               => 'none',
 		'border-color'               => 'none',
@@ -403,7 +442,7 @@ if ( 'full' !== $attr['modalAlign'] ) {
 		);
 	}
 } else {
-	$selectors[' .wp-block-button__link.uagb-modal-trigger'] = array(
+	$selectors[' .uagb-modal-trigger'] = array(
 		'width'           => '100%',
 		'justify-content' => 'center',
 	);
@@ -465,6 +504,7 @@ $combined_selectors = UAGB_Helper::get_combined_selectors(
 $base_selector = '.uagb-block-';
 
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'text', ' .uagb-modal-text.uagb-modal-trigger', $combined_selectors );
-$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'btn', ' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger', $combined_selectors );
-
+if ( ! $attr['inheritFromTheme'] ) {
+	$combined_selectors = UAGB_Helper::get_typography_css( $attr, 'btn', ' .uagb-spectra-button-wrapper .uagb-modal-button-link.uagb-modal-trigger', $combined_selectors );
+}
 return UAGB_Helper::generate_all_css( $combined_selectors, $base_selector . $id );

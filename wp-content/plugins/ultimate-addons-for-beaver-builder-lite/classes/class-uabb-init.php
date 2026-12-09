@@ -35,15 +35,7 @@ class UABB_Init {
 			add_filter( 'fl_builder_settings_form_defaults', array( $this, 'uabb_global_settings_form_defaults' ), 10, 2 );
 			// Load all the required files of bb-ultimate-addon.
 			self::includes();
-			add_action( 'init', array( $this, 'init' ) );
-
-			// Enqueue scripts.
-			add_action( 'wp_enqueue_scripts', array( $this, 'load_scripts' ), 100 );
-
-			$basename = plugin_basename( BB_ULTIMATE_ADDON_FILE );
-			// Filters.
-			add_filter( 'plugin_action_links_' . $basename, array( $this, 'uabb_render_plugin_action_links' ) );
-
+			
 		} else {
 
 			// disable UABB activation ntices in admin panel.
@@ -53,15 +45,15 @@ class UABB_Init {
 			add_action( 'admin_notices', array( $this, 'admin_notices' ) );
 			add_action( 'network_admin_notices', array( $this, 'admin_notices' ) );
 		}
-
 	}
 	/**
 	 * Function that renders links
 	 *
 	 * @since 1.0
 	 * @param string $actions gets an link.
+	 * @return string
 	 */
-	function uabb_render_plugin_action_links( $actions ) {
+	public function uabb_render_plugin_action_links( $actions ) {
 
 		$actions[] = '<a href="' . BB_ULTIMATE_ADDON_UPGRADE_URL . '" style="color:#3db634;" title="Upgrade" target="_blank">' . _x( 'Upgrade', 'Plugin action link label.', 'uabb' ) . '</a>';
 
@@ -72,8 +64,9 @@ class UABB_Init {
 	 * Function that includes necessary files
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function includes() {
+	public function includes() {
 
 		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-update.php';
 		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-compatibility.php';
@@ -84,34 +77,95 @@ class UABB_Init {
 		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-cloud-templates.php';
 		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-admin-settings.php';
 		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-admin-settings-multisite.php';
-		require_once BB_ULTIMATE_ADDON_DIR . 'lib/astra-notices/class-astra-notices.php';
+		require_once BB_ULTIMATE_ADDON_DIR . 'lib/astra-notices/class-bsf-admin-notices.php';
 
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-global-settings.php';
+		/*
+		* UABB Analytics with Module Usage Tracking.
+		*/
+		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-analytics.php';
 
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-global-functions.php';
-		// Attachment Fields.
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-attachment.php';
+		add_action( 'admin_init', array( $this, 'uabb_lite_maybe_migrate_analytics_tracking' ) );
+		
+		add_action( 'init', function(){
 
-		// fields.
-		require_once BB_ULTIMATE_ADDON_DIR . 'fields/_config.php';
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-global-settings.php';
 
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-global-settings-form.php';
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/helper.php';
-		require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-ui-panel.php';
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-global-functions.php';
+			// Attachment Fields.
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-uabb-attachment.php';
 
-		// BSF Analytics Tracker.
-		require_once BB_ULTIMATE_ADDON_DIR . 'admin/bsf-analytics/class-bsf-analytics.php';
+			// fields.
+			require_once BB_ULTIMATE_ADDON_DIR . 'fields/_config.php';
 
-		// Load the appropriate text-domain.
-		$this->load_plugin_textdomain();
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-global-settings-form.php';
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/helper.php';
+			require_once BB_ULTIMATE_ADDON_DIR . 'classes/class-ui-panel.php';
 
+			
+			// Load the NPS Survey library.
+			if ( ! class_exists( 'Uabb_Lite_Nps_Survey' ) ) {
+				require_once BB_ULTIMATE_ADDON_DIR . 'lib/class-uabb-lite-nps-survey.php';
+			}
+
+			// Load the appropriate text-domain.
+			$this->load_uabb_textdomain();
+		}, 10 );
+
+		add_action( 'init', array( $this, 'init' ), 40 );
+
+		// Enqueue scripts.
+		add_action( 'wp_enqueue_scripts', array( $this, 'load_scripts' ), 100 );
+
+		$basename = plugin_basename( BB_ULTIMATE_ADDON_FILE );
+		// Filters.
+		add_filter( 'plugin_action_links_' . $basename, array( $this, 'uabb_render_plugin_action_links' ) );
+
+	}
+
+	/**
+	 * Resolve the analytics tracking opt-in state.
+	 *
+	 * Precedence (most → least specific):
+	 *   1. `uabb_usage_optin` already set ('yes' or 'no')      → preserved as-is.
+	 *   2. Legacy `bsf_usage_optin` set ('yes' or 'no')        → migrated to the new key.
+	 *   3. Genuinely fresh site (neither key set anywhere)     → left unset.
+	 *
+	 * Fresh sites stay opted out by default — the BSF Analytics library treats
+	 * an absent / false opt-in as "no telemetry" and shows its own opt-in
+	 * notice so the user makes the choice explicitly.
+	 *
+	 * @since 1.6.4
+	 * @access public
+	 *
+	 * @return void
+	 */
+	public function uabb_lite_maybe_migrate_analytics_tracking() {
+		$new_tracking = get_option( 'uabb_usage_optin', false );
+
+		// Already an explicit choice on the new key — preserve it.
+		if ( false !== $new_tracking ) {
+			return;
+		}
+
+		$old_tracking = get_option( 'bsf_usage_optin', false );
+
+		// Migrate explicit legacy choice (yes or no) onto the new key.
+		if ( 'yes' === $old_tracking || 'no' === $old_tracking ) {
+			update_option( 'uabb_usage_optin', $old_tracking );
+			$time = get_option( 'bsf_usage_installed_time' );
+			if ( false !== $time ) {
+				update_option( 'uabb_usage_installed_time', $time );
+			}
+		}
 	}
 
 	/**
 	 *   For Performance.
 	 *   Set UABB static object to store data from database.
+	 *
+	 * @return void
 	 */
-	static function set_uabb_options() {
+	public static function set_uabb_options() {
 		self::$uabb_options = array(
 			'fl_builder_uabb'          => FLBuilderModel::get_admin_settings_option( '_fl_builder_uabb', true ),
 			'fl_builder_uabb_branding' => FLBuilderModel::get_admin_settings_option( '_fl_builder_uabb_branding', false ),
@@ -127,10 +181,11 @@ class UABB_Init {
 	 * @since 1.0
 	 * @param array  $defaults gets the array for the form defaults.
 	 * @param string $form_type gets an array to check the form type.
+	 * @return array
 	 */
-	function uabb_global_settings_form_defaults( $defaults, $form_type ) {
+	public function uabb_global_settings_form_defaults( $defaults, $form_type ) {
 
-		if ( class_exists( 'FLCustomizer' ) && 'uabb-global' == $form_type ) {
+		if ( class_exists( 'FLCustomizer' ) && 'uabb-global' === $form_type ) {
 
 			$defaults->enable_global = 'no';
 		}
@@ -142,8 +197,9 @@ class UABB_Init {
 	 * Function that initializes init function
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function init() {
+	public function init() {
 
 		if ( apply_filters( 'uabb_global_support', true ) && class_exists( 'FLBuilderAJAX' ) ) {
 			require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-global-settings.php';
@@ -153,7 +209,7 @@ class UABB_Init {
 		if ( class_exists( 'FLCustomizer' ) ) {
 			$uabb_global_style = UABB_Global_Styling::get_uabb_global_settings();
 
-			if ( ( isset( $uabb_global_style->enable_global ) && ( 'no' == $uabb_global_style->enable_global ) ) ) {
+			if ( ( isset( $uabb_global_style->enable_global ) && ( 'no' === $uabb_global_style->enable_global ) ) ) {
 				require_once BB_ULTIMATE_ADDON_DIR . 'classes/uabb-bbtheme-global-integration.php';
 			}
 		}
@@ -174,33 +230,60 @@ class UABB_Init {
 	 * Function that renders UABB's Text-domain.
 	 *
 	 * @since 1.0
+	 * @return bool
 	 */
-	function load_plugin_textdomain() {
+	public function load_uabb_textdomain() {
+		// Default languages directory for "ultimate-addons-for-beaver-builder-lite".
+		$lang_dir = BB_ULTIMATE_ADDON_DIR . 'languages/';
+
+		/**
+		 * Filters the languages directory path to use for AffiliateWP.
+		 *
+		 * @param string $lang_dir The languages directory path.
+		 */
+		$lang_dir = apply_filters( 'uabb_languages_directory', $lang_dir );
+
 		// Traditional WordPress plugin locale filter.
-		$locale = apply_filters( 'plugin_locale', get_locale(), 'uabb' );
+		global $wp_version;
 
-		// Setup paths to current locale file.
-		$mofile_global = trailingslashit( WP_LANG_DIR ) . 'plugins/bb-ultimate-addon/' . $locale . '.mo';
-		$mofile_local  = trailingslashit( BB_ULTIMATE_ADDON_DIR ) . 'languages/' . $locale . '.mo';
+		$get_locale = get_locale();
 
-		if ( file_exists( $mofile_global ) ) {
-			// Look in global /wp-content/languages/plugins/bb-ultimate-addon/ folder.
-			return load_textdomain( 'uabb', $mofile_global );
-		} elseif ( file_exists( $mofile_local ) ) {
-			// Look in local /wp-content/plugins/bb-ultimate-addon/languages/ folder.
-			return load_textdomain( 'uabb', $mofile_local );
+		if ( $wp_version >= 4.7 ) {
+			$get_locale = get_user_locale();
 		}
 
-		// Nothing found.
-		return false;
+		/**
+		 * Language Locale for Ultimate BB
+		 *
+		 * @var $get_locale The locale to use. Uses get_user_locale()` in WordPress 4.7 or greater,
+		 *                  otherwise uses `get_locale()`.
+		 */
+		$locale = apply_filters( 'plugin_locale', $get_locale, 'uabb' );
+		$mofile = sprintf( '%1$s-%2$s.mo', 'uabb', $locale );
+
+		// Setup paths to current locale file.
+		$mofile_local  = $lang_dir . $mofile;
+		$mofile_global = WP_LANG_DIR . '/ultimate-addons-for-beaver-builder-lite/' . $mofile;
+
+		if ( file_exists( $mofile_global ) ) {
+			// Look in global /wp-content/languages/ultimate-addons-for-beaver-builder-lite/ folder.
+			load_textdomain( 'uabb', $mofile_global );
+		} elseif ( file_exists( $mofile_local ) ) {
+			// Look in local /wp-content/plugins/ultimate-addons-for-beaver-builder-lite/languages/ folder.
+			load_textdomain( 'uabb', $mofile_local );
+		} else {
+			// Load the default language files.
+			load_plugin_textdomain( 'uabb', false, $lang_dir );
+		}
 	}
 
 	/**
 	 * Function that loads UABB's scripts
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function load_scripts() {
+	public function load_scripts() {
 
 		if ( FLBuilderModel::is_builder_active() ) {
 
@@ -213,7 +296,7 @@ class UABB_Init {
 
 				$uabb = UABB_Global_Styling::get_uabb_global_settings();
 
-				if ( isset( $uabb->enable_global ) && ( 'no' == $uabb->enable_global ) ) {
+				if ( isset( $uabb->enable_global ) && ( 'no' === $uabb->enable_global ) ) {
 					wp_localize_script( 'uabb-builder-js', 'uabb_presets', array( 'show_presets' => true ) );
 				}
 			}
@@ -223,15 +306,15 @@ class UABB_Init {
 		if ( is_rtl() ) {
 			wp_enqueue_style( 'uabb-rtl-css', BB_ULTIMATE_ADDON_URL . 'assets/css/uabb-rtl.css', array() );
 		}
-
 	}
 
 	/**
 	 * Function that renders admin notices
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function admin_notices() {
+	public function admin_notices() {
 
 		if ( file_exists( plugin_dir_path( 'bb-plugin-agency/fl-builder.php' ) )
 			|| file_exists( plugin_dir_path( 'beaver-builder-lite-version/fl-builder.php' ) ) ) {
@@ -242,7 +325,21 @@ class UABB_Init {
 		}
 
 		echo '<div class="notice notice-error">';
-		echo '<p>The <strong>Ultimate Addon for Beaver Builder</strong> ' . __( 'plugin requires', 'uabb' ) . " <strong><a href='" . $url . "'>Beaver Builder</strong></a>" . __( ' plugin installed & activated.', 'uabb' ) . '</p>';
+		echo wp_kses(
+			sprintf(
+				'<p>The <strong>Ultimate Addon for Beaver Builder</strong> %s <strong><a href="%s">Beaver Builder</strong></a> %s</p>',
+				__( 'plugin requires', 'uabb' ),
+				esc_url( $url ),
+				__( ' plugin installed & activated.', 'uabb' )
+			),
+			array(
+				'p'      => array(),
+				'strong' => array(),
+				'a'      => array(
+					'href' => array(),
+				),
+			)
+		);
 		echo '</div>';
 	}
 
@@ -250,13 +347,14 @@ class UABB_Init {
 	 * Function that loads the modules.
 	 *
 	 * @since 1.0
+	 * @return void
 	 */
-	function load_modules() {
+	public function load_modules() {
 
 		$enable_modules = BB_Ultimate_Addon_Helper::get_builder_uabb_modules();
 		foreach ( $enable_modules as $file => $name ) {
 
-			if ( 'false' == $name ) {
+			if ( 'false' === $name ) {
 				continue;
 			}
 
@@ -279,6 +377,8 @@ class UABB_Init {
 
 /**
  * Initialize the class only after all the plugins are loaded.
+ *
+ * @return void
  */
 function init_uabb() {
 	$UABB_Init = new UABB_Init(); // @codingStandardsIgnoreLine.

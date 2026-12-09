@@ -53,6 +53,9 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 			add_action( 'wp_ajax_nopriv_uag_load_image_gallery_masonry', array( $this, 'render_masonry_pagination' ) );
 			add_action( 'wp_ajax_uag_load_image_gallery_grid_pagination', array( $this, 'render_grid_pagination' ) );
 			add_action( 'wp_ajax_nopriv_uag_load_image_gallery_grid_pagination', array( $this, 'render_grid_pagination' ) );
+
+			// Prevent Imagify from converting images into <picture> tags, which breaks the Spectra Lightbox.
+			add_filter( 'imagify_allow_picture_tags_for_nextgen', '__return_false' );
 		}
 
 		/**
@@ -136,6 +139,10 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 							'focusListObject'  => array(
 								'type'    => 'object',
 								'default' => array(),
+							),
+							'disableLazyLoad'  => array(
+								'type'    => 'boolean',
+								'default' => false,
 							),
 						),
 						// Gallery Settings.
@@ -990,10 +997,14 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 					),
 				);
 				$media_args             = array(
-					'div'     => array(
+					'div'     => 'carousel' !== $attributes['feedLayout'] ? array(
 						'class'                         => true,
 						'data-spectra-gallery-image-id' => true,
-					),
+						'tabindex'                      => true,
+					) : array(
+						'class'                         => true,
+						'data-spectra-gallery-image-id' => true,
+					), 
 					'picture' => array(),
 					'source'  => array(
 						'media'  => true,
@@ -1067,13 +1078,15 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 								</div>
 							<?php endif; ?>
 							<?php if ( $attributes['lightboxCloseIcon'] ) : ?>
-								<button class='spectra-image-gallery__control-lightbox--close'>
+								<button class='spectra-image-gallery__control-lightbox--close' aria-label="Close">
 									<?php UAGB_Helper::render_svg_html( $attributes['lightboxCloseIcon'] ); ?>
 								</button>
 							<?php endif; ?>
 						</div>
 					<?php endif; ?>
 				<?php
+				// Restore Imagify's default behavior after the Lightbox has been rendered.
+				remove_filter( 'imagify_allow_picture_tags_for_nextgen', '__return_false' );
 				return ob_get_clean();
 			}
 		}
@@ -1123,9 +1136,12 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 				<div class="spectra-image-gallery__control-lightbox--thumbnails-wrapper">
 					<div class="swiper spectra-image-gallery__control-lightbox--thumbnails">
 						<div class="swiper-wrapper">
-							<?php for ( $i = 0; $i < $total_images; $i++ ) { ?>
+							<?php 
+							for ( $i = 0; $i < $total_images; $i++ ) { 
+								$image_url = ! empty( $attributes['mediaGallery'][ $i ]['sizes']['thumbnail']['url'] ) ? $attributes['mediaGallery'][ $i ]['sizes']['thumbnail']['url'] : $attributes['mediaGallery'][ $i ]['url'];
+								?>
 								<div class="swiper-slide">
-									<img src="<?php echo esc_url( $attributes['mediaGallery'][ $i ]['sizes']['thumbnail']['url'] ); ?>" alt="<?php echo esc_attr( $attributes['mediaGallery'][ $i ]['alt'] ); ?>"/>
+									<img src="<?php echo esc_url( $image_url ); ?>" tabindex="0" alt="<?php echo esc_attr( $attributes['mediaGallery'][ $i ]['alt'] ); ?>"/>
 								</div>
 							<?php } ?>
 						</div>
@@ -1145,7 +1161,7 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 			ob_start();
 			?>
 			<div class="spectra-image-gallery__control-wrapper">
-				<button data-role="none" class="spectra-image-gallery__control-arrows spectra-image-gallery__control-arrows--<?php echo esc_attr( $attributes['feedLayout'] ); ?>" aria-label="Prev" tabIndex="0" data-direction="Prev"<?php echo ( 'grid' === $attributes['feedLayout'] && 1 === $attributes['gridPageNumber'] ) ? ' disabled' : ''; ?>>
+				<button data-role="none" class="spectra-image-gallery__control-arrows spectra-image-gallery__control-arrows--<?php echo esc_attr( $attributes['feedLayout'] ); ?>" aria-label="Previous" tabIndex="0" data-direction="Prev"<?php echo ( 'grid' === $attributes['feedLayout'] && 1 === $attributes['gridPageNumber'] ) ? ' disabled' : ''; ?>>
 					<svg width=20 height=20 viewBox="0 0 256 512" aria-hidden="true">
 						<path d="M31.7 239l136-136c9.4-9.4 24.6-9.4 33.9 0l22.6 22.6c9.4 9.4 9.4 24.6 0 33.9L127.9 256l96.4 96.4c9.4 9.4 9.4 24.6 0 33.9L201.7 409c-9.4 9.4-24.6 9.4-33.9 0l-136-136c-9.5-9.4-9.5-24.6-.1-34z">
 						</path>
@@ -1154,15 +1170,16 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 				<ul class="spectra-image-gallery__control-dots">
 					<?php
 					for ( $i = 0; $i < $attributes['gridPages']; $i++ ) {
+						$current_page = strval( $i + 1 );
 						?>
-						<li class="spectra-image-gallery__control-dot<?php echo ( ( $attributes['gridPageNumber'] - 1 ) === $i ) ? ' spectra-image-gallery__control-dot--active' : ''; ?>" data-go-to=<?php echo esc_attr( $i + 1 ); ?>>
-							<button></button>
+						<li class="spectra-image-gallery__control-dot<?php echo ( ( $attributes['gridPageNumber'] - 1 ) === $i ) ? ' spectra-image-gallery__control-dot--active' : ''; ?>" data-go-to=<?php echo esc_attr( $current_page ); ?>>
+							<button aria-label="Page <?php echo esc_attr( $current_page ); ?>"></button>
 						</li>
 						<?php
 					}
 					?>
 				</ul>
-				<button type="button" data-role="none" class="spectra-image-gallery__control-arrows spectra-image-gallery__control-arrows--<?php echo esc_attr( $attributes['feedLayout'] ); ?>" aria-label="Next" tabIndex="0" data-direction="Next"<?php echo ( 'grid' === $attributes['feedLayout'] && $attributes['gridPages'] === $attributes['gridPageNumber'] ) ? ' disabled' : ''; ?>>
+				<button type="button" data-role="none" class="spectra-image-gallery__control-arrows spectra-image-gallery__control-arrows--<?php echo esc_attr( $attributes['feedLayout'] ); ?>" aria-label="Next" tabindex="0" data-direction="Next"<?php echo ( 'grid' === $attributes['feedLayout'] && $attributes['gridPages'] === $attributes['gridPageNumber'] ) ? ' disabled' : ''; ?>>
 					<svg width=20 height=20 viewBox="0 0 256 512" aria-hidden="true">
 						<path d="M224.3 273l-136 136c-9.4 9.4-24.6 9.4-33.9 0l-22.6-22.6c-9.4-9.4-9.4-24.6 0-33.9l96.4-96.4-96.4-96.4c-9.4-9.4-9.4-24.6 0-33.9L54.3 103c9.4-9.4 24.6-9.4 33.9 0l136 136c9.5 9.4 9.5 24.6.1 34z">
 						</path>
@@ -1182,22 +1199,24 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 		 */
 		private function render_masonry_pagination_controls( $attributes ) {
 			ob_start();
-			if ( $attributes['paginateUseLoader'] ) {
-				?>
+			if ( $attributes['mediaGallery'] && count( $attributes['mediaGallery'] ) > $attributes['paginateLimit'] ) {
+				if ( $attributes['paginateUseLoader'] ) {
+					?>
 					<div class="spectra-image-gallery__control-loader wp-block-button">
 						<div class="wp-block-button__link spectra-image-gallery__control-loader--1"></div>
 						<div class="wp-block-button__link spectra-image-gallery__control-loader--2"></div>
 						<div class="wp-block-button__link spectra-image-gallery__control-loader--3"></div>
 					</div>
-				<?php
-			} else {
-				?>
+					<?php
+				} else {
+					?>
 					<div class="spectra-image-gallery__control-wrapper wp-block-button">
-						<div class="spectra-image-gallery__control-button wp-block-button__link" aria-label="<?php echo esc_attr( $attributes['paginateButtonText'] ); ?>" tabIndex=0>
+						<div class="spectra-image-gallery__control-button wp-block-button__link" aria-label="<?php echo esc_attr( $attributes['paginateButtonText'] ); ?>" tabindex=0>
 							<?php echo esc_html( $attributes['paginateButtonText'] ); ?>
 						</div>
 					</div>
-				<?php
+					<?php
+				}
 			}
 			return ob_get_clean();
 		}
@@ -1230,7 +1249,10 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 			check_ajax_referer( 'uagb_image_gallery_masonry_ajax_nonce', 'nonce' );
 			$media_atts = array();
 			// sanitizing $attr elements in later stage.
-			$attr                       = isset( $_POST['attr'] ) ? json_decode( stripslashes( $_POST['attr'] ), true ) : array(); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$attr = isset( $_POST['attr'] ) ? json_decode( wp_unslash( $_POST['attr'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( ! is_array( $attr ) ) {
+				$attr = array();
+			}
 			$attr['gridPageNumber']     = isset( $_POST['page_number'] ) ? sanitize_text_field( $_POST['page_number'] ) : '';
 			$media_atts                 = $this->required_atts( $attr );
 			$media_atts['mediaGallery'] = json_decode( $media_atts['mediaGallery'], true );
@@ -1254,7 +1276,10 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 			check_ajax_referer( 'uagb_image_gallery_grid_pagination_ajax_nonce', 'nonce' );
 			$media_atts = array();
 			// sanitizing $attr elements in later stage.
-			$attr                       = isset( $_POST['attr'] ) ? json_decode( stripslashes( $_POST['attr'] ), true ) : array(); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$attr = isset( $_POST['attr'] ) ? json_decode( wp_unslash( $_POST['attr'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( ! is_array( $attr ) ) {
+				$attr = array();
+			}
 			$attr['gridPageNumber']     = isset( $_POST['page_number'] ) ? sanitize_text_field( $_POST['page_number'] ) : '';
 			$media_atts                 = $this->required_atts( $attr );
 			$media_atts['mediaGallery'] = json_decode( $media_atts['mediaGallery'], true );
@@ -1325,7 +1350,7 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 				$focusedClass = ' spectra-image-gallery__media-wrapper--focus';
 			}
 			?>
-			<div class='spectra-image-gallery__media-wrapper<?php echo esc_attr( $focusedClass ); ?>' data-spectra-gallery-image-id='<?php echo esc_attr( $mediaArray['id'] ); ?>' >
+			<div class='spectra-image-gallery__media-wrapper<?php echo esc_attr( $focusedClass ); ?>' data-spectra-gallery-image-id='<?php echo esc_attr( $mediaArray['id'] ); ?>' tabindex="0" >
 				<?php
 					$this->render_media_thumbnail( $mediaArray, $atts );
 				?>
@@ -1363,7 +1388,7 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 				<picture>
 					<source media="(min-width: 1024px)" srcset="<?php echo esc_url( $image_url ); ?>">
 					<source media="(min-width: 768px)" srcset="<?php echo esc_url( $image_url_tab ); ?>">
-					<img class="spectra-image-gallery__media-thumbnail spectra-image-gallery__media-thumbnail--<?php echo esc_attr( $atts['feedLayout'] ); ?>" src="<?php echo esc_url( $image_url_mob ); ?>" alt="<?php echo esc_attr( $mediaArray['alt'] ); ?>" loading="lazy"/>
+					<img class="spectra-image-gallery__media-thumbnail spectra-image-gallery__media-thumbnail--<?php echo esc_attr( $atts['feedLayout'] ); ?>" src="<?php echo esc_url( $image_url_mob ); ?>" alt="<?php echo esc_attr( $mediaArray['alt'] ); ?>" <?php echo esc_attr( $atts['disableLazyLoad'] ) ? '' : 'loading="lazy"'; ?> />
 				</picture>
 				<div class="spectra-image-gallery__media-thumbnail-blurrer"></div>
 				<?php
@@ -1471,18 +1496,23 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 					const scope = document.querySelector( '.uagb-block-<?php echo esc_attr( $id ); ?>' );
 					if ( scope ){
 						if ( scope.children[0].classList.contains( 'spectra-image-gallery__layout--masonry' ) ) {
-							const element = scope.querySelector( '.spectra-image-gallery__layout--masonry' );
-							const isotope = new Isotope( element, {
-								itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
-							} );
-							imagesLoaded( element ).on( 'progress', function() {
-								isotope.layout();
-							});
-							imagesLoaded( element ).on( 'always', function() {
-								element.parentNode.style.visibility = 'visible';
-							});
+							// Add timeout for the images to load.
+							setTimeout( function() {
+								const element = scope.querySelector( '.spectra-image-gallery__layout--masonry' );
+								const isotope = new Isotope( element, {
+									itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
+									percentPosition: true,
+								} );
+								imagesLoaded( element ).on( 'progress', function() {
+									isotope.layout();
+								});
+								imagesLoaded( element ).on( 'always', function() {
+									element.parentNode.style.visibility = 'visible';
+								});
+								UAGBImageGalleryMasonry.init( <?php echo wp_json_encode( $attr ); ?>, '<?php echo esc_attr( $selector ); ?>', <?php echo wp_json_encode( $lightbox_settings ); ?>, <?php echo wp_json_encode( $thumbnail_settings ); ?> );
+								UAGBImageGalleryMasonry.initByOffset( element, isotope );
+							}, 500 );
 						}
-						UAGBImageGalleryMasonry.init( <?php echo wp_json_encode( $attr ); ?>, '<?php echo esc_attr( $selector ); ?>', <?php echo wp_json_encode( $lightbox_settings ); ?>, <?php echo wp_json_encode( $thumbnail_settings ); ?> );
 					}
 				});
 			<?php
@@ -1508,14 +1538,17 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 					const scope = document.querySelector( '.uagb-block-<?php echo esc_attr( $id ); ?>' );
 					if ( scope ){
 						if ( scope.children[0].classList.contains( 'spectra-image-gallery__layout--isogrid' ) ) {
-							const element = scope.querySelector( '.spectra-image-gallery__layout--isogrid' );
-							const isotope = new Isotope( element, {
-								itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
-								layoutMode: 'fitRows',
-							} );
-							imagesLoaded( element ).on( 'progress', function() {
-								isotope.layout();
-							});
+							setTimeout( function() {
+								const element = scope.querySelector( '.spectra-image-gallery__layout--isogrid' );
+								const isotope = new Isotope( element, {
+									itemSelector: '.spectra-image-gallery__media-wrapper--isotope',
+									layoutMode: 'fitRows',
+								} );
+								imagesLoaded( element ).on( 'progress', function() {
+									isotope.layout();
+								});
+								UAGBImageGalleryMasonry.initByOffset( element, isotope );
+							}, 500 );
 						}
 						UAGBImageGalleryPagedGrid.init( <?php echo wp_json_encode( $attr ); ?>, '<?php echo esc_attr( $selector ); ?>', <?php echo wp_json_encode( $lightbox_settings ); ?>, <?php echo wp_json_encode( $thumbnail_settings ); ?> );
 					}
@@ -1611,6 +1644,14 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 						return;
 					}
 
+					<?php // Add event listener for Enter and Space key presses. ?>
+					blockScope.addEventListener('keydown', (event) => {
+						if ( 13 === event.keyCode || 32 === event.keyCode ) {
+							<?php // Trigger the click event on the blockScope. ?>
+							blockScope.click();
+						}
+					} );
+
 					let lightboxSwiper = null;
 					let thumbnailSwiper = null;
 
@@ -1632,7 +1673,7 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 						<?php echo wp_json_encode( $lightbox_settings ); ?>
 					);
 					loadLightBoxImages( blockScope, lightboxSwiper, null, <?php echo wp_json_encode( $attr ); ?>, thumbnailSwiper );
-					<?php echo $pro_clicker; //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php echo $pro_clicker; //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already escaped inside pro filter. ?>
 				} );
 			<?php
 			return ob_get_clean();
@@ -1642,16 +1683,12 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 		 * Renders Front-end Click Event.
 		 *
 		 * @param string $id             Block ID.
-		 * @param array  $media_gallery  The Media Gallery Attribute.
+		 * @param array  $attr           The array of Attribute.
 		 * @return string                The Output Buffer.
 		 *
 		 * @since 2.4.0
 		 */
-		public static function render_image_click( $id, $media_gallery ) {
-			$image_urls = array();
-			foreach ( $media_gallery as $media ) {
-				$image_urls[ $media['id'] ] = $media['url'];
-			}
+		public static function render_image_click( $id, $attr ) {
 			ob_start();
 			?>
 				window.addEventListener( 'DOMContentLoaded', () => {
@@ -1659,14 +1696,17 @@ if ( ! class_exists( 'Spectra_Image_Gallery' ) ) {
 					if ( ! blockScope ) {
 						return;
 					}
-					const mediaGallery = <?php echo wp_json_encode( $image_urls ); ?>;
-					const images = blockScope.querySelectorAll( '.spectra-image-gallery__media-wrapper' );
-					for ( let i = 0; i < images.length; i++ ) {
-						const imageID = parseInt( images[ i ].getAttribute( 'data-spectra-gallery-image-id' ) );
-						const imageURL = mediaGallery[ imageID ];
-						images[ i ].style.cursor = 'pointer';
-						images[ i ].addEventListener( 'click', () => window.open( imageURL, '_blank' ) );
-					}
+					const attr = <?php echo wp_json_encode( $attr ); ?>;
+					addClickListeners( blockScope, null, false, null, attr );
+
+					<?php // Add event listener for Enter and Space key presses. ?> 
+					blockScope.addEventListener('keydown', (event) => {
+						if ( 13 === event.keyCode || 32 === event.keyCode ) {
+							// Trigger the click event on the blockScope
+							event.preventDefault();
+							blockScope.click();
+						}
+		});
 				} );
 			<?php
 			return ob_get_clean();

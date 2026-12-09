@@ -39,12 +39,12 @@ class Plugin {
 		'fl_builder_after_save_user_template',
 	);
 
-	function __construct() {
+	public function __construct() {
 
 		add_action( 'plugins_loaded', array( $this, 'unload_helper_plugin' ) );
 		add_action( 'plugins_loaded', array( $this, 'load_files' ) );
 		add_action( 'admin_init', array( $this, 'check_urls' ) );
-		add_action( 'fl_builder_admin_settings_save', array( $this, 'save_settings' ) );
+		add_action( 'wp_ajax_fl_cache_plugins_toggle', array( $this, 'ajax_toggle' ) );
 	}
 
 	/**
@@ -52,9 +52,16 @@ class Plugin {
 	 * @since 2.4.1
 	 */
 	public function check_urls() {
-		$replace = array( 'https://', 'http://' );
-		$current = str_replace( $replace, '', get_option( 'siteurl' ) );
-		$saved   = str_replace( $replace, '', base64_decode( get_option( 'fl_site_url' ), true ) );
+		$replace = array( 'https://', 'http://', 'www' );
+		$current = str_replace( $replace, '', untrailingslashit( get_option( 'siteurl' ) ) );
+		$saved   = str_replace( $replace, '', untrailingslashit( base64_decode( get_option( 'fl_site_url' ), true ) ) );
+
+		/**
+		 * @see fl_builder_check_urls_enabled
+		 */
+		if ( \FLBuilderAJAX::doing_ajax() || true !== apply_filters( 'fl_builder_check_urls_enabled', true ) ) {
+			return false;
+		}
 
 		if ( $current !== $saved ) {
 			\FLBuilderUtils::update_option( 'fl_site_url', base64_encode( $current ) );
@@ -65,29 +72,40 @@ class Plugin {
 				}
 
 				\FLBuilder::log( 'Beaver Builder: URL change detected, cache cleared.' );
+				/**
+				 * Fires when the site URL is detected as having changed, triggering a cache rebuild.
+				 */
 				do_action( 'fl_site_url_changed', $current, $saved );
 			}
 		}
 	}
 
 	/**
-	 * Save settings added to Tools page.
-	 * @since 2.1.5
+	 * AJAX handler for the Cache Clearing Tool toggles on the Tools page.
+	 *
+	 * @since 2.11
 	 */
-	public function save_settings() {
-		if ( ! isset( $_POST['fl-cache-plugins-nonce'] ) || ! wp_verify_nonce( $_POST['fl-cache-plugins-nonce'], 'cache-plugins' ) ) {
-			return false;
+	public function ajax_toggle() {
+		if ( ! isset( $_POST['_wpnonce'] ) || ! wp_verify_nonce( $_POST['_wpnonce'], 'cache-plugins' ) ) {
+			wp_send_json_error();
 		}
 
-		$enabled = isset( $_POST['fl-cache-plugins-enabled'] ) ? $_POST['fl-cache-plugins-enabled'] : 0;
-		$varnish = isset( $_POST['fl-cache-varnish-enabled'] ) ? $_POST['fl-cache-varnish-enabled'] : 0;
+		if ( ! \FLBuilderAdmin::current_user_can_access_settings() ) {
+			wp_send_json_error();
+		}
 
-		$settings = array(
-			'enabled' => $enabled,
-			'varnish' => $varnish,
-		);
+		$setting = isset( $_POST['setting'] ) ? sanitize_text_field( $_POST['setting'] ) : '';
+		if ( ! in_array( $setting, array( 'enabled', 'varnish' ), true ) ) {
+			wp_send_json_error();
+		}
 
-		\FLBuilderModel::update_admin_settings_option( '_fl_builder_cache_plugins', $settings, false );
+		$enabled              = 'true' === $_POST['enabled'];
+		$settings             = self::get_settings();
+		$settings[ $setting ] = $enabled ? 1 : 0;
+
+		\FLBuilderModel::update_admin_settings_option( '_fl_builder_cache_plugins', $settings, false, true );
+
+		wp_send_json_success();
 	}
 
 	/**
@@ -135,7 +153,7 @@ class Plugin {
 				$this->triggererror( $file );
 				return false;
 			} else {
-				include_once( $file );
+				include_once $file;
 			}
 
 			$class = new $classname();
@@ -153,7 +171,7 @@ class Plugin {
 
 			$settings = self::get_settings();
 			if ( ! $settings['enabled'] ) {
-				return false;
+				continue;
 			}
 
 			if ( ! empty( $actions ) ) {
@@ -198,13 +216,14 @@ class Plugin {
 		return '<ul>' . $output . '</ul>';
 	}
 
-	function add_actions( $class, $actions ) {
+	// phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.classFound
+	public function add_actions( $class, $actions ) {
 		foreach ( $actions as $action ) {
 			add_action( $action, array( $class, 'run' ) );
 		}
 	}
-
-	function add_filters( $class, $filters ) {
+	// phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.classFound
+	public function add_filters( $class, $filters ) {
 		foreach ( $filters as $filter ) {
 			add_action( $filter, array( $class, 'filters' ) );
 		}
@@ -216,4 +235,4 @@ class Plugin {
 		}
 	}
 }
-new Plugin;
+new Plugin();

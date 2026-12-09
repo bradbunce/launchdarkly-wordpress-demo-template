@@ -37,22 +37,48 @@ class Loader {
 			'LiteConnect\LiteConnect',
 			'Divi\Divi',
 			'Elementor\Elementor',
+			'WPCode\WPCode',
+			'WPCode\RegisterLibrary',
 			'Gutenberg\FormSelector',
 			'WPMailSMTP\Notifications',
 			'WPorg\Translations',
 			'Stripe\Stripe',
 			'UncannyAutomator\UncannyAutomator',
 			'UsageTracking\UsageTracking',
+			'UsageTracking\AbilitiesStats',
+			'ProductApi\ProductEvents',
+			'ProductApi\Events\FormEvents',
+			'ProductApi\Events\SubmissionEvents',
+			'ProductApi\Events\AdminEvents',
 			'DefaultThemes\DefaultThemes',
 			'Translations\Translations',
 			'DefaultContent\DefaultContent',
 			'PopupMaker\PopupMaker',
+			'WooCommerce\Notifications',
+			'AI\AI',
+			'ConstantContact\V3\ConstantContact',
+			'Drip\Drip',
+			'Square\Square',
+			'MotoPress\MotoPress',
+			'Abilities\Abilities',
+			'Abilities\RestRouteHint',
+			'AiMcp\AiMcp',
+			'PayPalCommerce\PayPalCommerce',
 		];
 
-		$class_names = (array) apply_filters( 'wpforms_integrations_available', $core_class_names );
+		/**
+		 * Filter available integrations.
+		 *
+		 * @since 1.7.0
+		 *
+		 * @param array $core_class_names Array of core class names.
+		 */
+		$class_names = (array) apply_filters( 'wpforms_integrations_available', $core_class_names ); // phpcs:ignore WPForms.PHP.ValidateHooks.InvalidHookName
 
 		foreach ( $class_names as $class_name ) {
 			$integration = $this->register_class( $class_name );
+
+			wpforms()->register_instance( $class_name, $integration );
 
 			if ( ! empty( $integration ) ) {
 				$this->load_integration( $integration );

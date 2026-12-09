@@ -12,13 +12,23 @@
  * @package Slide Box
  */
 
+// Ensure $settings is defined and initialized.
+if ( ! isset( $settings ) ) {
+	$settings = new stdClass(); // Create an empty object to avoid undefined errors.
+}
+
+// Ensure $id is defined and initialized.
+if ( ! isset( $id ) ) {
+	$id = '';
+}
+
 ?>
 if(! /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) )
 	var is_touch_device = false;
 else
 	var is_touch_device = true;
 
-<?php if ( 'style1' == $settings->slide_type ) { ?>
+<?php if ( 'style1' === $settings->slide_type ) { ?>
 var isMobile = { 
 	Android: function() { 
 		return navigator.userAgent.match(/Android/i);
@@ -41,7 +51,7 @@ var isMobile = {
 };
 var device = isMobile.any();
 if( device == null ) {
-	jQuery('.fl-node-<?php echo $id; ?>').find('.uabb-slide-box-wrap').hover( function() {
+	jQuery('.fl-node-<?php echo esc_attr( $id ); ?>').find('.uabb-slide-box-wrap').hover( function() {
 		_hideAll_SlideBox('');
 
 		var style1 = jQuery(this).find('.uabb-style1');
@@ -65,7 +75,7 @@ if( device == null ) {
 	});	
 } 
 else if( device != null ) {
-	jQuery('.fl-node-<?php echo $id; ?>').find('.uabb-slide-box-wrap').click( function() {
+	jQuery('.fl-node-<?php echo esc_attr( $id ); ?>').find('.uabb-slide-box-wrap').click( function() {
 
 		var style1 = jQuery(this).find('.uabb-style1');
 		$this = jQuery(this);
@@ -84,7 +94,7 @@ else if( device != null ) {
 
 
 <?php } else { ?>
-jQuery('.fl-node-<?php echo $id; ?>').on( 'click' , '.uabb-slide-face', function(){
+jQuery('.fl-node-<?php echo esc_attr( $id ); ?>').on( 'click' , '.uabb-slide-face', function(){
 	var self = jQuery(this),
 		slide_type = self.closest('.uabb-slide-type').data('style'),
 		style2 = self.closest('.uabb-style2'),

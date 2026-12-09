@@ -10,10 +10,11 @@
 $pagination_masonry_border_attribute = UAGB_Block_Helper::uag_generate_border_attribute( 'paginationMasonry' );
 $btn_border_attribute                = UAGB_Block_Helper::uag_generate_border_attribute( 'btn' );
 $overall_border_attribute            = UAGB_Block_Helper::uag_generate_border_attribute( 'overall' );
-
+$inherit_from_theme                  = 'enabled' === ( 'deleted' !== UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme_fallback', 'deleted' ) ? 'disabled' : UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme', 'disabled' ) );
 return array_merge(
 	array(
 		'blockName'                         => 'post-masonry',
+		'inheritFromThemeBtn'               => $inherit_from_theme,
 		'postsToShow'                       => 6,
 		'postsOffset'                       => 0,
 		'post_type'                         => 'masonry',
@@ -26,6 +27,7 @@ return array_merge(
 		'columnGapTablet'                   => '',
 		'columnGapMobile'                   => '',
 		'bgColor'                           => '#f6f6f6',
+		'displayPostTaxonomyAboveTitle'     => 'withMeta',
 		'titleColor'                        => '',
 		'titleTag'                          => 'h3',
 		'titleFontSize'                     => '',
@@ -96,6 +98,9 @@ return array_merge(
 		'imageBottomSpace'                  => '15',
 		'imageBottomSpaceTablet'            => '',
 		'imageBottomSpaceMobile'            => '',
+		'taxonomyBottomSpace'               => '',
+		'taxonomyBottomSpaceTablet'         => '',
+		'taxonomyBottomSpaceMobile'         => '',
 		'titleBottomSpace'                  => '15',
 		'titleBottomSpaceTablet'            => '',
 		'titleBottomSpaceMobile'            => '',
@@ -139,13 +144,13 @@ return array_merge(
 		'excerptBottomSpaceUnit'            => 'px',
 		'paginationSpacingUnit'             => 'px',
 		'imageBottomSpaceUnit'              => 'px',
+		'taxonomyBottomSpaceUnit'           => 'px',
 		'titleBottomSpaceUnit'              => 'px',
 		'metaBottomSpaceUnit'               => 'px',
 		'ctaBottomSpaceUnit'                => 'px',
 		'paddingBtnUnit'                    => 'px',
 		'mobilePaddingBtnUnit'              => 'px',
 		'tabletPaddingBtnUnit'              => 'px',
-		'contentPaddingUnit'                => 'px',
 		'paddingUnit'                       => 'px',
 		'mobilePaddingUnit'                 => 'px',
 		'tabletPaddingUnit'                 => 'px',

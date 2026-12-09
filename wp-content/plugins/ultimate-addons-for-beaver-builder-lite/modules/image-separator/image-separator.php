@@ -16,7 +16,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Variable for Image Separator module
 	 *
 	 * @property $data
-	 * @var $data
+	 * @var mixed|null $data
 	 */
 	public $data = null;
 
@@ -25,7 +25,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 *
 	 * @property $_editor
 	 * @protected
-	 * @var $_editor
+	 * @var mixed|null $_editor
 	 */
 	protected $_editor = null;
 
@@ -40,7 +40,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 				'name'        => __( 'Image Separator', 'uabb' ),
 				'description' => __( 'Use Image as a separator ', 'uabb' ),
 				'category'    => BB_Ultimate_Addon_Helper::module_cat( BB_Ultimate_Addon_Helper::$basic_modules ),
-				'group'       => UABB_CAT,
+				'group'       => defined( 'UABB_CAT' ) ? UABB_CAT : '',
 				'dir'         => BB_ULTIMATE_ADDON_DIR . 'modules/image-separator/',
 				'url'         => BB_ULTIMATE_ADDON_URL . 'modules/image-separator/',
 				'icon'        => 'format-image.svg',
@@ -58,7 +58,8 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to update the Image src
 	 *
 	 * @method update
-	 * @param obejct $settings gets the settings for the object.
+	 * @param object $settings gets the settings for the object.
+	 * @return object
 	 */
 	public function update( $settings ) {
 		// Make sure we have a photo_src property.
@@ -83,12 +84,14 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to delete the cropped image src
 	 *
 	 * @method delete
+	 *
+	 * @return void
 	 */
 	public function delete() {
 		$cropped_path = $this->_get_cropped_path();
 
 		if ( file_exists( $cropped_path['path'] ) ) {
-			unlink( $cropped_path['path'] );
+			unlink( $cropped_path['path'] ); //phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
 	}
 
@@ -96,13 +99,14 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to crop the the existing image
 	 *
 	 * @method crop
+	 * @return mixed
 	 */
 	public function crop() {
 		// Delete an existing crop if it exists.
 		$this->delete();
 
 		// Do a crop.
-		if ( ! empty( $this->settings->image_style ) && 'simple' != $this->settings->image_style && 'custom' != $this->settings->image_style ) {
+		if ( ! empty( $this->settings->image_style ) && 'simple' !== $this->settings->image_style && 'custom' !== $this->settings->image_style ) {
 
 			$editor = $this->_get_editor();
 
@@ -115,11 +119,15 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 			$new_width    = $size['width'];
 			$new_height   = $size['height'];
 
+			// Initialize crop ratios to prevent undefined variables.
+			$ratio_1 = 1;
+			$ratio_2 = 1;
+
 			// Get the crop ratios.
-			if ( 'circle' == $this->settings->image_style ) {
+			if ( 'circle' === $this->settings->image_style ) {
 				$ratio_1 = 1;
 				$ratio_2 = 1;
-			} elseif ( 'square' == $this->settings->image_style ) {
+			} elseif ( 'square' === $this->settings->image_style ) {
 				$ratio_1 = 1;
 				$ratio_2 = 1;
 			}
@@ -151,6 +159,8 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to get the Image src
 	 *
 	 * @method get_data
+	 *
+	 * @return object
 	 */
 	public function get_data() {
 		if ( ! $this->data ) {
@@ -175,6 +185,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to get the classes for the Image src
 	 *
 	 * @method get_classes
+	 * @return string
 	 */
 	public function get_classes() {
 		$classes = array( 'uabb-photo-img' );
@@ -190,7 +201,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 
 					foreach ( $data->sizes as $key => $size ) {
 
-						if ( $size->url == $this->settings->photo_src ) {
+						if ( $size->url === $this->settings->photo_src ) {
 							$classes[] = 'size-' . $key;
 							break;
 						}
@@ -206,6 +217,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to get src for the Image src
 	 *
 	 * @method get_src
+	 * @return mixed
 	 */
 	public function get_src() {
 		$src = $this->_get_uncropped_url();
@@ -240,19 +252,21 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 * Function to get alternate val for the Image
 	 *
 	 * @method get_alt
+	 * @return string|null
 	 */
 	public function get_alt() {
 		$photo = $this->get_data();
 
 		if ( ! empty( $photo->alt ) ) {
-			return htmlspecialchars( $photo->alt );
+			return htmlspecialchars( $photo->alt, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->description ) ) {
-			return htmlspecialchars( $photo->description );
+			return htmlspecialchars( $photo->description, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->caption ) ) {
-			return htmlspecialchars( $photo->caption );
+			return htmlspecialchars( $photo->caption, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->title ) ) {
-			return htmlspecialchars( $photo->title );
+			return htmlspecialchars( $photo->title, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		}
+		return null;
 	}
 
 	/**
@@ -260,6 +274,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 *
 	 * @method _has_source
 	 * @protected
+	 * @return boolean
 	 */
 	protected function _has_source() {
 		if ( ! empty( $this->settings->photo_src ) ) {
@@ -296,6 +311,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 *
 	 * @method _get_cropped_path
 	 * @protected
+	 * @return array<string, mixed>
 	 */
 	protected function _get_cropped_path() {
 		$crop      = empty( $this->settings->image_style ) ? 'simple' : $this->settings->image_style;
@@ -331,12 +347,13 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 *
 	 * @method _get_uncropped_url
 	 * @protected
+	 * @return string
 	 */
 	protected function _get_uncropped_url() {
 		if ( ! empty( $this->settings->photo_src ) ) {
 			$url = $this->settings->photo_src;
 		} else {
-			$url = FL_BUILDER_URL . 'img/pixel.png';
+			$url = ( defined( 'FL_BUILDER_URL' ) ? FL_BUILDER_URL : '' ) . 'img/pixel.png';
 		}
 
 		return $url;
@@ -347,6 +364,7 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 	 *
 	 * @method _get_uncropped_url
 	 * @protected
+	 * @return string
 	 */
 	protected function _get_cropped_demo_url() {
 		$info = $this->_get_cropped_path();
@@ -367,13 +385,13 @@ class UABBImageSeparatorModule extends FLBuilderModule {
 		$page_migrated           = UABB_Lite_Compatibility::check_old_page_migration();
 		$stable_version_new_page = UABB_Lite_Compatibility::check_stable_version_new_page();
 
-		if ( $version_bb_check && ( 'yes' == $page_migrated || 'yes' == $stable_version_new_page ) ) {
+		if ( $version_bb_check && ( 'yes' === $page_migrated || 'yes' === $stable_version_new_page ) ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'img_bg_color_opc', 'img_bg_color' );
 			$helper->handle_opacity_inputs( $settings, 'img_bg_hover_color_opc', 'img_bg_hover_color' );
 
-		} elseif ( $version_bb_check && 'yes' != $page_migrated ) {
+		} elseif ( $version_bb_check && 'yes' !== $page_migrated ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'img_bg_color_opc', 'img_bg_color' );

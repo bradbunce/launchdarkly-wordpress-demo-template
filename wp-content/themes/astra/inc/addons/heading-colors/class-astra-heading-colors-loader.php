@@ -3,8 +3,6 @@
  * Heading Colors Loader for Astra theme.
  *
  * @package     Astra
- * @author      Brainstorm Force
- * @copyright   Copyright (c) 2020, Brainstorm Force
  * @link        https://www.brainstormforce.com
  * @since       Astra 2.2.0
  */
@@ -19,7 +17,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @since 2.2.0
  */
 class Astra_Heading_Colors_Loader {
-
 	/**
 	 * Constructor
 	 *
@@ -73,6 +70,10 @@ class Astra_Heading_Colors_Loader {
 		$theme_btn_font_weight = astra_get_option( 'font-weight-button' );
 		Astra_Fonts::add_font( $theme_btn_font_family, $theme_btn_font_weight );
 
+		$theme_secondary_btn_font_family = astra_get_option( 'secondary-font-family-button' );
+		$theme_secondary_btn_font_weight = astra_get_option( 'secondary-font-weight-button' );
+		Astra_Fonts::add_font( $theme_secondary_btn_font_family, $theme_secondary_btn_font_weight );
+
 		$header_btn_font_family = astra_get_option( 'primary-header-button-font-family' );
 		$header_btn_font_weight = astra_get_option( 'primary-header-button-font-weight' );
 		Astra_Fonts::add_font( $header_btn_font_family, $header_btn_font_weight );
@@ -97,8 +98,8 @@ class Astra_Heading_Colors_Loader {
 		$apply_new_default_color_typo_values = Astra_Dynamic_CSS::astra_check_default_color_typo();
 
 		/**
-		* Heading Tags <h1> to <h6>
-		*/
+		 * Heading Tags <h1> to <h6>
+		 */
 		$defaults['h1-color'] = '';
 		$defaults['h2-color'] = '';
 		$defaults['h3-color'] = '';
@@ -122,7 +123,7 @@ class Astra_Heading_Colors_Loader {
 		$defaults['font-family-h2'] = 'inherit';
 		$defaults['font-weight-h2'] = 'inherit';
 		$defaults['font-extras-h2'] = array(
-			'line-height'         => ! isset( $astra_options['font-extras-h2'] ) && isset( $astra_options['line-height-h2'] ) ? $astra_options['line-height-h2'] : '1.25',
+			'line-height'         => ! isset( $astra_options['font-extras-h2'] ) && isset( $astra_options['line-height-h2'] ) ? $astra_options['line-height-h2'] : '1.3',
 			'line-height-unit'    => 'em',
 			'letter-spacing'      => '',
 			'letter-spacing-unit' => 'px',
@@ -134,7 +135,7 @@ class Astra_Heading_Colors_Loader {
 		$defaults['font-family-h3'] = 'inherit';
 		$defaults['font-weight-h3'] = 'inherit';
 		$defaults['font-extras-h3'] = array(
-			'line-height'         => ! isset( $astra_options['font-extras-h3'] ) && isset( $astra_options['line-height-h3'] ) ? $astra_options['line-height-h3'] : '1.2',
+			'line-height'         => ! isset( $astra_options['font-extras-h3'] ) && isset( $astra_options['line-height-h3'] ) ? $astra_options['line-height-h3'] : '1.3',
 			'line-height-unit'    => 'em',
 			'letter-spacing'      => '',
 			'letter-spacing-unit' => 'px',
@@ -181,9 +182,19 @@ class Astra_Heading_Colors_Loader {
 		/**
 		 * Theme button Font Defaults
 		 */
-		$defaults['font-weight-button'] = $apply_new_default_color_typo_values ? '500' : 'inherit';
-		$defaults['font-family-button'] = 'inherit';
-		$defaults['font-size-button']   = array(
+		$defaults['font-weight-button']           = $apply_new_default_color_typo_values ? '500' : 'inherit';
+		$defaults['secondary-font-weight-button'] = $apply_new_default_color_typo_values ? '500' : 'inherit';
+		$defaults['font-family-button']           = 'inherit';
+		$defaults['secondary-font-family-button'] = 'inherit';
+		$defaults['font-size-button']             = array(
+			'desktop'      => $apply_new_default_color_typo_values ? '16' : '',
+			'tablet'       => '',
+			'mobile'       => '',
+			'desktop-unit' => 'px',
+			'tablet-unit'  => 'px',
+			'mobile-unit'  => 'px',
+		);
+		$defaults['secondary-font-size-button']   = array(
 			'desktop'      => $apply_new_default_color_typo_values ? '16' : '',
 			'tablet'       => '',
 			'mobile'       => '',
@@ -198,6 +209,15 @@ class Astra_Heading_Colors_Loader {
 			'letter-spacing'      => ! isset( $astra_options['font-extras-button'] ) && isset( $astra_options['theme-btn-letter-spacing'] ) ? $astra_options['theme-btn-letter-spacing'] : '',
 			'letter-spacing-unit' => 'px',
 			'text-transform'      => ! isset( $astra_options['font-extras-button'] ) && isset( $astra_options['text-transform-button'] ) ? $astra_options['text-transform-button'] : '',
+			'text-decoration'     => '',
+		);
+
+		$defaults['secondary-font-extras-button'] = array(
+			'line-height'         => ! isset( $astra_options['secondary-font-extras-button'] ) && isset( $astra_options['secondary-theme-btn-line-height'] ) ? $astra_options['secondary-theme-btn-line-height'] : 1,
+			'line-height-unit'    => 'em',
+			'letter-spacing'      => ! isset( $astra_options['secondary-font-extras-button'] ) && isset( $astra_options['secondary-theme-btn-letter-spacing'] ) ? $astra_options['secondary-theme-btn-letter-spacing'] : '',
+			'letter-spacing-unit' => 'px',
+			'text-transform'      => ! isset( $astra_options['secondary-font-extras-button'] ) && isset( $astra_options['secondary-text-transform-button'] ) ? $astra_options['secondary-text-transform-button'] : '',
 			'text-decoration'     => '',
 		);
 
@@ -229,8 +249,8 @@ class Astra_Heading_Colors_Loader {
 		 * Load unminified if SCRIPT_DEBUG is true.
 		 */
 		/* Directory and Extension */
-		$dir_name    = ( SCRIPT_DEBUG ) ? 'unminified' : 'minified';
-		$file_prefix = ( SCRIPT_DEBUG ) ? '' : '.min';
+		$dir_name    = SCRIPT_DEBUG ? 'unminified' : 'minified';
+		$file_prefix = SCRIPT_DEBUG ? '' : '.min';
 		wp_enqueue_script( 'astra-heading-colors-customizer-preview-js', ASTRA_THEME_HEADING_COLORS_URI . 'assets/js/' . $dir_name . '/customizer-preview' . $file_prefix . '.js', array( 'customize-preview', 'astra-customizer-preview-js' ), ASTRA_THEME_VERSION, true );
 
 		wp_localize_script(
@@ -240,11 +260,10 @@ class Astra_Heading_Colors_Loader {
 				'maybeApplyHeadingColorForTitle' => astra_has_global_color_format_support(),
 			)
 		);
-
 	}
 }
 
 /**
-*  Kicking this off by creating the object of the class.
-*/
+ *  Kicking this off by creating the object of the class.
+ */
 new Astra_Heading_Colors_Loader();

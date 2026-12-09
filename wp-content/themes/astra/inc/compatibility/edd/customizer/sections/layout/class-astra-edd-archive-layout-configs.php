@@ -3,8 +3,6 @@
  * Easy Digital Downloads Options for Astra Theme.
  *
  * @package     Astra
- * @author      Astra
- * @copyright   Copyright (c) 2020, Astra
  * @link        https://wpastra.com/
  * @since       Astra 1.5.5
  */
@@ -13,13 +11,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Bail if Customizer config base class does not exist.
+if ( ! class_exists( 'Astra_Customizer_Config_Base' ) ) {
+	return;
+}
+
 if ( ! class_exists( 'Astra_Edd_Archive_Layout_Configs' ) ) {
 
 	/**
 	 * Customizer Sanitizes Initial setup
 	 */
 	class Astra_Edd_Archive_Layout_Configs extends Astra_Customizer_Config_Base {
-
 		/**
 		 * Register Astra-Easy Digital Downloads Shop Layout Customizer Configurations.
 		 *
@@ -31,7 +33,7 @@ if ( ! class_exists( 'Astra_Edd_Archive_Layout_Configs' ) ) {
 		public function register_configuration( $configurations, $wp_customize ) {
 
 			/** @psalm-suppress UndefinedClass */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-			$grid_ast_divider = ( defined( 'ASTRA_EXT_VER' ) && Astra_Ext_Extension::is_active( 'edd' ) ) ? array() : array( 'ast_class' => 'ast-top-section-divider' );
+			$grid_ast_divider = defined( 'ASTRA_EXT_VER' ) && Astra_Ext_Extension::is_active( 'edd' ) ? array() : array( 'ast_class' => 'ast-top-section-divider' );
 			/** @psalm-suppress UndefinedClass */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 
 			$_configs = array(
@@ -238,39 +240,18 @@ if ( ! class_exists( 'Astra_Edd_Archive_Layout_Configs' ) ) {
 						'step' => 1,
 						'max'  => 1920,
 					),
-					'divider'     => array( 'ast_class' => 'ast-top-dotted-divider' ),
+					'divider'     => array( 'ast_class' => 'ast-top-divider' ),
 				),
 			);
 
-			// Learn More link if Astra Pro is not activated.
+			// Upgrade nudge if Astra Pro is not activated.
 			if ( astra_showcase_upgrade_notices() ) {
-
-				$_configs[] =
-
-					/**
-					 * Option: Learn More about Contant Typography
-					 */
-					array(
-						'name'     => ASTRA_THEME_SETTINGS . '[edd-product-archive-button-link]',
-						'type'     => 'control',
-						'control'  => 'ast-button-link',
-						'section'  => 'section-edd-archive',
-						'priority' => 999,
-						'title'    => __( 'View Astra Pro Features', 'astra' ),
-						'url'      => ASTRA_PRO_CUSTOMIZER_UPGRADE_URL,
-						'settings' => array(),
-						'divider'  => array( 'ast_class' => 'ast-top-section-divider' ),
-					);
-
+				$_configs[] = Astra_Customizer_Register_Edd_Section::get_upgrade_nudge_config( 'ast-edd-pro-items', 'section-edd-archive' );
 			}
 
-			$configurations = array_merge( $configurations, $_configs );
-
-			return $configurations;
-
+			return array_merge( $configurations, $_configs );
 		}
 	}
 }
 
 new Astra_Edd_Archive_Layout_Configs();
-

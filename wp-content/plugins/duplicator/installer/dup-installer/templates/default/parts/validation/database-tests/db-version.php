@@ -1,15 +1,15 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var $isOk bool */
-/* @var $hostDBVersion string */
+/**
+ * Variables
+ *
+ * @var bool $isOk
+ * @var string $hostDBVersion
+ */
 ?>
 <div class="sub-title">STATUS</div>
 <p>
@@ -29,7 +29,9 @@ defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 <p>
     The minimum supported database server is MySQL Server 5.0 or the 
     <a href="https://mariadb.com/kb/en/mariadb/mariadb-vs-mysql-compatibility/" target="_blank">MariaDB equivalent</a>.
-    Versions prior to MySQL 5.0 are over 10 years old and will not be compatible with Duplicator.  
+    Versions prior to MySQL 5.0 are over 10 years old and will not be compatible with
+    <?php echo DUPX_U::esc_html(DUPX_ArchiveConfig::getInstance()->getInstallerName()); ?>.
+
     If your host is using a legacy version, please ask them
     to upgrade the MySQL database engine to a more recent version.
 </p>

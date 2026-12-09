@@ -2,6 +2,12 @@
 
 ## Changelog
 
+### 2.8.0, 2026/12/06
+
+* fixed: infinite redirection loop in the block editor when plugin is set for unable to detect HTTPS
+* changed: source and static folders for .js, .css, image files
+* changed: requires PHP 5.6+ and WordPress 4.6+
+
 ### 2.7.2, 2018-12-04
 
 * fixed: was missing some hard-coded link elements (e.g. stylesheets) when href was the first attribute

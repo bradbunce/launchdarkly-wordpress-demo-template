@@ -3,8 +3,14 @@
  * Frontend CSS & Google Fonts loading File.
  *
  * @since 2.0.0
- *
+ * @var mixed[] $attr
  * @package uagb
+ */
+
+/**
+ * Adding this comment to avoid PHPStan errors of undefined variable as these variables are defined else where.
+ *
+ * @var int $id
  */
 
 // Add fonts.
@@ -87,6 +93,8 @@ $box_shadow_hover_properties = array(
 $box_shadow_css       = UAGB_Block_Helper::generate_shadow_css( $box_shadow_properties );
 $box_shadow_hover_css = UAGB_Block_Helper::generate_shadow_css( $box_shadow_hover_properties );
 
+$attr['captionDecoration'] = '' === $attr['captionDecoration'] && defined( 'ASTRA_THEME_SETTINGS' ) && function_exists( 'astra_get_font_extras' ) && function_exists( 'astra_get_option' ) ? astra_get_font_extras( astra_get_option( 'body-font-extras' ), 'text-decoration' ) : $attr['captionDecoration'];
+
 $selectors = array(
 	'.wp-block-uagb-image'                            => array(
 		'margin-top'      => UAGB_Helper::get_css_value( $attr['imageTopMargin'], $attr['imageMarginUnit'] ),
@@ -115,7 +123,7 @@ $selectors = array(
 		'margin-right'  => UAGB_Helper::get_css_value( $attr['captionRightMargin'], $attr['captionMarginUnit'] ),
 		'margin-bottom' => UAGB_Helper::get_css_value( $attr['captionBottomMargin'], $attr['captionMarginUnit'] ),
 		'margin-left'   => UAGB_Helper::get_css_value( $attr['captionLeftMargin'], $attr['captionMarginUnit'] ),
-		'text-align'    => $attr['captionAlign'],
+		'align-self'    => ( 'overlay' !== $attr['layout'] ? $attr['captionAlign'] : '' ),
 	),
 	'.wp-block-uagb-image .wp-block-uagb-image__figure figcaption a' => array(
 		'color' => $attr['captionColor'],
@@ -207,11 +215,11 @@ if ( 'hover' === $attr['seperatorShowOn'] ) {
 
 // If using separate box shadow hover settings, then generate CSS for it.
 if ( $attr['useSeparateBoxShadows'] ) {
-	$selectors['.wp-block-uagb-image--layout-default figure img:hover'] = array(
+	$selectors['.wp-block-uagb-image--layout-default figure:hover img'] = array(
 		'box-shadow' => $box_shadow_hover_css,
 	);
 
-	$selectors['.wp-block-uagb-image--layout-overlay figure img:hover'] = array(
+	$selectors['.wp-block-uagb-image--layout-overlay figure:hover img'] = array(
 		'box-shadow' => $box_shadow_hover_css,
 	);
 
@@ -223,7 +231,7 @@ if ( 'none' !== $attr['maskShape'] ) {
 		$imagePath = $attr['maskCustomShape']['url'];
 	}
 	if ( ! empty( $imagePath ) ) {
-		$selectors['.wp-block-uagb-image .wp-block-uagb-image__figure img'] = array(
+		$selectors[ '.wp-block-uagb-image .wp-block-uagb-image__figure img, .uagb-block-' . $id . ' .wp-block-uagb-image--layout-overlay__color-wrapper' ] = array(
 			'mask-image'            => 'url(' . $imagePath . ')',
 			'-webkit-mask-image'    => 'url(' . $imagePath . ')',
 			'mask-size'             => $attr['maskSize'],
@@ -249,7 +257,7 @@ $t_selectors['.wp-block-uagb-image']                                  = array(
 	'margin-left'     => UAGB_Helper::get_css_value( $attr['imageLeftMarginTablet'], $attr['imageMarginUnitTablet'] ),
 	'text-align'      => $attr['alignTablet'],
 	'justify-content' => $alignTablet,
-	'align-self'      => $alignTablet,   
+	'align-self'      => $alignTablet,
 );
 $t_selectors[' .wp-block-uagb-image__figure']                         = array(
 	'align-items' => $alignTablet,
@@ -297,7 +305,7 @@ $m_selectors['.wp-block-uagb-image']                                  = array(
 	'margin-left'     => UAGB_Helper::get_css_value( $attr['imageLeftMarginMobile'], $attr['imageMarginUnitMobile'] ),
 	'text-align'      => $attr['alignMobile'],
 	'justify-content' => $alignMobile,
-	'align-self'      => $alignMobile,   
+	'align-self'      => $alignMobile,
 );
 $m_selectors[' .wp-block-uagb-image__figure']                         = array(
 	'align-items' => $alignMobile,
@@ -344,4 +352,8 @@ $base_selector = '.uagb-block-';
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'heading', '.wp-block-uagb-image--layout-overlay .wp-block-uagb-image--layout-overlay__inner .uagb-image-heading', $combined_selectors );
 $combined_selectors = UAGB_Helper::get_typography_css( $attr, 'caption', '.wp-block-uagb-image .wp-block-uagb-image__figure figcaption', $combined_selectors );
 
-return UAGB_Helper::generate_all_css( $combined_selectors, $base_selector . $id );
+return UAGB_Helper::generate_all_css(
+	$combined_selectors,
+	$base_selector . $id,
+	isset( $gbs_class ) ? $gbs_class : ''
+);

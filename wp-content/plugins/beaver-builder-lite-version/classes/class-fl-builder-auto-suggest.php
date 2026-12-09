@@ -37,6 +37,9 @@ final class FLBuilderAutoSuggest {
 			}
 
 			if ( isset( $data ) ) {
+				/**
+				 * Auto-suggest results array before it is returned to the browser.
+				 */
 				$data = apply_filters( 'fl_builder_auto_suggest_lookup', $data, $_REQUEST['fl_as_action'] );
 				return $data;
 			}
@@ -68,7 +71,7 @@ final class FLBuilderAutoSuggest {
 				break;
 
 			default:
-				if ( function_exists( $action . '_value' ) ) {
+				if ( str_starts_with( $action, 'fl_as_' ) && function_exists( $action . '_value' ) ) {
 					$data = call_user_func_array( $action . '_value', array( $value, $data ) );
 				}
 
@@ -141,6 +144,9 @@ final class FLBuilderAutoSuggest {
 			);
 		}
 
+		/**
+		 * Array of post results for the posts auto-suggest field.
+		 */
 		return apply_filters( 'fl_builder_auto_suggest_posts_lookup', $data );
 	}
 
@@ -156,18 +162,25 @@ final class FLBuilderAutoSuggest {
 
 		$data = array();
 
-		if ( ! empty( $ids ) ) {
+		// Cast to integers so attacker data can never reach the SQL template.
+		// array_map returns integers (array_filter with 'intval' only tested
+		// truthiness and kept the raw strings, which allowed SQL injection via
+		// the ORDER BY FIELD clause).
+		$list = array_filter( array_map( 'absint', explode( ',', $ids ) ) );
 
-			$order        = implode( ',', array_filter( explode( ',', $ids ), 'intval' ) );
-			$list         = explode( ',', $ids );
+		if ( ! empty( $list ) ) {
+
 			$how_many     = count( $list );
 			$placeholders = array_fill( 0, $how_many, '%d' );
 			$format       = implode( ', ', $placeholders );
 
-			$query = "SELECT ID, post_title FROM {$wpdb->posts} WHERE ID IN ($format) ORDER BY FIELD(ID, $order)";
+			// Both the IN list and the ORDER BY FIELD list use %d placeholders;
+			// the integer ids are passed twice as bound values.
+			$query = "SELECT ID, post_title FROM {$wpdb->posts} WHERE ID IN ($format) ORDER BY FIELD(ID, $format)";
+			$args  = array_merge( $list, $list );
 
 			// @codingStandardsIgnoreStart
-			$posts = $wpdb->get_results( $wpdb->prepare( $query, $list ) );
+			$posts = $wpdb->get_results( $wpdb->prepare( $query, $args ) );
 			// @codingStandardsIgnoreEnd
 
 			foreach ( $posts as $post ) {
@@ -324,10 +337,25 @@ final class FLBuilderAutoSuggest {
 
 		foreach ( $posts as $post ) {
 
+			switch ( $post->post_type ) {
+				case 'attachment':
+					$name  = basename( wp_get_attachment_url( $post->ID ) );
+					$value = wp_get_attachment_url( $post->ID );
+					break;
+				case 'popup':
+					$name  = esc_html( $post->post_title );
+					$value = '#popmake-' . $post->ID;
+					break;
+				default:
+					$name  = esc_html( $post->post_title );
+					$value = get_permalink( $post->ID );
+			}
+
 			$data[] = array(
-				'name'  => ( 'attachment' === $post->post_type ) ? basename( wp_get_attachment_url( $post->ID ) ) : esc_html( $post->post_title ),
-				'value' => ( 'attachment' === $post->post_type ) ? wp_get_attachment_url( $post->ID ) : get_permalink( $post->ID ),
+				'name'  => $name,
+				'value' => $value,
 				'type'  => ucfirst( $post->post_type ),
+				'id'    => $post->ID,
 			);
 		}
 

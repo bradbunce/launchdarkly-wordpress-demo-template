@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 ?>
 
 <script>
-if (document.location.protocol != "https:") {
-    document.location = document.URL.replace(/^http:/i, "https:");
+if (document.location.protocol === "http:") {
+	document.location = document.URL.replace(/^http:/i, "https:");
 }
 </script>

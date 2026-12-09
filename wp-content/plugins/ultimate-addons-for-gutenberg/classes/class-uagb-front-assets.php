@@ -58,6 +58,8 @@ class UAGB_Front_Assets {
 	public function __construct() {
 		add_action( 'wp', array( $this, 'set_initial_variables' ), 99 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_asset_files' ) );
+		add_action( 'spectra_regenerate_post_assets', array( $this, 'update_current_post_assets' ) );
+		add_action( 'wp_insert_post', array( $this, 'trigger_regeneration_event' ), 10, 3 );
 	}
 
 	/**
@@ -101,77 +103,22 @@ class UAGB_Front_Assets {
 	}
 
 	/**
-	 * Create an unique $dynamic_id.
-	 *
-	 * @since 2.7.6
-	 * @return float|int|false unique $dynamic_id.
-	 */
-	public function uagb_fse_uniqid() {
-		global  $_wp_current_template_id;
-		$post_id = get_the_ID(); // It return False if $post is not set else return post_id.
-		if ( $_wp_current_template_id && ! $post_id ) {
-			$dynamic_id               = false;
-			$updated_uagb_fse_uniqids = array();
-			// Split the string by the forward slashes.
-			$template_id = explode( '//', $_wp_current_template_id, 2 );
-			// Get the second template name as id after the forward slashes.
-			$template_name             = $template_id[1];
-			$template_id_based_on_name = hash( 'crc32b', $template_name );
-			$dynamic_id                = hexdec( $template_id_based_on_name );
-			$get_uagb_fse_uniqids      = get_option( '_uagb_fse_uniqids' ); // Retrieve the existing array.
-			if ( ! empty( $get_uagb_fse_uniqids ) && is_array( $get_uagb_fse_uniqids ) ) {
-				// Add the new dynamic_id to the array if it doesn't already exist.
-				$updated_uagb_fse_uniqids = array_unique( array_merge( $get_uagb_fse_uniqids, array( $dynamic_id ) ) );
-			} else {
-				$updated_uagb_fse_uniqids = array( $dynamic_id ); // Update the array with $dynamic_id if $get_uagb_fse_uniqids is false.
-			}
-			update_option( '_uagb_fse_uniqids', $updated_uagb_fse_uniqids ); // Update the option with the new array.
-			return $dynamic_id;      
-		}
-		return $post_id;
-	}
-
-	/**
-	 * Enqueue asset files for FSE Theme.
-	 *
-	 * @since 2.4.1
-	 */
-	public function load_assets_for_fse_theme() {
-		global $_wp_current_template_content;
-		if ( $_wp_current_template_content ) {
-			$unique_id                        = $this->uagb_fse_uniqid();
-			$dynamic_id                       = (int) $unique_id;
-			$blocks                           = parse_blocks( $_wp_current_template_content );
-			$current_post_assets              = new UAGB_Post_Assets( $dynamic_id );
-			$current_post_assets->page_blocks = $blocks;
-			$assets                           = $current_post_assets->get_blocks_assets( $blocks );
-			if ( empty( $assets['css'] ) && empty( $assets['js'] ) && empty( $current_post_assets->get_fonts() ) ) {
-				return;
-			}
-			$current_post_assets->stylesheet = $assets['css'];
-			$current_post_assets->script     = $assets['js'];
-			$current_post_assets->gfonts     = array_merge( $current_post_assets->get_fonts(), UAGB_Helper::$gfonts );
-			$current_post_assets->enqueue_scripts();
-		}
-	}
-
-	/**
 	 * Enqueue asset files.
 	 *
 	 * @since 1.23.0
 	 */
 	public function enqueue_asset_files() {
+		// Check if assets should be excluded for the current post type.
+		if ( UAGB_Admin_Helper::should_exclude_assets_for_cpt() ) {
+			return; // Early return to prevent loading assets.
+		}
 
 		if ( $this->post_assets ) {
 			$this->post_assets->enqueue_scripts();
 		}
 
-		if ( function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) {
-			$this->load_assets_for_fse_theme();
-		}
-
 		/* Archive & 404 page compatibility */
-		if ( is_archive() || ( is_home() && ! ( function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) ) || is_search() || is_404() ) {
+		if ( is_archive() || is_home() || is_search() || is_404() ) {
 
 			global $wp_query;
 			$current_object_id = $wp_query->get_queried_object_id();
@@ -179,7 +126,7 @@ class UAGB_Front_Assets {
 			if ( 0 !== $current_object_id && null !== $current_object_id ) {
 				$current_post_assets = new UAGB_Post_Assets( $current_object_id );
 				$current_post_assets->enqueue_scripts();
-			} elseif ( ! empty( $cached_wp_query ) && is_array( $cached_wp_query ) ) {
+			} elseif ( ! ( function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) && ! empty( $cached_wp_query ) && is_array( $cached_wp_query ) ) {
 				foreach ( $cached_wp_query as $post ) {
 					$current_post_assets = new UAGB_Post_Assets( $post->ID );
 					$current_post_assets->enqueue_scripts();
@@ -206,13 +153,22 @@ class UAGB_Front_Assets {
 				$id = get_option( 'woocommerce_myaccount_page_id' );
 			} elseif ( is_checkout() ) {
 
-				$id = get_option( 'woocommerce_checkout_page_id' );
+				if ( is_order_received_page() ) {
+
+					$id = get_option( 'woocommerce_checkout_order_received_endpoint', 'order-received' );
+				} else {
+
+					$id = get_option( 'woocommerce_checkout_page_id' );
+				}
 			} elseif ( is_checkout_pay_page() ) {
 
 				$id = get_option( 'woocommerce_pay_page_id' );
 			} elseif ( is_shop() ) {
 
 				$id = get_option( 'woocommerce_shop_page_id' );
+			} elseif ( is_order_received_page() ) {
+
+				$id = get_option( 'woocommerce_checkout_order_received_endpoint', 'order-received' );
 			}
 
 			if ( ! empty( $id ) ) {
@@ -221,6 +177,47 @@ class UAGB_Front_Assets {
 			}
 		}
 
+	}
+
+	/**
+	 * Trigger post assets update.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post    Post object.
+	 * @param bool    $update  Whether this is an existing post being updated.
+	 * @since 2.13.4
+	 * @return mixed void if not an update, otherwise null.
+	 */
+	public function trigger_regeneration_event( $post_id, $post, $update ) {
+
+		if ( ! $update ) {
+			return;
+		}
+
+		if ( ! wp_next_scheduled( 'spectra_regenerate_post_assets' ) && ! wp_installing() ) {
+			$post_assets_regeneration_buffer_time = apply_filters( 'spectra_post_assets_regeneration_buffer_time', 30 );
+			wp_schedule_single_event( time() + $post_assets_regeneration_buffer_time, 'spectra_regenerate_post_assets', array( $post_id ) ); // Schedule for 30 seconds later.
+		}
+	}
+
+	/**
+	 * Update post assets.
+	 *
+	 * By passing everything and update assets once post is updated.
+	 *
+	 * @param int $post_id Post ID.
+	 * @since 2.13.4
+	 * @return void
+	 */
+	public function update_current_post_assets( $post_id ) {
+		/**
+		 * Case: If previous asset version is same then we need to update the assets, resultant will reduce cache conflicts.
+		 */
+		$page_assets = (array) get_post_meta( $post_id, '_uag_page_assets', true );
+		if ( isset( $page_assets['uag_version'] ) && UAGB_ASSET_VER === $page_assets['uag_version'] ) {
+			$page_assets['uag_version'] = '';
+			update_post_meta( $post_id, '_uag_page_assets', $page_assets );
+		}
 	}
 
 	/**

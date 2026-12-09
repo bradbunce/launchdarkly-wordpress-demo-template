@@ -7,6 +7,8 @@
  * @package uagb
  */
 
+$attr = isset( $attr ) ? $attr : array();
+
 UAGB_Block_JS::blocks_countdown_gfont( $attr );
 
 $is_rtl = is_rtl();
@@ -15,6 +17,24 @@ $child_selector_type          = $is_rtl ? 'first' : 'last';
 $pseudo_element_selector_type = $is_rtl ? 'before' : 'after';
 
 $separator_selector = '.wp-block-uagb-countdown .wp-block-uagb-countdown__box:not(:' . $child_selector_type . '-child) .wp-block-uagb-countdown__time::' . $pseudo_element_selector_type;
+
+// On showSeconds disable this selector is used to remove the separator after minutes.
+$min_separator_removal_selector = '.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-minutes:not(:' .
+$child_selector_type .
+'-child) .wp-block-uagb-countdown__time.wp-block-uagb-countdown__time-minutes::' .
+$pseudo_element_selector_type;
+
+// On showSeconds and showMinutes disable this selector is used to remove the separator after hours.
+$hour_separator_removal_selector = '.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-hours:not(:' .
+$child_selector_type .
+'-child) .wp-block-uagb-countdown__time.wp-block-uagb-countdown__time-hours::' .
+$pseudo_element_selector_type;
+
+// On showSeconds, showMinutes and showHours disable this selector is used to remove the separator after days.
+$days_separator_removal_selector = '.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-days:not(:' .
+$child_selector_type .
+'-child) .wp-block-uagb-countdown__time.wp-block-uagb-countdown__time-days::' .
+$pseudo_element_selector_type;
 
 // Box Border CSS.
 $box_border_css        = UAGB_Block_Helper::uag_generate_border_css( $attr, 'box' );
@@ -65,11 +85,15 @@ $selectors = array(
 	),
 
 	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box-hours' => array(
-		'display' => ( $attr['showDays'] || $attr['showHours'] ) ? '' : 'none',
+		'display' => $attr['showHours'] ? '' : 'none',
 	),
 
 	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box-minutes' => array(
-		'display' => ( $attr['showDays'] || $attr['showHours'] || $attr['showMinutes'] ) ? '' : 'none',
+		'display' => $attr['showMinutes'] ? '' : 'none',
+	),
+
+	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box-seconds' => array(
+		'display' => $attr['showSeconds'] ? '' : 'none',
 	),
 
 	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box' => array_merge(
@@ -96,8 +120,16 @@ $selectors = array(
 		'border-color' => $attr['boxBorderHColor'],
 	),
 
-	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box:not(:last-child)' => array(
-		'margin-right' => UAGB_Helper::get_css_value( $attr['boxSpacing'], 'px' ),
+	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-minutes:not(:last-child)' => array(
+		'margin-right' => $attr['showSeconds'] ? UAGB_Helper::get_css_value( $attr['boxSpacing'], 'px' ) : 'unset',
+	),
+
+	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-hours:not(:last-child)' => array(
+		'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacing'], 'px' ) : 'unset',
+	),
+
+	'.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-days:not(:last-child)' => array(
+		'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] || $attr['showHours'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacing'], 'px' ) : 'unset',
 	),
 
 	'.wp-block-uagb-countdown .wp-block-uagb-countdown__time' => array(
@@ -162,8 +194,16 @@ $t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box'] = array_m
 	$box_border_css_tablet
 );
 
-$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box:not(:last-child)'] = array(
-	'margin-right' => UAGB_Helper::get_css_value( $attr['boxSpacingTablet'], 'px' ),
+$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-minutes:not(:last-child)'] = array(
+	'margin-right' => $attr['showSeconds'] ? UAGB_Helper::get_css_value( $attr['boxSpacingTablet'], 'px' ) : 'unset',
+);
+
+$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-hours:not(:last-child)'] = array(
+	'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacingTablet'], 'px' ) : 'unset',
+);
+
+$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-days:not(:last-child)'] = array(
+	'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] || $attr['showHours'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacingTablet'], 'px' ) : 'unset',
 );
 
 $t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__time'] = array(
@@ -210,8 +250,16 @@ $m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box'] = array_m
 	$box_border_css_mobile
 );
 
-$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box:not(:last-child)'] = array(
-	'margin-right' => UAGB_Helper::get_css_value( $attr['boxSpacingMobile'], 'px' ),
+$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-minutes:not(:last-child)'] = array(
+	'margin-right' => $attr['showSeconds'] ? UAGB_Helper::get_css_value( $attr['boxSpacingMobile'], 'px' ) : 'unset',
+);
+
+$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-hours:not(:last-child)'] = array(
+	'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacingMobile'], 'px' ) : 'unset',
+);
+
+$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box.wp-block-uagb-countdown__box-days:not(:last-child)'] = array(
+	'margin-right' => ( $attr['showSeconds'] || $attr['showMinutes'] || $attr['showHours'] ) ? UAGB_Helper::get_css_value( $attr['boxSpacingMobile'], 'px' ) : 'unset',
 );
 
 $m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__time'] = array(
@@ -230,28 +278,40 @@ $m_selectors['.wp-block-uagb-countdown div.wp-block-uagb-countdown__label'] = ar
 if ( true === $attr['showSeparator'] ) {
 
 	$selectors[ $separator_selector ] = array(
-		'content'     => "'" . $attr['separatorType'] . "'",
+		'content'     => $attr['separatorType'] ? "'" . $attr['separatorType'] . "'" : '',
 		'font-family' => $attr['separatorFontFamily'],
 		'font-style'  => $attr['separatorFontStyle'],
 		'font-weight' => $attr['separatorFontWeight'],
 		'font-size'   => UAGB_Helper::get_css_value( $attr['separatorFontSize'], $attr['separatorFontSizeType'] ),
 		'line-height' => UAGB_Helper::get_css_value( $attr['separatorLineHeight'], $attr['separatorLineHeightType'] ),
 		'color'       => $attr['separatorColor'],
-		'right'       => UAGB_Helper::get_css_value( -$attr['separatorRightSpacing'], 'px' ),
+		'right'       => is_int( $attr['separatorRightSpacing'] ) ? UAGB_Helper::get_css_value( -$attr['separatorRightSpacing'], 'px' ) : '',
 		'top'         => UAGB_Helper::get_css_value( $attr['separatorTopSpacing'], 'px' ),
+	);
+
+	$selectors[ $min_separator_removal_selector ] = array(
+		'display' => $attr['showSeconds'] ? '' : 'none',
+	);
+
+	$selectors[ $hour_separator_removal_selector ] = array(
+		'display' => ( $attr['showMinutes'] || $attr['showSeconds'] ) ? '' : 'none',
+	);
+
+	$selectors[ $days_separator_removal_selector ] = array(
+		'display' => ( $attr['showHours'] || $attr['showMinutes'] || $attr['showSeconds'] ) ? '' : 'none',
 	);
 
 	$t_selectors[ $separator_selector ] = array(
 		'font-size'   => UAGB_Helper::get_css_value( $attr['separatorFontSizeTablet'], $attr['separatorFontSizeTypeTablet'] ),
 		'line-height' => UAGB_Helper::get_css_value( $attr['separatorLineHeightTablet'], $attr['separatorLineHeightType'] ),
-		'right'       => UAGB_Helper::get_css_value( -$attr['separatorRightSpacingTablet'], 'px' ),
+		'right'       => is_int( $attr['separatorRightSpacingTablet'] ) ? UAGB_Helper::get_css_value( -$attr['separatorRightSpacingTablet'], 'px' ) : '',
 		'top'         => UAGB_Helper::get_css_value( $attr['separatorTopSpacingTablet'], 'px' ),
 	);
 
 	$m_selectors[ $separator_selector ] = array(
 		'font-size'   => UAGB_Helper::get_css_value( $attr['separatorFontSizeMobile'], $attr['separatorFontSizeTypeMobile'] ),
 		'line-height' => UAGB_Helper::get_css_value( $attr['separatorLineHeightMobile'], $attr['separatorLineHeightType'] ),
-		'right'       => UAGB_Helper::get_css_value( -$attr['separatorRightSpacingMobile'], 'px' ),
+		'right'       => is_int( $attr['separatorRightSpacingMobile'] ) ? UAGB_Helper::get_css_value( -$attr['separatorRightSpacingMobile'], 'px' ) : '',
 		'top'         => UAGB_Helper::get_css_value( $attr['separatorTopSpacingMobile'], 'px' ),
 	);
 }
@@ -270,6 +330,21 @@ if ( $is_rtl ) {
 	$m_selectors[ $boxGapSelectorRTL ]['margin-right'] = UAGB_Helper::get_css_value( $attr['boxSpacingMobile'], 'px' );
 }
 
+
+if ( ! empty( $attr['globalBlockStyleId'] ) && empty( $attr['isSquareBox'] ) ) {
+	
+	$selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['aspect-ratio'] = '';
+	$selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['height']       = '';
+
+	// For Tablet.
+	$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['aspect-ratio'] = '';
+	$t_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['height']       = '';
+
+	// For Mobile.
+	$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['aspect-ratio'] = '';
+	$m_selectors['.wp-block-uagb-countdown .wp-block-uagb-countdown__box']['height']       = '';
+}
+
 $combined_selectors = UAGB_Helper::get_combined_selectors(
 	'countdown',
 	array(
@@ -282,4 +357,8 @@ $combined_selectors = UAGB_Helper::get_combined_selectors(
 
 $base_selector = '.uagb-block-';
 
-return UAGB_Helper::generate_all_css( $combined_selectors, $base_selector . $id );
+return UAGB_Helper::generate_all_css(
+	$combined_selectors,
+	$base_selector . $id,
+	isset( $gbs_class ) ? $gbs_class : ''
+);

@@ -11,6 +11,14 @@ class FLVideoModule extends FLBuilderModule {
 	public $data = null;
 
 	/**
+	 * Tracks the number of autoplay video instances on the page.
+	 *
+	 * @since 2.10.1
+	 * @var int
+	 */
+	static private $autoplay_count = 0;
+
+	/**
 	 * @method __construct
 	 */
 	public function __construct() {
@@ -18,8 +26,10 @@ class FLVideoModule extends FLBuilderModule {
 			'name'            => __( 'Video', 'fl-builder' ),
 			'description'     => __( 'Render a WordPress or embedable video.', 'fl-builder' ),
 			'category'        => __( 'Basic', 'fl-builder' ),
-			'partial_refresh' => true,
 			'icon'            => 'format-video.svg',
+			'partial_refresh' => true,
+			'include_wrapper' => false,
+			'element_setting' => false,
 		));
 
 		$this->add_js( 'jquery-fitvids' );
@@ -35,12 +45,41 @@ class FLVideoModule extends FLBuilderModule {
 
 			$this->data = FLBuilderPhoto::get_attachment_data( $this->settings->video );
 
-			if ( ! $this->data && isset( $this->settings->data ) ) {
+			if ( ! empty( $this->data ) && isset( $this->settings->data ) ) {
 				$this->data = $this->settings->data;
+			} else {
+				$data            = new stdClass();
+				$data->url       = '';
+				$data->extension = '';
+
+				if ( ! empty( $this->settings->connections['video'] ) || ! empty( $this->settings->connections['video_webm'] ) ) {
+					$data->url = ! empty( $this->settings->video ) ? $this->settings->video : $this->settings->video_webm;
+				} elseif ( ! empty( $this->settings->data->url ) ) {
+					$data->url = $this->settings->data->url;
+				}
+
+				if ( ! empty( $data->url ) ) {
+					$video_file      = wp_check_filetype( $data->url );
+					$data->extension = $video_file['ext'];
+				}
+
+				$this->data = $data;
 			}
+
 			if ( $this->data ) {
-				$parts                 = explode( '.', $this->data->filename );
-				$this->data->extension = array_pop( $parts );
+				$parts     = ! empty( $this->data->filename ) ? explode( '.', $this->data->filename ) : [];
+				$extension = '';
+				if ( isset( $this->data->extension ) ) {
+					$extension = $this->data->extension;
+				} elseif ( ! empty( $parts ) ) {
+					$extension = array_pop( $parts );
+				}
+
+				/**
+				 * Set video file extension.
+				 * @see fl_builder_video_module_extension
+				 */
+				$this->data->extension = apply_filters( 'fl_builder_video_module_extension', $extension, $this->settings );
 				$this->data->poster    = isset( $this->settings->poster_src ) ? $this->settings->poster_src : '';
 				$this->data->loop      = isset( $this->settings->loop ) && $this->settings->loop ? ' loop="yes"' : '';
 				$this->data->autoplay  = isset( $this->settings->autoplay ) && $this->settings->autoplay ? ' autoplay="yes"' : '';
@@ -49,6 +88,9 @@ class FLVideoModule extends FLBuilderModule {
 				$webm_data              = FLBuilderPhoto::get_attachment_data( $this->settings->video_webm );
 				$this->data->video_webm = isset( $this->settings->video_webm ) && $webm_data ? ' webm="' . $webm_data->url . '"' : '';
 
+				if ( $webm_data && empty( $this->data->url ) ) {
+					$this->data->url = $webm_data->url;
+				}
 			}
 		}
 
@@ -68,9 +110,9 @@ class FLVideoModule extends FLBuilderModule {
 			$vid_data = $this->get_data();
 			$preload  = FLBuilderModel::is_builder_active() && ! empty( $vid_data->poster ) ? ' preload="none"' : '';
 
-			$video_meta .= '<meta itemprop="url" content="' . ( empty( $vid_data->url ) ? '' : $vid_data->url ) . '" />';
+			$video_meta .= '<meta itemprop="url" content="' . esc_url( empty( $vid_data->url ) ? '' : $vid_data->url ) . '" />';
 			if ( $schema ) {
-				$video_meta .= '<meta itemprop="thumbnail" content="' . $video_poster . '" />';
+				$video_meta .= '<meta itemprop="thumbnail" content="' . esc_url( $video_poster ) . '" />';
 			}
 
 			$video_html = $video_meta;
@@ -78,7 +120,7 @@ class FLVideoModule extends FLBuilderModule {
 			$video_sc = sprintf( '%s', __( 'Video not specified. Please select one to display.', 'fl-builder' ) );
 
 			if ( ! empty( $vid_data->url ) ) {
-				$video_sc = '[video ' . $vid_data->extension . '="' . preg_replace( '/\/?\?.*/', '', $vid_data->url ) . '"' . $vid_data->video_webm . ' poster="' . $video_poster . '" ' . $vid_data->autoplay . $vid_data->loop . $preload . '][/video]';
+				$video_sc = '[video src="' . esc_url( preg_replace( '/\/?\?.*/', '', $vid_data->url ) ) . '" ' . $vid_data->extension . '="' . esc_url( preg_replace( '/\/?\?.*/', '', $vid_data->url ) ) . '"' . $vid_data->video_webm . ' poster="' . esc_url( $video_poster ) . '" ' . $vid_data->autoplay . $vid_data->loop . $preload . '][/video]';
 			}
 
 			if ( 'yes' === $this->settings->video_lightbox ) {
@@ -93,7 +135,15 @@ class FLVideoModule extends FLBuilderModule {
 
 			$video_embed = '';
 			if ( ! empty( $this->settings->embed_code ) ) {
-				$video_embed = $wp_embed->autoembed( do_shortcode( $this->settings->embed_code ) );
+				$embed_code = do_shortcode( $this->settings->embed_code );
+				// Check if there are one or more iframes in the embed code and use them as the final code to embed.
+				if ( preg_match_all( '/<iframe\b[^>]*>(.*?)<\/iframe>/is', $embed_code, $matches ) ) {
+					// Drop inline styles some providers add for their own wrapper markup (e.g. position:absolute),
+					// which break fitVids' size detection once that wrapper is discarded.
+					$video_embed = preg_replace( '/\sstyle="[^"]*"/i', '', implode( '', $matches[0] ) );
+				} else {
+					$video_embed = $wp_embed->autoembed( $embed_code );
+				}
 			} elseif ( ! isset( $this->settings->connections ) ) {
 				$video_embed = sprintf( '%s', __( 'Video embed code not specified.', 'fl-builder' ) );
 			}
@@ -123,9 +173,13 @@ class FLVideoModule extends FLBuilderModule {
 				$poster_html .= sprintf( '%s', __( 'Please specify a poster image if Video Lightbox is enabled.', 'fl-builder' ) );
 				$poster_html .= '</div>';
 			} else {
-				$video_url    = $this->get_video_url();
+				$video_url    = esc_url( $this->get_video_url() );
 				$size         = isset( $this->settings->poster_size ) && ! empty( $this->settings->poster_size ) ? $this->settings->poster_size : 'large';
-				$poster_html .= '<div class="fl-video-poster" data-mfp-src="' . $video_url . '">';
+				$poster_html .= '<div class="fl-video-poster" ';
+				$poster_html .= 'role="button" ';
+				$poster_html .= 'tabindex="0" ';
+				$poster_html .= 'aria-label="' . esc_attr__( 'Play Video', 'fl-builder' ) . '" ';
+				$poster_html .= 'data-mfp-src="' . $video_url . '">';
 				$poster_html .= wp_get_attachment_image( $this->settings->poster, $size, '', array( 'class' => 'img-responsive' ) );
 				$poster_html .= '</div>';
 			}
@@ -240,7 +294,7 @@ class FLVideoModule extends FLBuilderModule {
 	 * @return string
 	 */
 	static public function mute_video( $output, $atts, $video, $post_id ) {
-		if ( false !== strpos( $output, 'autoplay="1"' ) && FLBuilderModel::get_post_id() == $post_id ) {
+		if ( preg_match( '/\sautoplay[\s|=]/', $output ) && FLBuilderModel::get_post_id() == $post_id ) {
 			$output = str_replace( '<video', '<video muted', $output );
 		}
 		return $output;
@@ -254,7 +308,7 @@ class FLVideoModule extends FLBuilderModule {
 	 */
 	public function video_aspect_ratio() {
 		$data = $this->get_data();
-		if ( $data && function_exists( 'bcdiv' ) && isset( $data->width ) && isset( $data->height ) ) {
+		if ( $data && function_exists( 'bcdiv' ) && isset( $data->width ) && isset( $data->height ) && ( (int) $data->height > 0 ) && ( (int) $data->width > 0 ) ) {
 			$ratio = ( $data->height / $data->width ) * 100;
 			return bcdiv( $ratio, 1, 2 );
 		}
@@ -276,7 +330,7 @@ class FLVideoModule extends FLBuilderModule {
 			$markup .= sprintf( '<meta itemprop="name" content="%s" />', esc_attr( $settings->name ) );
 		}
 		if ( ! empty( $settings->up_date ) ) {
-			$markup .= sprintf( '<meta itemprop="uploadDate" content="%s" />', esc_attr( $settings->up_date ) );
+			$markup .= sprintf( '<meta itemprop="uploadDate" content="%s" />', esc_attr( gmdate( DATE_ATOM, strtotime( $settings->up_date ) ) ) );
 		}
 		if ( ! empty( $settings->thumbnail_src ) ) {
 			$markup .= sprintf( '<meta itemprop="thumbnailUrl" content="%s" />', $settings->thumbnail_src );
@@ -303,6 +357,37 @@ class FLVideoModule extends FLBuilderModule {
 			$this->add_js( 'jquery-magnificpopup' );
 			$this->add_css( 'jquery-magnificpopup' );
 		}
+
+		if ( $this->settings && ! empty( $this->settings->autoplay ) && 'media_library' === $this->settings->video_type ) {
+			self::$autoplay_count++;
+			if ( self::$autoplay_count > 1 ) {
+				self::disable_pause_other_players();
+			}
+		}
+	}
+
+	/**
+	 * Sets pauseOtherPlayers to false in the global mediaelement settings
+	 * when multiple autoplay videos are on the page. This prevents a race
+	 * condition where wp-mediaelement initializes players before our
+	 * frontend.js fix can run, leaving pauseOtherPlayers at its default
+	 * (true) which causes simultaneous autoplay videos to pause each other.
+	 *
+	 * @since 2.10.1
+	 * @return void
+	 */
+	static private function disable_pause_other_players() {
+		static $added = false;
+		if ( $added ) {
+			return;
+		}
+		$added = true;
+
+		wp_add_inline_script(
+			'wp-mediaelement',
+			'if(typeof _wpmejsSettings!=="undefined"){_wpmejsSettings.pauseOtherPlayers=false;}',
+			'after'
+		);
 	}
 }
 
@@ -336,14 +421,16 @@ FLBuilder::register_module('FLVideoModule', array(
 					),
 					'video'            => array(
 						'type'        => 'video',
-						'label'       => __( 'Video (MP4)', 'fl-builder' ),
-						'help'        => __( 'A video in the MP4 format. Most modern browsers support this format.', 'fl-builder' ),
+						'label'       => __( 'Main Video (MP4)', 'fl-builder' ),
+						'connections' => array( 'custom_field' ),
+						'help'        => __( 'Main video, which could be in mp4, m4v, webm, ogv, or wmv format. Most modern browsers support this format.', 'fl-builder' ),
 						'show_remove' => true,
 					),
 					'video_webm'       => array(
 						'type'        => 'video',
 						'show_remove' => true,
-						'label'       => __( 'Video (WebM)', 'fl-builder' ),
+						'label'       => __( 'Fallback Video (WebM)', 'fl-builder' ),
+						'connections' => array( 'custom_field' ),
 						'help'        => __( 'A video in the WebM format to use as fallback. This format is required to support browsers such as FireFox and Opera.', 'fl-builder' ),
 						'preview'     => array(
 							'type' => 'none',
@@ -355,7 +442,7 @@ FLBuilder::register_module('FLVideoModule', array(
 						'editor'      => 'html',
 						'label'       => '',
 						'rows'        => '9',
-						'connections' => array( 'custom_field' ),
+						'connections' => array( 'custom_field', 'url' ),
 					),
 					'video_lightbox'   => array(
 						'type'    => 'select',

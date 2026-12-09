@@ -71,7 +71,7 @@ class Datepicker {
 			return self::get_timespan_dates( self::TIMESPAN_DAYS );
 		}
 
-		$timezone   = wpforms_get_timezone(); // Retrieve the timezone string for the site.
+		$timezone   = wp_timezone(); // Retrieve the timezone string for the site.
 		$start_date = date_create_immutable( $start_date, $timezone );
 		$end_date   = date_create_immutable( $end_date, $timezone );
 
@@ -88,6 +88,48 @@ class Datepicker {
 		$current_date = date_create_immutable( 'now', $timezone )->setTime( 23, 59, 59 );
 
 		// Calculate days difference only if end date is equal to current date.
+		if ( ! $current_date->diff( $end_date )->format( '%a' ) ) {
+			$days_diff = $end_date->diff( $start_date )->format( '%a' );
+		}
+
+		list( $days, $timespan_label ) = self::get_date_filter_choices( $days_diff );
+
+		return [
+			$start_date,     // WP timezone.
+			$end_date,       // WP timezone.
+			$days,           // e.g., 22.
+			$timespan_label, // e.g., Custom.
+		];
+	}
+
+	/**
+	 * Resolve the timespan tuple from an explicit date-range string.
+	 *
+	 * Same shape as `process_timespan()`, but takes the range as an argument
+	 * so AJAX handlers can reuse it. Falls back to `process_timespan()` when
+	 * the string is empty or fails to parse.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param string $dates Date-range string, e.g. "2023-01-16 - 2023-02-15", or empty.
+	 *
+	 * @return array
+	 */
+	public static function process_timespan_from_string( string $dates ): array {
+
+		$parsed = $dates !== '' ? self::process_string_timespan( $dates ) : false;
+
+		if ( ! is_array( $parsed ) ) {
+			return self::process_timespan();
+		}
+
+		list( $start_date, $end_date ) = $parsed;
+
+		$timezone     = wp_timezone();
+		$current_date = date_create_immutable( 'now', $timezone )->setTime( 23, 59, 59 );
+		$days_diff    = '';
+
+		// Match process_timespan(): days only counts when the range ends today.
 		if ( ! $current_date->diff( $end_date )->format( '%a' ) ) {
 			$days_diff = $end_date->diff( $start_date )->format( '%a' );
 		}
@@ -171,7 +213,7 @@ class Datepicker {
 			return false;
 		}
 
-		$timezone   = wpforms_get_timezone(); // Retrieve the timezone object for the site.
+		$timezone   = wp_timezone(); // Retrieve the timezone object for the site.
 		$start_date = date_create_immutable( $start_date, $timezone );
 		$end_date   = date_create_immutable( $end_date, $timezone );
 
@@ -210,6 +252,9 @@ class Datepicker {
 	 * @param null|array $timespan Given timespan (dates) preferably in WP timezone.
 	 *
 	 * @since 1.8.2
+	 * @since 2.0.2 Added a `data-preset` attribute (the choice array key) to each radio,
+	 *                  so consumers can identify a choice without parsing its `value` (a
+	 *                  computed date-range string).
 	 *
 	 * @return array
 	 */
@@ -233,10 +278,11 @@ class Datepicker {
 			$timespan_dates = self::get_timespan_dates( $choice );
 			$checked        = checked( $selected, $choice, false );
 			$choices[]      = sprintf(
-				'<label class="%s">%s<input type="radio" aria-hidden="true" name="timespan" value="%s" %s></label>',
+				'<label class="%s">%s<input type="radio" aria-hidden="true" name="timespan" value="%s" data-preset="%s" %s></label>',
 				$checked ? 'is-selected' : '',
 				esc_html( $label ),
 				esc_attr( self::concat_dates( ...$timespan_dates ) ),
+				esc_attr( $choice ),
 				esc_attr( $checked )
 			);
 		}
@@ -256,20 +302,27 @@ class Datepicker {
 	 * 2. End date object in the given (original) timezone.
 	 *
 	 * @since 1.8.2
+	 * @since 1.8.8 Added $days_diff optional parameter.
 	 *
 	 * @param DateTimeImmutable $start_date Start date for the timespan.
 	 * @param DateTimeImmutable $end_date   End date for the timespan.
+	 * @param null|int          $days_diff  Optional. Number of days in the timespan. If provided, it won't be calculated.
 	 *
 	 * @return bool|array
 	 */
-	public static function get_prev_timespan_dates( $start_date, $end_date ) {
+	public static function get_prev_timespan_dates( $start_date, $end_date, $days_diff = null ) {
 
 		if ( ! ( $start_date instanceof DateTimeImmutable ) || ! ( $end_date instanceof DateTimeImmutable ) ) {
 			return false;
 		}
 
-		$days_diff     = $end_date->diff( $start_date )->format( '%a' );
-		$days_modifier = (int) $days_diff <= 0 ? '1' : (string) $days_diff;
+		// Calculate $days_diff if not provided.
+		if ( ! is_numeric( $days_diff ) ) {
+			$days_diff = $end_date->diff( $start_date )->format( '%a' );
+		}
+
+		// If $days_diff is non-positive, set $days_modifier to 1; otherwise, use $days_diff.
+		$days_modifier = max( (int) $days_diff, 1 );
 
 		return [
 			$start_date->modify( "-{$days_modifier} day" ),
@@ -278,15 +331,75 @@ class Datepicker {
 	}
 
 	/**
-	 * The number of days is converted to the start and end date range.
+	 * Get the site's date format from WordPress settings and convert it to a format compatible with Moment.js.
+	 *
+	 * @since 1.8.5.4
+	 *
+	 * @return string
+	 */
+	public static function get_wp_date_format_for_momentjs() {
+
+		// Get the date format from WordPress settings.
+		$date_format = get_option( 'date_format', 'F j, Y' );
+
+		// Define a mapping of PHP date format characters to Moment.js format characters.
+		$format_mapping = [
+			'd' => 'DD',
+			'D' => 'ddd',
+			'j' => 'D',
+			'l' => 'dddd',
+			'S' => '', // PHP's S (English ordinal suffix) is not directly supported in Moment.js.
+			'w' => 'd',
+			'z' => '', // PHP's z (Day of the year) is not directly supported in Moment.js.
+			'W' => '', // PHP's W (ISO-8601 week number of year) is not directly supported in Moment.js.
+			'F' => 'MMMM',
+			'm' => 'MM',
+			'M' => 'MMM',
+			'n' => 'M',
+			't' => '', // PHP's t (Number of days in the given month) is not directly supported in Moment.js.
+			'L' => '', // PHP's L (Whether it's a leap year) is not directly supported in Moment.js.
+			'o' => 'YYYY',
+			'Y' => 'YYYY',
+			'y' => 'YY',
+			'a' => 'a',
+			'A' => 'A',
+			'B' => '', // PHP's B (Swatch Internet time) is not directly supported in Moment.js.
+			'g' => 'h',
+			'G' => 'H',
+			'h' => 'hh',
+			'H' => 'HH',
+			'i' => 'mm',
+			's' => 'ss',
+			'u' => '', // PHP's u (Microseconds) is not directly supported in Moment.js.
+			'e' => '', // PHP's e (Timezone identifier) is not directly supported in Moment.js.
+			'I' => '', // PHP's I (Whether or not the date is in daylight saving time) is not directly supported in Moment.js.
+			'O' => '', // PHP's O (Difference to Greenwich time (GMT) without colon) is not directly supported in Moment.js.
+			'P' => '', // PHP's P (Difference to Greenwich time (GMT) with colon) is not directly supported in Moment.js.
+			'T' => '', // PHP's T (Timezone abbreviation) is not directly supported in Moment.js.
+			'Z' => '', // PHP's Z (Timezone offset in seconds) is not directly supported in Moment.js.
+			'c' => 'YYYY-MM-DD', // PHP's c (ISO 8601 date) is not directly supported in Moment.js.
+			'r' => 'ddd, DD MMM YYYY', // PHP's r (RFC 2822 formatted date) is not directly supported in Moment.js.
+			'U' => '', // PHP's U (Seconds since the Unix Epoch) is not directly supported in Moment.js.
+		];
+
+		// Convert PHP format to JavaScript format.
+		$momentjs_format = strtr( $date_format, $format_mapping );
+
+		// Use 'MMM D, YYYY' as a fallback if the conversion is not available.
+		return empty( $momentjs_format ) ? 'MMM D, YYYY' : $momentjs_format;
+	}
+
+	/**
+	 * Convert a preset "last N days" count into its timespan tuple.
 	 *
 	 * @since 1.8.2
 	 *
-	 * @param string $days Timespan days.
+	 * @param string $days Timespan days, e.g. '30'. Non-numeric input yields empty date slots.
 	 *
-	 * @return array
+	 * @return array Tuple [ start_date, end_date, days_key, label ]. Dates are
+	 *               DateTimeImmutable in WP timezone (or '' when $days is non-numeric).
 	 */
-	private static function get_timespan_dates( $days ) {
+	public static function get_timespan_dates( $days ) {
 
 		list( $timespan_key, $timespan_label ) = self::get_date_filter_choices( $days );
 
@@ -295,7 +408,7 @@ class Datepicker {
 			return [ '', '', $timespan_key, $timespan_label ];
 		}
 
-		$end_date   = date_create_immutable( 'now', wpforms_get_timezone() );
+		$end_date   = date_create_immutable( 'now', wp_timezone() );
 		$start_date = $end_date;
 
 		if ( (int) $days > 0 ) {
@@ -342,7 +455,7 @@ class Datepicker {
 	 *
 	 * @return array
 	 */
-	private static function get_date_filter_choices( $key = null ) {
+	public static function get_date_filter_choices( $key = null ) {
 
 		// Available date filters.
 		$choices = [
@@ -369,7 +482,11 @@ class Datepicker {
 	/**
 	 * Concatenate given dates into a single string. i.e. "2023-01-16 - 2023-02-15".
 	 *
+	 * Emits the shape `process_timespan_from_string()` parses, so a caller that clamps a
+	 * range can round-trip it back through the parser.
+	 *
 	 * @since 1.8.2
+	 * @since 2.0.2 Made public for the Dashboard AJAX range clamp.
 	 *
 	 * @param DateTimeImmutable $start_date Start date.
 	 * @param DateTimeImmutable $end_date   End date.
@@ -377,7 +494,7 @@ class Datepicker {
 	 *
 	 * @return string
 	 */
-	private static function concat_dates( $start_date, $end_date, $fallback = '' ) {
+	public static function concat_dates( $start_date, $end_date, $fallback = '' ) {
 
 		// Bail early, if the given dates are not valid.
 		if ( ! ( $start_date instanceof DateTimeImmutable ) || ! ( $end_date instanceof DateTimeImmutable ) ) {

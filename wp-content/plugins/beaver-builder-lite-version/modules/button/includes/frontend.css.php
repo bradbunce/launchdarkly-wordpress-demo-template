@@ -1,19 +1,29 @@
 <?php
 
-// Custom Width
+$breakpoints = array( '', 'large', 'medium', 'responsive' );
+
+// Width
 FLBuilderCSS::rule( array(
-	'selector' => ".fl-node-$id a.fl-button",
-	'enabled'  => ! empty( $settings->width ) && 'custom' === $settings->width,
+	'selector' => ".fl-builder-content .fl-node-$id .fl-button:is(a, button)",
+	'enabled'  => ! empty( $settings->width ) && 'full' === $settings->width,
 	'props'    => array(
-		'width' => ( '' === trim( $settings->custom_width ) ? '200' : abs( $settings->custom_width ) ) . $settings->custom_width_unit,
+		'width' => '100%',
 	),
+) );
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'custom_width',
+	'enabled'      => 'custom' === $settings->width,
+	'selector'     => ".fl-builder-content .fl-node-$id .fl-button:is(a, button)",
+	'prop'         => 'width',
 ) );
 
 // Alignment
 FLBuilderCSS::responsive_rule( array(
 	'settings'     => $settings,
 	'setting_name' => 'align',
-	'selector'     => ".fl-node-$id .fl-button-wrap",
+	'selector'     => ".fl-node-$id.fl-button-wrap, .fl-node-$id .fl-button-wrap", // Both rules needed for compat with v1
 	'prop'         => 'text-align',
 ) );
 
@@ -21,7 +31,7 @@ FLBuilderCSS::responsive_rule( array(
 FLBuilderCSS::dimension_field_rule( array(
 	'settings'     => $settings,
 	'setting_name' => 'padding',
-	'selector'     => ".fl-builder-content .fl-node-$id .fl-button-wrap a.fl-button",
+	'selector'     => ".fl-builder-content .fl-node-$id .fl-button:is(a, button)",
 	'unit'         => 'px',
 	'props'        => array(
 		'padding-top'    => 'padding_top',
@@ -35,12 +45,17 @@ FLBuilderCSS::dimension_field_rule( array(
 FLBuilderCSS::typography_field_rule( array(
 	'settings'     => $settings,
 	'setting_name' => 'typography',
-	'selector'     => ".fl-builder-content .fl-node-$id a.fl-button, .fl-builder-content .fl-node-$id a.fl-button:visited",
+	'selector'     => ".fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-builder-content .fl-node-$id a.fl-button:visited, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-page .fl-builder-content .fl-node-$id a.fl-button:visited",
 ) );
 
 // Default background hover color
-if ( ! empty( $settings->bg_color ) && empty( $settings->bg_hover_color ) ) {
-	$settings->bg_hover_color = $settings->bg_color;
+foreach ( $breakpoints as $device ) {
+	$bg_color_name       = empty( $device ) ? 'bg_color' : "bg_color_{$device}";
+	$bg_hover_color_name = empty( $device ) ? 'bg_hover_color' : "bg_hover_color_{$device}";
+
+	if ( ! empty( $settings->{$bg_color_name} ) && empty( $settings->{$bg_hover_color_name} ) ) {
+		$settings->{$bg_hover_color_name} = $settings->{$bg_color_name};
+	}
 }
 
 // Default background color for gradient styles.
@@ -70,23 +85,41 @@ if ( 'gradient' === $settings->style ) {
 	$bg_gradient_hover_color_start = FLBuilderColor::adjust_brightness( $bg_gradient_hover_color, 30, 'lighten' );
 }
 
-// Border - Default
-FLBuilderCSS::rule( array(
-	'selector' => ".fl-builder-content .fl-node-$id a.fl-button, .fl-builder-content .fl-node-$id a.fl-button:visited",
-	'enabled'  => ! empty( $settings->bg_color ) && 'adv-gradient' !== $settings->style,
-	'props'    => array(
-		'border' => '1px solid ' . FLBuilderColor::hex_or_rgb( FLBuilderColor::adjust_brightness( $settings->bg_color, 12, 'darken' ) ),
-	),
-) );
+foreach ( $breakpoints as $device ) {
+	// Border - Default
+	$setting_name = empty( $device ) ? 'bg_color' : "bg_color_{$device}";
 
-// Border - Hover Default
-FLBuilderCSS::rule( array(
-	'selector' => ".fl-builder-content .fl-node-$id a.fl-button:hover, .fl-builder-content .fl-node-$id a.fl-button:focus",
-	'enabled'  => ! empty( $settings->bg_hover_color ) && 'adv-gradient' !== $settings->style,
-	'props'    => array(
-		'border' => '1px solid ' . FLBuilderColor::hex_or_rgb( FLBuilderColor::adjust_brightness( $settings->bg_hover_color, 12, 'darken' ) ),
-	),
-) );
+	if ( ! empty( $settings->{$setting_name} ) ) {
+		FLBuilderCSS::rule( array(
+			'enabled'  => $module->use_default_border() && 'adv-gradient' !== $settings->style,
+			'media'    => $device,
+			'selector' => array(
+				".fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-builder-content .fl-node-$id a.fl-button:visited",
+				".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-page .fl-builder-content .fl-node-$id a.fl-button:visited",
+			),
+			'props'    => array(
+				'border' => '1px solid ' . FLBuilderColor::hex_or_rgb( FLBuilderColor::adjust_brightness( $settings->{$setting_name}, 12, 'darken' ) ),
+			),
+		) );
+	}
+
+	// Border - Hover Default
+	$setting_name = empty( $device ) ? 'bg_hover_color' : "bg_hover_color_{$device}";
+
+	if ( ! empty( $settings->{$setting_name} ) ) {
+		FLBuilderCSS::rule( array(
+			'enabled'  => $module->use_default_border_hover() && 'adv-gradient' !== $settings->style,
+			'media'    => $device,
+			'selector' => array(
+				".fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
+				".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
+			),
+			'props'    => array(
+				'border' => '1px solid ' . FLBuilderColor::hex_or_rgb( FLBuilderColor::adjust_brightness( $settings->{$setting_name}, 12, 'darken' ) ),
+			),
+		) );
+	}
+}
 
 $border_color_backup = '';
 if ( 'adv-gradient' === $settings->style ) {
@@ -96,85 +129,146 @@ if ( 'adv-gradient' === $settings->style ) {
 		$border_color_backup = $settings->border['color'];
 	}
 }
+
 // Border - Settings
 FLBuilderCSS::border_field_rule( array(
 	'settings'     => $settings,
 	'setting_name' => 'border',
-	'selector'     => ".fl-builder-content .fl-node-$id a.fl-button, .fl-builder-content .fl-node-$id a.fl-button:visited",
+	'selector'     => ".fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-builder-content .fl-node-$id a.fl-button:visited, .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-page .fl-builder-content .fl-node-$id a.fl-button:visited, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
 ) );
+
+// theme based borders
+FLBuilderCSS::rule( array(
+	'enabled'  => ! empty( FLBuilderUtils::get_bb_theme_option( 'fl-button-border-hover-color' ) ) && ! empty( FLBuilderUtils::get_bb_theme_option( 'fl-button-style' ) ),
+	'selector' => ".fl-builder-content .fl-module-button.fl-node-$id .fl-button:is(a, button):hover, .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus, .fl-page .fl-builder-content .fl-module-button.fl-node-$id .fl-button:is(a, button):hover, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
+	'props'    => array(
+		'border-color' => FLBuilderColor::hex_or_rgb( FLBuilderUtils::get_bb_theme_option( 'fl-button-border-hover-color' ) ),
+	),
+) );
+
 if ( 'adv-gradient' === $settings->style ) {
 	$settings->border['color'] = $border_color_backup;
 }
 
-// Border - Hover Settings
-if ( ! empty( $settings->border_hover_color ) && is_array( $settings->border ) ) {
-	$settings->border['color'] = $settings->border_hover_color;
+foreach ( $breakpoints as $device ) {
+	// Border - Hover Color
+	$setting_name = empty( $device ) ? 'border_hover_color' : "border_hover_color_{$device}";
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => ! empty( $settings->{$setting_name} ),
+		'media'    => $device,
+		'selector' => array(
+			".fl-builder-content .fl-module-button.fl-node-$id .fl-button:is(a, button):hover",
+			".fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
+			".fl-page .fl-builder-content .fl-module-button.fl-node-$id .fl-button:is(a, button):hover",
+			".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):focus",
+		),
+		'props'    => array(
+			'border-color' => FLBuilderColor::hex_or_rgb( $settings->{$setting_name} ),
+		),
+	) );
+
+	// Background Color
+	$setting_name = empty( $device ) ? 'bg_color' : "bg_color_{$device}";
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => 'flat' === $settings->style && ! empty( $settings->{$setting_name} ),
+		'media'    => $device,
+		'selector' => array(
+			".fl-builder-content .fl-node-$id .fl-button:is(a, button)",
+			".fl-builder-content .fl-node-$id a.fl-button:visited",
+			".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button)",
+			".fl-page .fl-builder-content .fl-node-$id a.fl-button:visited",
+		),
+		'props'    => array(
+			'background-color' => FLBuilderColor::hex_or_rgb( $settings->{$setting_name} ),
+			'background-image' => 'none',
+		),
+	) );
+
+	// Background Color - Hover
+	$setting_name = empty( $device ) ? 'bg_hover_color' : "bg_hover_color_{$device}";
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => 'flat' === $settings->style && ! empty( $settings->{$setting_name} ),
+		'media'    => $device,
+		'selector' => array(
+			".fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
+			".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
+			".fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
+			".fl-page .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
+		),
+		'props'    => array(
+			'background-color' => FLBuilderColor::hex_or_rgb( $settings->{$setting_name} ),
+			'background-image' => 'none',
+		),
+	) );
 }
-
-FLBuilderCSS::border_field_rule( array(
-	'settings'     => $settings,
-	'setting_name' => 'border',
-	'selector'     => ".fl-builder-content .fl-node-$id a.fl-button:hover, .fl-builder-content .fl-node-$id a.fl-button:focus",
-) );
-
 ?>
 
-<?php if ( 'flat' === $settings->style ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited {
-	<?php if ( ! empty( $settings->bg_color ) ) : ?>
-	background: <?php echo FLBuilderColor::hex_or_rgb( $settings->bg_color ); ?>;
-	<?php endif; ?>
-}
-<?php endif; ?>
-
 <?php if ( 'gradient' === $settings->style ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited {
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button),
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button),
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited {
 	background: linear-gradient(to bottom,  <?php echo FLBuilderColor::hex_or_rgb( $bg_gradient_color_start ); ?> 0%, <?php echo FLBuilderColor::hex_or_rgb( $bg_gradient_color ); ?> 100%);
 }
 <?php elseif ( 'adv-gradient' === $settings->style ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited {
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button),
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button),
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited {
 	background-image: linear-gradient(to bottom,  <?php echo FLBuilderColor::hex_or_rgb( $bg_gradient_color_start ); ?> 0%, <?php echo FLBuilderColor::hex_or_rgb( $bg_gradient_color ); ?> 100%);
 }
-<?php elseif ( 'flat' === $settings->style && ! empty( $settings->bg_hover_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover {
-	background-color: <?php echo FLBuilderColor::hex_or_rgb( $settings->bg_hover_color ); ?>;
-}
 <?php endif; ?>
 
-<?php if ( ! empty( $settings->text_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button *,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:visited * {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_color ); ?>;
-}
-<?php endif; ?>
+<?php
+foreach ( $breakpoints as $device ) {
+	$setting_name = empty( $device ) ? 'text_color' : "text_color_{$device}";
 
+	FLBuilderCSS::rule( array(
+		'enabled'  => ! empty( $settings->{$setting_name} ),
+		'media'    => $device,
+		'selector' => array(
+			'.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button)',
+			'.fl-builder-content .fl-node-' . $id . ' a.fl-button:visited',
+			'.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button) *',
+			'.fl-builder-content .fl-node-' . $id . ' a.fl-button:visited *',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button)',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' a.fl-button:visited',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button) *',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' a.fl-button:visited *',
+		),
+		'props'    => array(
+			'color' => FLBuilderColor::hex_or_rgb( $settings->{$setting_name} ),
+		),
+	) );
+}
+?>
 
 <?php if ( $settings->duo_color1 && false !== strpos( $settings->icon, 'fad fa' ) ) : ?>
-.fl-node-<?php echo $id; ?> .fl-module-content .fl-button-icon:before {
+.fl-node-<?php echo $id; ?> .fl-button-icon:before {
 	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->duo_color1 ); ?>;
 }
 <?php endif; ?>
 
 <?php if ( $settings->duo_color2 && false !== strpos( $settings->icon, 'fad fa' ) ) : ?>
-.fl-node-<?php echo $id; ?> .fl-module-content .fl-button-icon:after {
+.fl-node-<?php echo $id; ?> .fl-button-icon:after {
 	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->duo_color2 ); ?>;
 	opacity: 1;
 }
 <?php endif; ?>
 
 
-<?php // if ( ! empty( $settings->bg_hover_color ) ) : ?>
 <?php if ( 'gradient' === $settings->style ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:focus {
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):focus,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):hover,
+.fl-page .fl-builder-content .fl-node-<?php echo $id; ?> .fl-button:is(a, button):focus {
 
 	background: <?php echo FLBuilderColor::hex_or_rgb( $bg_gradient_hover_color ); ?>;
 
@@ -184,30 +278,61 @@ FLBuilderCSS::border_field_rule( array(
 }
 <?php endif; ?>
 
-<?php if ( ! empty( $settings->text_hover_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover span.fl-button-text,
-.fl-builder-content .fl-node-<?php echo $id; ?> a.fl-button:hover * {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_hover_color ); ?>;
-}
-
-<?php endif; ?>
-
-
-
-
 <?php
-// Transition
-if ( 'enable' === $settings->button_transition && 'flat' === $settings->style ) :
-	?>
-.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button,
-.fl-builder-content .fl-node-<?php echo $id; ?> .fl-button * {
-	transition: all 0.2s linear;
-	-moz-transition: all 0.2s linear;
-	-webkit-transition: all 0.2s linear;
-	-o-transition: all 0.2s linear;
+foreach ( $breakpoints as $device ) {
+	$setting_name = empty( $device ) ? 'text_hover_color' : "text_hover_color_{$device}";
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => ! empty( $settings->{$setting_name} ),
+		'media'    => $device,
+		'selector' => array(
+			'.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover',
+			'.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover span.fl-button-text',
+			'.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover *',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover span.fl-button-text',
+			'.fl-page .fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button):hover *',
+		),
+		'props'    => array(
+			'color' => FLBuilderColor::hex_or_rgb( $settings->{$setting_name} ),
+		),
+	) );
+
+	// Transition
+	$setting_name = empty( $device ) ? 'button_transition' : "button_transition_{$device}";
+	$transition   = 'disable' === $settings->{$setting_name} ? 'none' : 'all 0.2s linear';
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => 'enable' === $settings->{$setting_name} && 'flat' === $settings->style,
+		'media'    => $device,
+		'selector' => array(
+			':where(.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button))',
+			':where(.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button) *)',
+		),
+		'props'    => array(
+			'transition'         => $transition,
+			'-moz-transition'    => $transition,
+			'-webkit-transition' => $transition,
+			'-o-transition'      => $transition,
+		),
+	) );
+
+	FLBuilderCSS::rule( array(
+		'enabled'  => 'disable' === $settings->{$setting_name} && 'flat' === $settings->style,
+		'media'    => $device,
+		'selector' => array(
+			':where(.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button))',
+			':where(.fl-builder-content .fl-node-' . $id . ' .fl-button:is(a, button) *)',
+		),
+		'props'    => array(
+			'transition'         => 'none',
+			'-moz-transition'    => 'none',
+			'-webkit-transition' => 'none',
+			'-o-transition'      => 'none',
+		),
+	) );
 }
-<?php endif; ?>
+?>
 
 <?php if ( empty( $settings->text ) ) : ?>
 	<?php if ( 'after' == $settings->icon_position ) : ?>
@@ -231,7 +356,7 @@ if ( isset( $settings->id ) && ! empty( $settings->id ) ) {
 
 // Background Gradient
 FLBuilderCSS::rule( array(
-	'selector' => ".fl-builder-content .fl-node-$id a.fl-button, .fl-builder-content .fl-node-$id a.fl-button:hover",
+	'selector' => ".fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button), .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
 	'enabled'  => 'adv-gradient' === $settings->style && FLBuilderColor::gradient( $settings->bg_gradient, true ),
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient ),
@@ -239,10 +364,19 @@ FLBuilderCSS::rule( array(
 ) );
 
 FLBuilderCSS::rule( array(
-	'selector' => ".fl-builder-content .fl-node-$id a.fl-button:hover",
+	'selector' => ".fl-builder-content .fl-node-$id .fl-button:is(a, button):hover, .fl-page .fl-builder-content .fl-node-$id .fl-button:is(a, button):hover",
 	'enabled'  => 'adv-gradient' === $settings->style && FLBuilderColor::gradient( $settings->bg_gradient_hover, true ),
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_hover ),
+	),
+) );
+
+// Click action - copy text (disabled state)
+FLBuilderCSS::rule( array(
+	'selector' => ".fl-builder-content .fl-node-$id .fl-button:disabled",
+	'enabled'  => isset( $settings->click_action ) && 'copy_text' === $settings->click_action,
+	'props'    => array(
+		'opacity' => '.5',
 	),
 ) );
 

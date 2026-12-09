@@ -20,7 +20,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @var array $errors
 	 */
-	static public $errors = array();
+	public static $errors = array();
 
 	/**
 	 * Initializes the admin settings.
@@ -28,8 +28,11 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function init() {
+	public static function init() {
 		add_action( 'after_setup_theme', __CLASS__ . '::init_hooks' );
+
+		// Cron callback must be registered on all requests (including WP-Cron).
+		add_action( 'uabb_module_usage_cron', __CLASS__ . '::uabb_check_modules_data_usage' );
 	}
 
 	/**
@@ -39,7 +42,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function init_hooks() {
+	public static function init_hooks() {
 		if ( ! is_admin() ) {
 			return;
 		}
@@ -47,23 +50,29 @@ final class UABBBuilderAdminSettings {
 		add_action( 'network_admin_menu', __CLASS__ . '::menu' );
 		add_action( 'admin_menu', __CLASS__ . '::menu' );
 
-		if ( isset( $_REQUEST['page'] ) && 'uabb-builder-settings' == $_REQUEST['page'] ) {
+		if ( isset( $_REQUEST['page'] ) && 'uabb-builder-settings' === $_REQUEST['page'] ) {
 			add_action( 'admin_enqueue_scripts', __CLASS__ . '::styles_scripts' );
 			self::save();
 		}
 		add_action( 'admin_notices', __CLASS__ . '::register_notices' );
 		add_filter( 'wp_kses_allowed_html', __CLASS__ . '::add_data_attributes', 10, 2 );
 		add_action( 'admin_enqueue_scripts', __CLASS__ . '::notice_styles_scripts' );
+		add_action( 'admin_footer', __CLASS__. '::show_nps_notice' );
+
+		// Schedule module usage cron if opted in.
+		if ( 'yes' === get_option( 'uabb_usage_optin', false ) ) {
+			self::schedule_usage_cron();
+		}
 	}
 	/**
 	 * Enqueues the needed CSS/JS for the builder's admin settings page.
 	 *
 	 * @since 1.3.0
+	 * @return void
 	 */
-	static public function notice_styles_scripts() {
+	public static function notice_styles_scripts() {
 		// Styles.
 		wp_enqueue_style( 'uabb-notice-settings', BB_ULTIMATE_ADDON_URL . 'assets/css/uabb-admin-notice.css', array() );
-
 	}
 	/**
 	 * Filters and Returns a list of allowed tags and attributes for a given context.
@@ -82,12 +91,13 @@ final class UABBBuilderAdminSettings {
 	 * Ask Plugin Rating
 	 *
 	 * @since 1.3.0
+	 * @return void
 	 */
 	public static function register_notices() {
 
 		$image_path = BB_ULTIMATE_ADDON_URL . 'assets/images/uabb_notice.svg';
 
-		Astra_Notices::add_notice(
+		BSF_Admin_Notices::add_notice(
 			array(
 				'id'                         => 'uabb-admin-rating',
 				'type'                       => '',
@@ -114,16 +124,16 @@ final class UABBBuilderAdminSettings {
 							</div>
 						</div>',
 					$image_path,
-					__( 'Hello! Thank you for choosing the Ultimate Addon for Beaver Builder to build this website!', 'ultimate-addon-for-beaver-builder' ),
-					__( 'Would you please mind sharing your views and give it a 5 star rating on the WordPress repository?', 'ultimate-addon-for-beaver-builder' ),
+					__( 'Hello! Thank you for choosing the Ultimate Addon for Beaver Builder to build this website!', 'ultimate-addon-for-beaver-builder', 'uabb' ),
+					__( 'Would you please mind sharing your views and give it a 5 star rating on the WordPress repository?', 'ultimate-addon-for-beaver-builder', 'uabb' ),
 					'https://wordpress.org/support/plugin/ultimate-addons-for-beaver-builder-lite/reviews/?filter=5',
-					__( 'Ok, you deserve it', 'ultimate-addon-for-beaver-builder' ),
+					__( 'Ok, you deserve it', 'ultimate-addon-for-beaver-builder', 'uabb' ),
 					MONTH_IN_SECONDS,
-					__( 'Nope, maybe later', 'ultimate-addon-for-beaver-builder' ),
-					__( 'I already did', 'ultimate-addon-for-beaver-builder' )
+					__( 'Nope, maybe later', 'ultimate-addon-for-beaver-builder', 'uabb' ),
+					__( 'I already did', 'ultimate-addon-for-beaver-builder', 'uabb' )
 				),
 				'repeat-notice-after'        => MONTH_IN_SECONDS,
-				'display-notice-after'       => (2* WEEK_IN_SECONDS), // Display notice after 2 weeks
+				'display-notice-after'       => ( 2 * WEEK_IN_SECONDS ), // Display notice after 2 weeks.
 				'priority'                   => 25,
 				'display-with-other-notices' => false,
 			)
@@ -135,15 +145,12 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function menu() {
-		if ( current_user_can( 'delete_users' ) ) {
-
-			$title = UABB_PREFIX;
-			$cap   = 'delete_users';
-			$slug  = 'uabb-builder-settings';
-			$func  = __CLASS__ . '::render';
-			add_submenu_page( 'options-general.php', $title, $title, $cap, $slug, $func );
-		}
+	public static function menu() {
+		$title = UABB_PREFIX;
+		$cap   = 'manage_options';
+		$slug  = 'uabb-builder-settings';
+		$func  = __CLASS__ . '::render';
+		add_submenu_page( 'options-general.php', $title, $title, $cap, $slug, $func );
 	}
 
 	/**
@@ -153,13 +160,17 @@ final class UABBBuilderAdminSettings {
 	 * @param hook $hook get the hooks for the styles.
 	 * @return void
 	 */
-	static public function styles_scripts( $hook ) {
+	public static function styles_scripts( $hook ) {
 		wp_register_style( 'uabb-admin-css', BB_ULTIMATE_ADDON_URL . 'assets/css/uabb-admin.css', array() );
 		wp_register_script( 'uabb-admin-js', BB_ULTIMATE_ADDON_URL . 'assets/js/uabb-admin.js', array( 'jquery' ), '', true );
-		wp_localize_script( 'uabb-admin-js', 'uabb', array( 
-			'ajax_url'          => admin_url( 'admin-ajax.php' ),
-			'reload-icon-nonce' => wp_create_nonce('uabb-reload-icons')  
-		) );
+		wp_localize_script(
+			'uabb-admin-js',
+			'uabb',
+			array(
+				'ajax_url'          => admin_url( 'admin-ajax.php' ),
+				'reload-icon-nonce' => wp_create_nonce( 'uabb-reload-icons' ),
+			)
+		);
 
 		// Load AJAX script only on Builder UI Panel.
 		wp_register_script( 'uabb-lazyload', BB_ULTIMATE_ADDON_URL . 'assets/js/jquery.lazyload.min.js', array( 'jquery', 'jquery-ui-core', 'jquery-ui-widget', 'jquery-ui-tabs' ), null, true );
@@ -183,7 +194,7 @@ final class UABBBuilderAdminSettings {
 		); // @codingStandardsIgnoreLine.
 		wp_localize_script( 'uabb-cloud-templates', 'UABBCloudTemplates', $UABBCloudTemplates ); // @codingStandardsIgnoreLine.
 
-		if ( 'settings_page_uabb-builder-settings' == $hook || 'settings_page_uabb-builder-multisite-settings' == $hook ) {
+		if ( 'settings_page_uabb-builder-settings' === $hook || 'settings_page_uabb-builder-multisite-settings' === $hook ) {
 
 			wp_enqueue_style( 'wp-color-picker' );
 			wp_enqueue_script( 'wp-color-picker' );
@@ -213,7 +224,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render() {
+	public static function render() {
 		include BB_ULTIMATE_ADDON_DIR . 'includes/admin-settings.php';
 	}
 
@@ -223,7 +234,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render_page_class() {
+	public static function render_page_class() {
 		if ( self::multisite_support() ) {
 			echo 'fl-settings-network-admin';
 		} else {
@@ -237,10 +248,10 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render_page_heading() {
+	public static function render_page_heading() {
 
 		if ( ! empty( $icon ) ) {
-			echo '<img src="' . $icon . '" />';
+			echo '<img src="' . esc_url( $icon ) . '" />';
 		}
 
 		echo '<span>' . sprintf( _x( '%s Settings', '%s stands for custom branded "UABB" name.', 'uabb' ), UABB_PREFIX ) . '</span>'; // @codingStandardsIgnoreLine.
@@ -252,13 +263,29 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render_update_message() {
+	public static function render_update_message() {
 		if ( ! empty( self::$errors ) ) {
 			foreach ( self::$errors as $message ) {
-				echo '<div class="error"><p>' . $message . '</p></div>';
+				echo wp_kses(
+					'<div class="error"><p>' . $message . '</p></div>',
+					array(
+						'div' => array(
+							'class' => array(),
+						),
+						'p'   => array(),
+					)
+				);
 			}
 		} elseif ( ! empty( $_POST ) && ! isset( $_POST['email'] ) ) {
-			echo '<div class="updated"><p>' . __( 'Settings updated!', 'uabb' ) . '</p></div>';
+			echo wp_kses(
+				'<div class="updated"><p>' . __( 'Settings updated!', 'uabb' ) . '</p></div>',
+				array(
+					'div' => array(
+						'class' => array(),
+					),
+					'p'   => array(),
+				)
+			);
 		}
 	}
 
@@ -268,7 +295,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render_nav_items() {
+	public static function render_nav_items() {
 		$items['uabb-welcome'] = array(
 			'title'    => __( 'Welcome', 'uabb' ),
 			'show'     => ! is_network_admin() || ! FLBuilderAdminSettings::multisite_support(),
@@ -304,10 +331,16 @@ final class UABBBuilderAdminSettings {
 			'priority' => 509,
 		);
 
+		$items['uabb-analytics'] = array(
+			'title'    => __( 'General Settings', 'uabb' ),
+			'show'     => is_network_admin() || ! FLBuilderAdminSettings::multisite_support(),
+			'priority' => 510,
+		);
+
 		$items['uabb-premium'] = array(
 			'title'    => __( 'Premium Features', 'uabb' ),
 			'show'     => is_network_admin() || ! FLBuilderAdminSettings::multisite_support(),
-			'priority' => 510,
+			'priority' => 511,
 		);
 
 		$item_data = apply_filters( 'uabb_builder_admin_settings_nav_items', $items );
@@ -323,10 +356,9 @@ final class UABBBuilderAdminSettings {
 
 		foreach ( $sorted_data as $data ) {
 			if ( $data['show'] ) {
-				echo '<li><a href="#' . $data['key'] . '">' . $data['title'] . '</a></li>';
+				echo '<li><a href="#' . esc_attr( $data['key'] ) . '">' . esc_html( $data['title'] ) . '</a></li>';
 			}
 		}
-
 	}
 
 	/**
@@ -335,13 +367,15 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function render_forms() {
+	public static function render_forms() {
 		self::render_form( 'welcome' );
 		self::render_form( 'general' );
 		self::render_form( 'modules' );
 		self::render_form( 'icons' );
 		self::render_form( 'template-cloud' );
+		self::render_form( 'analytics' );
 		self::render_form( 'premium' );
+		
 
 		// Let extensions hook into form rendering.
 		do_action( 'uabb_builder_admin_settings_render_forms' );
@@ -354,7 +388,7 @@ final class UABBBuilderAdminSettings {
 	 * @param string $type The type of form to render.
 	 * @return void
 	 */
-	static public function render_form( $type ) {
+	public static function render_form( $type ) {
 		if ( self::has_support( $type ) ) {
 			include BB_ULTIMATE_ADDON_DIR . 'includes/admin-settings-' . $type . '.php';
 		}
@@ -367,11 +401,11 @@ final class UABBBuilderAdminSettings {
 	 * @param string $type The type of form being rendered.
 	 * @return void
 	 */
-	static public function render_form_action( $type = '' ) {
+	public static function render_form_action( $type = '' ) {
 		if ( is_network_admin() ) {
-			echo network_admin_url( '/settings.php?page=uabb-builder-multisite-settings#' . $type );
+			echo esc_url( network_admin_url( '/settings.php?page=uabb-builder-multisite-settings#' . $type ) );
 		} else {
-			echo admin_url( '/options-general.php?page=uabb-builder-settings#' . $type );
+			echo esc_url( admin_url( '/options-general.php?page=uabb-builder-settings#' . $type ) );
 		}
 	}
 
@@ -382,7 +416,7 @@ final class UABBBuilderAdminSettings {
 	 * @param string $type The type of form being rendered.
 	 * @return string The URL for the form action.
 	 */
-	static public function get_form_action( $type = '' ) {
+	public static function get_form_action( $type = '' ) {
 		if ( is_network_admin() ) {
 			return network_admin_url( '/settings.php?page=uabb-builder-multisite-settings#' . $type );
 		} else {
@@ -397,7 +431,7 @@ final class UABBBuilderAdminSettings {
 	 * @param string $type The type of form to check.
 	 * @return bool
 	 */
-	static public function has_support( $type ) {
+	public static function has_support( $type ) {
 		return file_exists( BB_ULTIMATE_ADDON_DIR . 'includes/admin-settings-' . $type . '.php' );
 	}
 
@@ -407,7 +441,7 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return bool
 	 */
-	static public function multisite_support() {
+	public static function multisite_support() {
 		return is_multisite() && class_exists( 'FLBuilderMultisiteSettings' );
 	}
 
@@ -418,7 +452,7 @@ final class UABBBuilderAdminSettings {
 	 * @param string $message The error message to add.
 	 * @return void
 	 */
-	static public function add_error( $message ) {
+	public static function add_error( $message ) {
 		self::$errors[] = $message;
 	}
 
@@ -428,9 +462,9 @@ final class UABBBuilderAdminSettings {
 	 * @since 1.0
 	 * @return void
 	 */
-	static public function save() {
+	public static function save() {
 		// Only admins can save settings.
-		if ( ! current_user_can( 'delete_users' ) ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
 
@@ -458,7 +492,7 @@ final class UABBBuilderAdminSettings {
 
 			if ( isset( $_POST['uabb-modules'] ) && is_array( $_POST['uabb-modules'] ) ) {
 
-				$modules = array_map( 'sanitize_text_field', $_POST['uabb-modules'] );
+				$modules = array_map( 'sanitize_text_field', wp_unslash( $_POST['uabb-modules'] ) );
 
 				foreach ( $modules_array as $key => $value ) {
 					if ( ! array_key_exists( $key, $modules ) ) {
@@ -471,6 +505,20 @@ final class UABBBuilderAdminSettings {
 
 			FLBuilderModel::update_admin_settings_option( '_fl_builder_uabb_modules', $modules, false );
 		}
+		
+		if ( isset( $_POST['fl-uabb-analytics-nonce'] ) && wp_verify_nonce( $_POST['fl-uabb-analytics-nonce'], 'uabb-analytics' ) ) {
+			$analytics = array();
+			$analytics['enabled'] = isset( $_POST['uabb-analytics-enabled'] ) ? 'yes' : 'no';
+
+			FLBuilderModel::update_admin_settings_option( 'uabb_usage_optin', $analytics['enabled'], false );
+
+			// Schedule or unschedule cron based on optin.
+			if ( 'yes' === $analytics['enabled'] ) {
+				self::schedule_usage_cron();
+			} else {
+				self::unschedule_usage_cron();
+			}
+		}
 
 		/**
 		 *  For Performance
@@ -481,6 +529,274 @@ final class UABBBuilderAdminSettings {
 		// Clear all asset cache.
 		FLBuilderModel::delete_asset_cache_for_all_posts();
 	}
+
+/**
+ * Render Ultimate Addons for Beaver Builder Lite NPS Survey Notice.
+ *
+ * @since 1.6.0
+ * @return void
+ */
+public static function show_nps_notice() {
+    if ( class_exists( 'Nps_Survey' ) ) {
+        \Nps_Survey::show_nps_notice(
+            'nps-survey-uabb-lite',
+            array(
+                'show_if'          => true, // Add your display conditions.
+                'dismiss_timespan' => 4 * WEEK_IN_SECONDS,
+                'display_after'    => 2 * WEEK_IN_SECONDS,
+                'plugin_slug'      => 'uabb-lite',
+                'show_on_screens'  => array( 'settings_page_uabb-builder-settings' ),
+                'message'          => array(
+
+                    // Step 1 i.e rating input.
+                    'logo'                  => esc_url( BB_ULTIMATE_ADDON_URL . 'assets/images/uabb_notice.svg' ),
+                    'plugin_name'           => __( 'Ultimate Addons for Beaver Builder Lite', 'uabb' ),
+                    'nps_rating_message'    => __( 'How likely are you to recommend Ultimate Addons for Beaver Builder Lite to your friends or colleagues?', 'uabb' ),
+
+                    // Step 2A i.e. positive.
+					'feedback_title'        => __( 'Thanks a lot for your feedback! 😍', 'uabb' ),
+					'feedback_content'      => __( 'Thanks for using Ultimate Addons! Got feedback or suggestions to make it even better? We’d love to hear from you.', 'uabb' ),
+					'plugin_rating_link'    => esc_url( 'https://wordpress.org/support/plugin/ultimate-addons-for-beaver-builder-lite/reviews/#new-post' ),
+
+                    // Step 2B i.e. negative.
+                    'plugin_rating_title'   => __( 'Thank you for your feedback', 'uabb' ),
+                    'plugin_rating_content' => __( 'We value your input. How can we improve your experience?', 'uabb' ),
+                ),
+            )
+        );
+    }
+}
+
+	/**
+	 * Schedule the module usage cron event.
+	 *
+	 * Runs weekly — one scan per week updates both the module-usage counts and the
+	 * KPI snapshot. If a different recurrence is scheduled (e.g. a prior `daily`
+	 * schedule from an interim build), migrate it to `weekly`.
+	 *
+	 * On the first schedule for this site, the scan callback is invoked once
+	 * synchronously so the first snapshot exists immediately — otherwise a low
+	 * traffic site could wait days before WP-Cron picks up the first tick, and
+	 * the 24h stats send would ship with empty `kpi_records`.
+	 *
+	 * @since 1.6.8
+	 * @return void
+	 */
+	public static function schedule_usage_cron() {
+		$current_recurrence = wp_get_schedule( 'uabb_module_usage_cron' );
+		$needs_initial_run  = false === $current_recurrence && false === get_option( 'uabb_kpi_daily_snapshots', false );
+
+		if ( 'weekly' === $current_recurrence ) {
+			return;
+		}
+
+		if ( false !== $current_recurrence ) {
+			self::unschedule_usage_cron();
+		}
+
+		wp_schedule_event( time(), 'weekly', 'uabb_module_usage_cron' );
+
+		if ( $needs_initial_run ) {
+			self::uabb_check_modules_data_usage();
+		}
+	}
+
+	/**
+	 * Unschedule the module usage cron event.
+	 *
+	 * @since 1.6.8
+	 * @return void
+	 */
+	public static function unschedule_usage_cron() {
+		$timestamp = wp_next_scheduled( 'uabb_module_usage_cron' );
+		if ( $timestamp ) {
+			wp_unschedule_event( $timestamp, 'uabb_module_usage_cron' );
+		}
+	}
+
+	/**
+	 * Refresh the cached module usage counts and weekly KPI snapshot.
+	 *
+	 * Runs in a background cron context (weekly) so analytics data stays current
+	 * without burdening admin-facing page loads. One weekly scan updates both
+	 * `numeric_values` (via `uabblite_module_usage_data_option`) and the KPI
+	 * snapshot buffer (`uabb_kpi_daily_snapshots`).
+	 *
+	 * @since 1.6.7
+	 * @access public
+	 */
+	public static function uabb_check_modules_data_usage() {
+		$transient_key        = 'uabblite_module_usage_data';
+		$module_usage         = get_transient( $transient_key );
+		$needs_module_refresh = false === $module_usage || false === get_option( 'uabblite_module_usage_data_option' );
+
+		$snapshots             = get_option( 'uabb_kpi_daily_snapshots', array() );
+		$today                 = current_time( 'Y-m-d' );
+		$needs_snapshot_update = ! is_array( $snapshots ) || ! isset( $snapshots[ $today ] );
+
+		if ( ! $needs_module_refresh && ! $needs_snapshot_update ) {
+			return;
+		}
+
+		$filtered_module_usage = self::get_uabb_module_usage();
+
+		set_transient( $transient_key, $filtered_module_usage, WEEK_IN_SECONDS );
+		update_option( 'uabblite_module_usage_data_option', $filtered_module_usage );
+		self::save_kpi_snapshot( $filtered_module_usage );
+	}
+
+	/**
+	 * Persist the latest KPI snapshot alongside the module usage refresh.
+	 *
+	 * Keyed by the cron-tick date in `Y-m-d` form. The last 3 entries are kept
+	 * so a missed stats send self-heals on the next successful send — ClickHouse
+	 * dedupes on `(date, kpi_name)` so re-shipping older snapshots is a no-op.
+	 *
+	 * @since 1.6.8
+	 * @param array<string, int> $module_usage Filtered UABB module usage counts.
+	 * @return void
+	 */
+	private static function save_kpi_snapshot( $module_usage ) {
+		$today = current_time( 'Y-m-d' );
+		$total = is_array( $module_usage ) ? array_sum( array_map( 'intval', $module_usage ) ) : 0;
+
+		$snapshots = get_option( 'uabb_kpi_daily_snapshots', array() );
+		if ( ! is_array( $snapshots ) ) {
+			$snapshots = array();
+		}
+
+		$snapshots[ $today ] = array(
+			'numeric_values' => array(
+				'uabb_modules_in_use_total' => $total,
+			),
+		);
+
+		// Keep the three most recent snapshots — buffer for missed sends.
+		krsort( $snapshots );
+		$snapshots = array_slice( $snapshots, 0, 3, true );
+
+		update_option( 'uabb_kpi_daily_snapshots', $snapshots, false );
+	}
+
+	/**
+	 * Get UABB module usage statistics.
+	 *
+	 * Paginated ID-only scan capped at a configurable post count — prevents runaway
+	 * memory use on sites with tens of thousands of BB-enabled posts.
+	 *
+	 * @since 1.6.7
+	 * @access public
+	 * @return array<string, int>
+	 */
+	public static function get_uabb_module_usage() {
+
+		if ( ! class_exists( 'FLBuilder' ) || ! class_exists( 'FLBuilderModel' ) ) {
+			return array();
+		}
+
+		$uabb_modules_usage = array();
+
+		/**
+		 * Cap on how many BB-enabled posts the module-usage scan will walk.
+		 * Prevents runaway memory use on sites with tens of thousands of posts.
+		 *
+		 * @since 1.6.9
+		 * @param int $cap Maximum posts to scan in a single cron tick.
+		 */
+		$post_cap = (int) apply_filters( 'uabb_lite_module_usage_post_cap', 5000 );
+		if ( $post_cap < 1 ) {
+			$post_cap = 5000;
+		}
+
+		$per_page = min( 500, $post_cap );
+		$scanned  = 0;
+		$paged    = 1;
+
+		do {
+			$args = array(
+				'post_type'              => FLBuilderModel::get_post_types(),
+				'post_status'            => 'publish',
+				'meta_key'               => '_fl_builder_enabled',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'meta_value'             => '1',
+				'posts_per_page'         => $per_page,
+				'paged'                  => $paged,
+				'fields'                 => 'ids',
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			);
+
+			$query    = new WP_Query( $args );
+			$post_ids = isset( $query->posts ) ? $query->posts : array();
+
+			if ( empty( $post_ids ) ) {
+				break;
+			}
+
+			foreach ( $post_ids as $post_id ) {
+
+				$meta = get_post_meta( (int) $post_id, '_fl_builder_data', true );
+
+				if ( ! is_array( $meta ) && ! is_object( $meta ) ) {
+					continue;
+				}
+
+				foreach ( (array) $meta as $node ) {
+
+					if ( ! isset( $node->type ) || 'module' !== $node->type ) {
+						continue;
+					}
+
+					if ( ! isset( $node->settings->type ) ) {
+						continue;
+					}
+
+					$module_type = $node->settings->type;
+
+					if ( self::is_uabb_module( $module_type ) ) {
+
+						if ( ! isset( $uabb_modules_usage[ $module_type ] ) ) {
+							$uabb_modules_usage[ $module_type ] = 0;
+						}
+
+						++$uabb_modules_usage[ $module_type ];
+					}
+				}
+			}
+
+			$batch_count = count( $post_ids );
+			$scanned    += $batch_count;
+			++$paged;
+
+		} while ( $batch_count === $per_page && $scanned < $post_cap );
+
+		arsort( $uabb_modules_usage );
+
+		return $uabb_modules_usage;
+	}
+
+	/**
+	 * Check if a module is a UABB module.
+	 *
+	 * @since 1.6.7
+	 * @access private
+	 * @param string $module_type Module slug.
+	 * @return bool
+	 */
+	private static function is_uabb_module( $module_type ) {
+
+		$all_modules = BB_Ultimate_Addon_Helper::get_all_modules();
+
+		foreach ( $all_modules as $pattern => $module_data ) {
+			if ( 0 === strpos( $module_type, $pattern ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 }
 
 UABBBuilderAdminSettings::init();

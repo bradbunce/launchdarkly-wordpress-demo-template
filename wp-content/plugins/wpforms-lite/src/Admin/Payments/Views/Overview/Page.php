@@ -3,10 +3,14 @@
 namespace WPForms\Admin\Payments\Views\Overview;
 
 use WPForms\Admin\Helpers\Datepicker;
+use WPForms\Helpers\PaymentGatewayDetector;
 use WPForms\Db\Payments\ValueValidator;
 use WPForms\Admin\Payments\Payments;
 use WPForms\Admin\Payments\Views\PaymentsViewsInterface;
 use WPForms\Integrations\Stripe\Helpers as StripeHelpers;
+use WPForms\Integrations\Stripe\Stripe;
+use WPForms\Integrations\Square\Square;
+use WPForms\Integrations\PayPalCommerce\PayPalCommerce;
 
 /**
  * Payments Overview Page class.
@@ -98,39 +102,61 @@ class Page implements PaymentsViewsInterface {
 			true
 		);
 
+		wp_enqueue_style(
+			'wpforms-multiselect-checkboxes',
+			WPFORMS_PLUGIN_URL . 'assets/lib/wpforms-multiselect/wpforms-multiselect-checkboxes.min.css',
+			[],
+			'1.0.0'
+		);
+
+		wp_enqueue_script(
+			'wpforms-multiselect-checkboxes',
+			WPFORMS_PLUGIN_URL . 'assets/lib/wpforms-multiselect/wpforms-multiselect-checkboxes.min.js',
+			[],
+			'1.0.0',
+			true
+		);
+
 		wp_enqueue_script(
 			'wpforms-chart',
 			WPFORMS_PLUGIN_URL . 'assets/lib/chart.min.js',
 			[ 'moment' ],
-			'2.7.2',
+			'4.5.1',
+			true
+		);
+
+		wp_enqueue_script(
+			'wpforms-chart-adapter-moment',
+			WPFORMS_PLUGIN_URL . 'assets/lib/chartjs-adapter-moment.min.js',
+			[ 'moment', 'wpforms-chart' ],
+			'1.0.1',
 			true
 		);
 
 		wp_enqueue_script(
 			'wpforms-admin-payments-overview',
-			WPFORMS_PLUGIN_URL . "assets/js/components/admin/payments/overview{$min}.js",
+			WPFORMS_PLUGIN_URL . "assets/js/admin/payments/overview{$min}.js",
 			[ 'jquery', 'wpforms-flatpickr', 'wpforms-chart' ],
 			WPFORMS_VERSION,
 			true
 		);
 
 		$admin_l10n = [
-			'settings'  => $this->chart->get_chart_settings(),
-			'locale'    => sanitize_key( wpforms_get_language_code() ),
-			'nonce'     => wp_create_nonce( 'wpforms_payments_overview_nonce' ),
-			'delimiter' => Datepicker::TIMESPAN_DELIMITER,
-			'report'    => Chart::ACTIVE_REPORT,
-			'currency'  => sanitize_text_field( wpforms_get_currency() ),
-			'i18n'      => [
-				'label'      => esc_html__( 'Payments', 'wpforms-lite' ),
-				'no_dataset' => [
-					'total_payments'     => esc_html__( 'No payments for selected period', 'wpforms-lite' ),
-					'total_sales'        => esc_html__( 'No sales for selected period', 'wpforms-lite' ),
-					'total_subscription' => esc_html__( 'No new subscriptions or renewals for selected period', 'wpforms-lite' ),
-					'total_coupons'      => esc_html__( 'No coupons applied during the selected period', 'wpforms-lite' ),
-				],
+			'settings'    => $this->chart->get_chart_settings(),
+			'locale'      => sanitize_key( wpforms_get_language_code() ),
+			'nonce'       => wp_create_nonce( 'wpforms_payments_overview_nonce' ),
+			'date_format' => sanitize_text_field( Datepicker::get_wp_date_format_for_momentjs() ),
+			'delimiter'   => Datepicker::TIMESPAN_DELIMITER,
+			'report'      => Chart::ACTIVE_REPORT,
+			'currency'    => sanitize_text_field( wpforms_get_currency() ),
+			'decimals'    => absint( wpforms_get_currency_decimals( wpforms_get_currency() ) ),
+			'i18n'        => [
+				'label'                       => esc_html__( 'Payments', 'wpforms-lite' ),
+				'delete_button'               => esc_html__( 'Delete', 'wpforms-lite' ),
+				'subscription_delete_confirm' => $this->get_subscription_delete_confirmation_message(),
+				'no_dataset'                  => Chart::get_no_data_headings(),
 			],
-			'page_uri'  => $this->get_current_uri(),
+			'page_uri'    => $this->get_current_uri(),
 		];
 
 		wp_localize_script(
@@ -232,34 +258,78 @@ class Page implements PaymentsViewsInterface {
 	 *
 	 * @return string
 	 */
-	public static function get_mode() {
+	public static function get_mode(): string {
 
 		static $mode;
 
-		$default_mode = 'live';
-
-		if ( ! wpforms_is_admin_ajax() && ! wpforms_is_admin_page( 'payments' ) ) {
-			return $default_mode;
+		if ( ! self::is_valid_context_for_mode() ) {
+			return 'live';
 		}
 
 		if ( $mode ) {
 			return $mode;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$mode     = isset( $_GET['mode'] ) ? sanitize_key( $_GET['mode'] ) : '';
+		$mode     = self::get_mode_from_request();
 		$user_id  = get_current_user_id();
 		$meta_key = 'wpforms-payments-mode';
 
-		if ( ValueValidator::is_valid( $mode, 'mode' ) ) {
+		if ( self::is_mode_valid_and_nonce_verified( $mode ) ) {
 			update_user_meta( $user_id, $meta_key, $mode );
 
 			return $mode;
 		}
 
-		$mode = get_user_meta( $user_id, $meta_key, true );
+		$mode = (string) get_user_meta( $user_id, $meta_key, true );
 
-		return ! empty( $mode ) ? $mode : $default_mode;
+		if ( empty( $mode ) || ! Helpers::is_test_payment_exists() ) {
+			$mode = 'live';
+		}
+
+		return $mode;
+	}
+
+	/**
+	 * Check if the context is valid for payment mode.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @return bool
+	 */
+	private static function is_valid_context_for_mode(): bool {
+
+		return wpforms_is_admin_ajax() || wpforms_is_admin_page( 'payments' ) || wpforms_is_admin_page( 'entries' );
+	}
+
+	/**
+	 * Retrieve the payment mode from the request.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @return string
+	 */
+	private static function get_mode_from_request(): string {
+
+		// Nonce is checked in the `is_mode_valid_and_nonce_verified` method.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return isset( $_GET['mode'] ) ? sanitize_key( $_GET['mode'] ) : '';
+	}
+
+	/**
+	 * Determine if the mode is valid and the nonce is verified.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @param string $mode Payment mode to validate.
+	 *
+	 * @return bool
+	 */
+	private static function is_mode_valid_and_nonce_verified( string $mode ): bool {
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return ValueValidator::is_valid( $mode, 'mode' ) &&
+			isset( $_GET['_wpnonce'] ) &&
+			wp_verify_nonce( sanitize_key( $_GET['_wpnonce'] ), 'wpforms_payments_overview_nonce' );
 	}
 
 	/**
@@ -268,6 +338,8 @@ class Page implements PaymentsViewsInterface {
 	 * @since 1.8.2
 	 */
 	private function display_empty_state() {
+
+		$version = StripeHelpers::is_allowed_license_type() ? 'pro' : 'lite';
 
 		// If a payment gateway is configured, output no payments state.
 		if ( $this->is_gateway_configured() ) {
@@ -281,6 +353,7 @@ class Page implements PaymentsViewsInterface {
 						],
 						'admin.php'
 					),
+					'version' => $version,
 				],
 				true
 			);
@@ -289,60 +362,168 @@ class Page implements PaymentsViewsInterface {
 		}
 
 		// Otherwise, output get started state.
-		$is_upgraded = StripeHelpers::is_allowed_license_type();
-		$message     = __( "First you need to set up a payment gateway. We've partnered with <strong>Stripe</strong> to bring easy payment forms to everyone.&nbsp;", 'wpforms-lite' );
-		$message    .= $is_upgraded
-			? sprintf( /* translators: %s - WPForms Addons admin page URL. */
-				__( 'Other payment gateways such as <strong>PayPal</strong> and <strong>Square</strong> can be installed from the <a href="%s">Addons screen</a>.', 'wpforms-lite' ),
-				esc_url(
-					add_query_arg(
-						[
-							'page' => 'wpforms-addons',
-						],
-						admin_url( 'admin.php' )
-					)
-				)
-			)
-			: sprintf( /* translators: %s - WPForms.com Upgrade page URL. */
-				__( "If you'd like to use another payment gateway, please consider <a href='%s'>upgrading to WPForms Pro</a>.", 'wpforms-lite' ),
-				esc_url( wpforms_admin_upgrade_link( 'Payments Dashboard', 'Splash - Upgrade to Pro Text' ) )
-			);
-
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo wpforms_render(
 			'admin/empty-states/payments/get-started',
 			[
-				'message' => $message,
-				'version' => $is_upgraded ? 'pro' : 'lite',
-				'cta_url' => add_query_arg(
-					[
-						'page' => 'wpforms-settings',
-						'view' => 'payments',
-					],
-					admin_url( 'admin.php' )
-				),
+				'version'  => $version,
+				'gateways' => $this->get_started_gateways(),
 			],
 			true
 		);
 	}
 
 	/**
-	 * Determine whether a payment gateway is configured.
+	 * Compose the gateway tiles shown on the Get Started empty state.
+	 *
+	 * @since 1.10.1.1
+	 *
+	 * @return array
+	 */
+	private function get_started_gateways(): array {
+
+		return array_filter(
+			[
+				'stripe'          => Stripe::get_started_gateway(),
+				'paypal-commerce' => PayPalCommerce::get_started_gateway(),
+				'square'          => Square::get_started_gateway(),
+				'authorize-net'   => $this->add_authorize_net_gateway(),
+				'mercado-pago'    => $this->add_mercado_pago_gateway(),
+				'paystack'        => $this->add_paystack_gateway(),
+			]
+		);
+	}
+
+	/**
+	 * Append the Authorize.Net tile to the Get Started gateway list.
+	 *
+	 * @since 1.10.1.1
+	 *
+	 * @return array
+	 */
+	private function add_authorize_net_gateway(): array {
+
+		return $this->get_addon_gateway_tile(
+			[
+				'slug'        => 'authorize_net',
+				'icon'        => 'authorize-net',
+				'loader'      => '\WPFormsAuthorizeNet\Loader',
+				'tiers'       => [ 'elite', 'agency', 'ultimate' ],
+				'search'      => 'authorize',
+				'utm_content' => 'Splash - Authorize.Net Upgrade',
+				'name'        => __( 'Authorize.Net', 'wpforms-lite' ),
+				'description' => __( 'Accept credit cards and eChecks with enterprise-grade fraud protection.', 'wpforms-lite' ),
+				'badge'       => __( 'Elite', 'wpforms-lite' ),
+			]
+		);
+	}
+
+	/**
+	 * Append the Mercado Pago tile to the Get Started gateway list.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return array
+	 */
+	private function add_mercado_pago_gateway(): array {
+
+		return $this->get_addon_gateway_tile(
+			[
+				'slug'        => 'mercado_pago',
+				'icon'        => 'mercado-pago',
+				'loader'      => '\WPFormsMercadoPago\Loader',
+				'tiers'       => [ 'pro', 'elite', 'agency', 'ultimate' ],
+				'search'      => 'mercado',
+				'utm_content' => 'Splash - Mercado Pago Upgrade',
+				'name'        => __( 'Mercado Pago', 'wpforms-lite' ),
+				'description' => __( 'Accept credit and debit cards with installments across Latin America.', 'wpforms-lite' ),
+				'badge'       => __( 'Pro', 'wpforms-lite' ),
+			]
+		);
+	}
+
+	/**
+	 * Append the Paystack tile to the Get Started gateway list.
+	 *
+	 * @since 2.0.2.2
+	 *
+	 * @return array
+	 */
+	private function add_paystack_gateway(): array {
+
+		return $this->get_addon_gateway_tile(
+			[
+				'slug'        => 'paystack',
+				'icon'        => 'paystack',
+				'loader'      => '\WPFormsPaystack\Loader',
+				'tiers'       => [ 'pro', 'elite', 'agency', 'ultimate' ],
+				'search'      => 'paystack',
+				'utm_content' => 'Splash - Paystack Upgrade',
+				'name'        => __( 'Paystack', 'wpforms-lite' ),
+				'description' => __( 'Accept card, bank transfer, and mobile money payments across Africa.', 'wpforms-lite' ),
+				'badge'       => __( 'Pro', 'wpforms-lite' ),
+			]
+		);
+	}
+
+	/**
+	 * Build a Get Started tile for a gateway shipped as an addon.
+	 *
+	 * @since 2.0.2.2
+	 *
+	 * @param array $tile Tile configuration: slug, icon, loader, tiers, search, utm_content, name, description, badge.
+	 *
+	 * @return array
+	 */
+	private function get_addon_gateway_tile( array $tile ): array {
+
+		$is_tier_allowed       = in_array( wpforms_get_license_type(), $tile['tiers'], true );
+		$is_addon_active       = class_exists( $tile['loader'] );
+		$settings_payments_url = admin_url( 'admin.php?page=wpforms-settings&view=payments' );
+		$addons_url            = admin_url( 'admin.php?page=wpforms-addons' );
+
+		if ( $is_addon_active ) {
+			$url = $settings_payments_url . '#wpforms-setting-row-' . $tile['slug'] . '-heading';
+			$cta = __( 'Connect', 'wpforms-lite' );
+		} elseif ( $is_tier_allowed ) {
+			$url = $addons_url . '&search=' . $tile['search'];
+			$cta = __( 'Install', 'wpforms-lite' );
+		} else {
+			$url = wpforms_admin_upgrade_link( 'Payments Dashboard', $tile['utm_content'] );
+			$cta = __( 'Upgrade', 'wpforms-lite' );
+		}
+
+		return [
+			'icon'        => WPFORMS_PLUGIN_URL . 'assets/images/addon-icon-' . $tile['icon'] . '.png',
+			'name'        => $tile['name'],
+			'description' => $tile['description'],
+			'url'         => $url,
+			'badge'       => $is_tier_allowed ? '' : $tile['badge'],
+			'cta'         => $cta,
+			'cta_target'  => $is_tier_allowed ? '_self' : '_blank',
+			'cta_class'   => $is_tier_allowed ? '' : 'wpforms-upgrade-modal',
+		];
+	}
+
+	/**
+	 * Determine whether any supported payment gateway is configured.
 	 *
 	 * @since 1.8.2
 	 *
 	 * @return bool
 	 */
-	private function is_gateway_configured() {
+	private function is_gateway_configured(): bool {
+
+		$is_configured = PaymentGatewayDetector::is_any_payment_gateway_configured();
 
 		/**
 		 * Allow to modify a status whether a payment gateway is configured.
 		 *
 		 * @since 1.8.2
 		 *
-		 * @param bool $is_configured True if a payment gateway is configured.
+		 * @param bool $is_configured True if any supported payment gateway is configured.
 		 */
-		return (bool) apply_filters( 'wpforms_admin_payments_views_overview_page_gateway_is_configured', StripeHelpers::has_stripe_keys() );
+		return (bool) apply_filters( 'wpforms_admin_payments_views_overview_page_gateway_is_configured', $is_configured );
 	}
 
 	/**
@@ -361,13 +542,26 @@ class Page implements PaymentsViewsInterface {
 		}
 
 		$has_any_mode_payment = count(
-			wpforms()->get( 'payment' )->get_payments(
+			wpforms()->obj( 'payment' )->get_payments(
 				[
 					'mode'   => 'any',
 					'number' => 1,
 				]
 			)
 		) > 0;
+
+		// Check on trashed payments.
+		if ( ! $has_any_mode_payment ) {
+			$has_any_mode_payment = count(
+				wpforms()->obj( 'payment' )->get_payments(
+					[
+						'mode'         => 'any',
+						'number'       => 1,
+						'is_published' => 0,
+					]
+				)
+			) > 0;
+		}
 
 		return $has_any_mode_payment;
 	}
@@ -388,5 +582,36 @@ class Page implements PaymentsViewsInterface {
 			}
 			// phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.NonceVerification.Recommended
 		}
+	}
+
+	/**
+	 * Get the subscription delete confirmation message.
+	 * The returned message is used in the JavaScript file and shown in a "Heads up!" modal.
+	 *
+	 * @since 1.8.4
+	 *
+	 * @return string
+	 */
+	private function get_subscription_delete_confirmation_message() {
+
+		$help_link = wpforms_utm_link(
+			'https://wpforms.com/docs/viewing-and-managing-payments/#deleting-parent-subscription',
+			'Delete Payment',
+			'Learn More'
+		);
+
+		return sprintf(
+			wp_kses( /* translators: WPForms.com docs page URL. */
+				__( 'Deleting one or more selected payments may prevent processing of future subscription renewals. Payment filtering may also be affected. <a href="%1$s" rel="noopener" target="_blank">Learn More</a>', 'wpforms-lite' ),
+				[
+					'a' => [
+						'href'   => [],
+						'rel'    => [],
+						'target' => [],
+					],
+				]
+			),
+			esc_url( $help_link )
+		);
 	}
 }

@@ -120,6 +120,7 @@
 
             // Event Listeners
             $('body', window.parent.document).on('click', '.fl-builder--main-menu-panel .pop-view', this.goToPreviousView.bind(this));
+            $('body', window.parent.document).on('click', '#fl-ui-root .fl-notifications-panel .back-menu', this.goToBackView.bind(this));
 
             this.$tabs = this.$el.find('.fl-builder--tabs > span'); /* on purpose */
             this.$tabs.on('click', this.onItemClick.bind(this));
@@ -143,6 +144,7 @@
 
             Tools.init();
             Help.init();
+
         },
 
         /**
@@ -219,6 +221,12 @@
             if (this.isShowing) {
                 this.hide();
             } else {
+
+                if( $( '#fl-ui-root .fl-notifications-panel' ).length ) {
+                    this.hide();
+                    FLBuilder.triggerHook('toggleNotifications');
+                    return;
+                }
                 this.show();
             }
         },
@@ -263,6 +271,16 @@
             newView.transitionIn();
             this.currentView = newView;
             this.viewNavigationStack.push(currentView);
+        },
+
+        /**
+        * Close notification panel
+        *
+        * @return void
+        */
+        goToBackView: function() {
+            FLBuilder.triggerHook('toggleNotifications');
+            MainMenuPanel.show();
         },
 
         /**
@@ -311,10 +329,13 @@
             FLBuilder.addHook('duplicateLayout', this.duplicateLayout.bind(this));
             FLBuilder.addHook('showLayoutSettings', this.showLayoutSettings.bind(this));
             FLBuilder.addHook('showGlobalSettings', this.showGlobalSettings.bind(this));
+            FLBuilder.addHook('showGlobalStyles', this.showGlobalStyles.bind(this));
             FLBuilder.addHook('toggleUISkin', this.toggleUISkin.bind(this));
             FLBuilder.addHook('clearLayoutCache', this.clearLayoutCache.bind(this));
             FLBuilder.addHook('launchThemerLayouts', this.launchThemerLayouts.bind(this));
             FLBuilder.addHook('toggleOutlinePanel', this.toggleOutlinePanel.bind(this));
+            FLBuilder.addHook('toggleMediaLibrary', this.toggleMediaLibrary.bind(this));
+            FLBuilder.addHook('showNotifications', this.showNotifications.bind(this));
 
             // Show Keyboard Shortcuts
             if ( 'FL' in window && 'Builder' in FL ) {
@@ -359,6 +380,24 @@
         */
         showGlobalSettings: function() {
             FLBuilder._globalSettingsClicked();
+            MainMenuPanel.hide();
+        },
+
+        /**
+        * Show the global style settings lightbox
+        * @return void
+        */
+        showGlobalStyles: function() {
+            FLBuilder._globalStylesClicked();
+            MainMenuPanel.hide();
+        },
+
+        /**
+        * Show notifications panel
+        * @return void
+        */
+        showNotifications: function() {
+            FLBuilder.triggerHook('toggleNotifications');
             MainMenuPanel.hide();
         },
 
@@ -424,6 +463,45 @@
 		 */
 		toggleOutlinePanel: function() {
 			FL.Builder.togglePanel('outline');
+		},
+
+		/**
+		 * @return void
+		 */
+		toggleMediaLibrary: function() {
+			if ( ! FLBuilderConfig.userCaps.canUpload ) {
+				FLBuilder.alert( FLBuilderStrings.uploadBlocked );
+				return false;
+			}
+			var mediaLibrary = wp.media( {
+				multiple: false
+			});
+			mediaLibrary.fl_changed = false;
+			mediaLibrary.on( 'open', function() {
+				$(mediaLibrary.el).find('.media-toolbar').hide();
+			});
+
+			mediaLibrary.on( 'selection:toggle', function() {
+				$(mediaLibrary.el).find('button.delete-attachment, a.edit-attachment').on('click', function() {
+					mediaLibrary.fl_changed = true;
+				});
+				$(mediaLibrary.el).find('textarea, input').on('change', function() {
+					mediaLibrary.fl_changed = true;
+				});
+			});
+
+			mediaLibrary.on( 'library:selection:add', function() {
+				mediaLibrary.fl_changed = true;
+			});
+
+			mediaLibrary.on( 'closed, close, escape', function() {
+				if ( mediaLibrary.fl_changed ) {
+					window.parent.location.reload();
+				}
+			})
+
+			MainMenuPanel.hide();
+			mediaLibrary.open();
 		},
 	}
 

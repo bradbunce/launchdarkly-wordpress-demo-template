@@ -81,6 +81,9 @@ final class FLBuilderIcons {
 		self::register_core_sets();
 
 		// Get the new sets.
+		/**
+		 * Array of icon sets registered and available for the current site.
+		 */
 		$sets = apply_filters( 'fl_builder_current_site_icon_sets', self::$sets );
 
 		// Revert to the original sets.
@@ -220,13 +223,15 @@ final class FLBuilderIcons {
 					}
 				}
 
+				/**
+				 * File path to the JSON configuration file for a core icon set.
+				 */
 				$config_path = apply_filters( 'fl_builder_core_icon_set_config', FL_BUILDER_DIR . 'json/' . $key . '.json', $set_data );
 
 				$icons                           = json_decode( file_get_contents( $config_path ) );
 				self::$sets[ $set_key ]['icons'] = $icons;
 			}
 		}
-
 	}
 
 	/**
@@ -268,8 +273,44 @@ final class FLBuilderIcons {
 
 			$folder = trailingslashit( $folder );
 
-			// This is an Icomoon font.
-			if ( fl_builder_filesystem()->file_exists( $folder . 'selection.json' ) ) {
+			// This is a new-format IcoMoon font (*.icomoon.json).
+			$icomoon_new_files = glob( $folder . '*.icomoon.json' );
+			if ( ! empty( $icomoon_new_files ) ) {
+
+				$data = json_decode( fl_builder_filesystem()->file_get_contents( $icomoon_new_files[0] ) );
+				$key  = basename( $folder );
+				$url  = str_ireplace( $upload_info['path'], $upload_info['url'], $folder );
+
+				if ( isset( $data->glyphs ) && isset( $data->formats[0]->item->args[0] ) ) {
+
+					if ( is_admin() || in_array( $key, $enabled_icons ) ) {
+
+						$fmt = $data->formats[0]->item->args[0];
+						// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+						$font_name = isset( $fmt->fontFamily->value ) ? $fmt->fontFamily->value : basename( $icomoon_new_files[0], '.icomoon.json' );
+						$prefix    = isset( $fmt->prefix->value ) ? $fmt->prefix->value : '';
+						// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+						$font_class = isset( $fmt->fontClass->value ) ? $fmt->fontClass->value . ' ' : '';
+
+						self::$sets[ $key ] = array(
+							'name'       => $font_name,
+							'prefix'     => '',
+							'type'       => 'icomoon',
+							'path'       => $folder,
+							'url'        => $url,
+							'stylesheet' => $url . 'style.css',
+							'icons'      => array(),
+						);
+
+						foreach ( $data->glyphs as $glyph ) {
+							if ( isset( $glyph->extras->name ) ) {
+								self::$sets[ $key ]['icons'][] = $font_class . $prefix . $glyph->extras->name;
+							}
+						}
+					}
+				}
+			} elseif ( fl_builder_filesystem()->file_exists( $folder . 'selection.json' ) ) {
+				// This is an old-format IcoMoon font (selection.json).
 
 				$data = json_decode( fl_builder_filesystem()->file_get_contents( $folder . 'selection.json' ) );
 				$key  = basename( $folder );
@@ -471,11 +512,19 @@ final class FLBuilderIcons {
 	 * @return void
 	 */
 	static public function enqueue_styles_for_icon( $icon, $field = false, $settings = false ) {
+		if ( ! is_string( $icon ) || empty( $icon ) ) {
+			return;
+		}
+
 		/**
 		 * Enqueue the stylesheet for an icon.
 		 * @see fl_builder_enqueue_styles_for_icon
 		 */
 		do_action( 'fl_builder_enqueue_styles_for_icon', $icon );
+
+		if ( isset( $settings->extra ) && '' !== $settings->extra ) {
+			wp_enqueue_style( 'font-awesome-5' );
+		}
 
 		// Make sure there is no whitespace
 		// Fixes broken uabb icons
@@ -537,6 +586,9 @@ final class FLBuilderIcons {
 	 * @return void
 	 */
 	static private function enqueue_custom_styles_by_key( $key ) {
+		/**
+		 * Whether to enqueue the stylesheet for a custom icon set.
+		 */
 		if ( apply_filters( 'fl_builder_enqueue_custom_styles_by_key', true, $key ) ) {
 			$sets = self::get_sets();
 

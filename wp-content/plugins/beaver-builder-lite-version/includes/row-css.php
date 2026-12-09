@@ -1,61 +1,130 @@
-<?php if ( ! empty( $settings->text_color ) ) : // Text Color ?>
-.fl-node-<?php echo $id; ?> {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_color ); ?>;
-}
-.fl-builder-content .fl-node-<?php echo $id; ?> *:not(input):not(textarea):not(select):not(a):not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.fl-menu-mobile-toggle) {
-	color: inherit;
-}
-<?php endif; ?>
+<?php
+// Text Color
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'text_color',
+	'selector'     => ".fl-node-$id",
+	'prop'         => 'color',
+) );
 
-<?php if ( ! empty( $settings->link_color ) ) : // Link Color ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->link_color ); ?>;
-}
-<?php elseif ( ! empty( $settings->text_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_color ); ?>;
-}
-<?php endif; ?>
+$has_text_color = ! empty( $settings->text_color ) || ! empty( $settings->text_color_large ) || ! empty( $settings->text_color_medium ) || ! empty( $settings->text_color_responsive );
 
-<?php if ( ! empty( $settings->hover_color ) ) : // Link Hover Color ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a:hover {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->hover_color ); ?>;
-}
-<?php elseif ( ! empty( $settings->text_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> a:hover {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_color ); ?>;
-}
-<?php endif; ?>
+FLBuilderCSS::rule( array(
+	'selector' => ":where(.fl-builder-content .fl-node-$id *:not(input):not(textarea):not(select):not(a):not(.fl-menu-mobile-toggle))",
+	'enabled'  => $has_text_color,
+	'props'    => array( 'color' => 'inherit' ),
+) );
+?>
 
-<?php if ( ! empty( $settings->heading_color ) ) : // Heading Color ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> h1,
-.fl-builder-content .fl-node-<?php echo $id; ?> h2,
-.fl-builder-content .fl-node-<?php echo $id; ?> h3,
-.fl-builder-content .fl-node-<?php echo $id; ?> h4,
-.fl-builder-content .fl-node-<?php echo $id; ?> h5,
-.fl-builder-content .fl-node-<?php echo $id; ?> h6,
-.fl-builder-content .fl-node-<?php echo $id; ?> h1 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h2 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h3 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h4 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h5 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h6 a {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->heading_color ); ?>;
+<?php
+// Link Color
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'link_color',
+	'selector'     => ".fl-builder-content .fl-node-$id :where(.fl-row-content-wrap) a",
+	'prop'         => 'color',
+) );
+
+// Link Color - text_color fallback when no link_color set
+FLBuilderCSS::rule( array(
+	'selector' => ".fl-builder-content .fl-node-$id a",
+	'enabled'  => empty( $settings->link_color ) && ! empty( $settings->text_color ),
+	'props'    => array( 'color' => $settings->text_color ),
+) );
+?>
+
+<?php
+// Link Hover Color — text_color < link_color < hover_color via source order
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'text_color',
+	'selector'     => ".fl-builder-content .fl-node-$id :where(.fl-row-content-wrap) a:hover",
+	'prop'         => 'color',
+) );
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'link_color',
+	'selector'     => ".fl-builder-content .fl-node-$id :where(.fl-row-content-wrap) a:hover",
+	'prop'         => 'color',
+) );
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'hover_color',
+	'selector'     => ".fl-builder-content .fl-node-$id :where(.fl-row-content-wrap) a:hover",
+	'prop'         => 'color',
+) );
+?>
+
+<?php
+// Heading Color
+$heading_selectors = array(
+	".fl-builder-content .fl-node-$id h1",
+	".fl-builder-content .fl-node-$id h2",
+	".fl-builder-content .fl-node-$id h3",
+	".fl-builder-content .fl-node-$id h4",
+	".fl-builder-content .fl-node-$id h5",
+	".fl-builder-content .fl-node-$id h6",
+	".fl-builder-content .fl-node-$id h1 a",
+	".fl-builder-content .fl-node-$id h2 a",
+	".fl-builder-content .fl-node-$id h3 a",
+	".fl-builder-content .fl-node-$id h4 a",
+	".fl-builder-content .fl-node-$id h5 a",
+	".fl-builder-content .fl-node-$id h6 a",
+);
+
+// Text Color applied to headings (heading_color overrides via source order)
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'text_color',
+	'selector'     => $heading_selectors,
+	'prop'         => 'color',
+) );
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'heading_color',
+	'selector'     => $heading_selectors,
+	'prop'         => 'color',
+) );
+
+// Link color overrides heading color for links within headings
+$heading_link_selectors = array(
+	".fl-builder-content .fl-node-$id h1 a",
+	".fl-builder-content .fl-node-$id h2 a",
+	".fl-builder-content .fl-node-$id h3 a",
+	".fl-builder-content .fl-node-$id h4 a",
+	".fl-builder-content .fl-node-$id h5 a",
+	".fl-builder-content .fl-node-$id h6 a",
+);
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'link_color',
+	'selector'     => $heading_link_selectors,
+	'prop'         => 'color',
+) );
+
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'hover_color',
+	'selector'     => array_map( fn( $s ) => $s . ':hover', $heading_link_selectors ),
+	'prop'         => 'color',
+) );
+?>
+
+<?php if ( 'yes' === $row->settings->bg_video_play_pause ) : ?>
+.fl-node-<?php echo $row->node; ?> .fl-bg-video-play-pause {
+	cursor: pointer;
+	position: absolute;
+	bottom: 20px;
+	left: 20px;
+	z-index: 5;
+	width: 18px;
 }
-<?php elseif ( ! empty( $settings->text_color ) ) : ?>
-.fl-builder-content .fl-node-<?php echo $id; ?> h1,
-.fl-builder-content .fl-node-<?php echo $id; ?> h2,
-.fl-builder-content .fl-node-<?php echo $id; ?> h3,
-.fl-builder-content .fl-node-<?php echo $id; ?> h4,
-.fl-builder-content .fl-node-<?php echo $id; ?> h5,
-.fl-builder-content .fl-node-<?php echo $id; ?> h6,
-.fl-builder-content .fl-node-<?php echo $id; ?> h1 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h2 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h3 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h4 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h5 a,
-.fl-builder-content .fl-node-<?php echo $id; ?> h6 a {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $settings->text_color ); ?>;
+.fl-node-<?php echo $row->node; ?> .fl-bg-video-play-pause-control {
+	font-size: 18px;
 }
 <?php endif; ?>
 
@@ -85,12 +154,12 @@
 <?php
 
 // Background Color
-FLBuilderCSS::rule( array(
-	'selector' => ".fl-node-$id > .fl-row-content-wrap",
-	'enabled'  => in_array( $settings->bg_type, array( 'color', 'photo', 'parallax', 'slideshow', 'video' ) ),
-	'props'    => array(
-		'background-color' => $settings->bg_color,
-	),
+FLBuilderCSS::responsive_rule( array(
+	'settings'     => $settings,
+	'setting_name' => 'bg_color',
+	'selector'     => ".fl-node-$id > .fl-row-content-wrap",
+	'enabled'      => array( 'bg_type' => array( 'color', 'photo', 'parallax', 'slideshow', 'video' ) ),
+	'prop'         => 'background-color',
 ) );
 
 // Background Gradient
@@ -105,7 +174,16 @@ FLBuilderCSS::rule( array(
 
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-row-content-wrap",
-	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_medium ) && ! empty( array_filter( $settings->bg_gradient_medium['colors'] ) ),
+	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_large ) && isset( $settings->bg_gradient_large['colors'] ) && is_array( $settings->bg_gradient_large['colors'] ) && ! empty( array_filter( $settings->bg_gradient_large['colors'] ) ),
+	'media'    => 'large',
+	'props'    => array(
+		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_large ),
+	),
+) );
+
+FLBuilderCSS::rule( array(
+	'selector' => ".fl-node-$id > .fl-row-content-wrap",
+	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_medium ) && isset( $settings->bg_gradient_medium['colors'] ) && is_array( $settings->bg_gradient_medium['colors'] ) && ! empty( array_filter( $settings->bg_gradient_medium['colors'] ) ),
 	'media'    => 'medium',
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_medium ),
@@ -114,14 +192,14 @@ FLBuilderCSS::rule( array(
 
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-row-content-wrap",
-	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_responsive ) && ! empty( array_filter( $settings->bg_gradient_responsive['colors'] ) ),
+	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_responsive ) && isset( $settings->bg_gradient_responsive['colors'] ) && is_array( $settings->bg_gradient_responsive['colors'] ) && ! empty( array_filter( $settings->bg_gradient_responsive['colors'] ) ),
 	'media'    => 'responsive',
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_responsive ),
 	),
 ) );
 
-// Background Overlay
+// Background Overlay - Default
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-row-content-wrap:after",
 	'enabled'  => 'none' !== $settings->bg_overlay_type && in_array( $settings->bg_type, array( 'photo', 'parallax', 'slideshow', 'video' ) ),
@@ -130,6 +208,64 @@ FLBuilderCSS::rule( array(
 		'background-image' => 'gradient' === $settings->bg_overlay_type ? FLBuilderColor::gradient( $settings->bg_overlay_gradient ) : '',
 	),
 ) );
+
+// Background Overlay - Responsive breakpoints
+foreach ( array( 'large', 'medium', 'responsive' ) as $bp ) {
+	$suffix = '_' . $bp;
+	$type   = empty( $settings->{ 'bg_overlay_type' . $suffix } ) ? '' : $settings->{ 'bg_overlay_type' . $suffix };
+
+	if ( '' === $type ) {
+		continue;
+	}
+
+	if ( 'none' === $type ) {
+		FLBuilderCSS::rule( array(
+			'selector' => ".fl-node-$id > .fl-row-content-wrap:after",
+			'media'    => $bp,
+			'props'    => array(
+				'display' => 'none',
+			),
+		) );
+	} else {
+		$color_key    = 'bg_overlay_color' . $suffix;
+		$gradient_key = 'bg_overlay_gradient' . $suffix;
+		$color        = empty( $settings->{ $color_key } ) ? $settings->bg_overlay_color : $settings->{ $color_key };
+		$gradient     = empty( $settings->{ $gradient_key } ) ? $settings->bg_overlay_gradient : $settings->{ $gradient_key };
+
+		FLBuilderCSS::rule( array(
+			'selector' => ".fl-node-$id > .fl-row-content-wrap:after",
+			'enabled'  => in_array( $settings->bg_type, array( 'photo', 'parallax', 'slideshow', 'video' ) ),
+			'media'    => $bp,
+			'props'    => array(
+				'display'          => 'block',
+				'background-color' => 'color' === $type ? $color : 'transparent',
+				'background-image' => 'gradient' === $type ? FLBuilderColor::gradient( $gradient ) : 'none',
+			),
+		) );
+	}
+}
+
+// Vertical Alignment - Responsive breakpoints
+$align_selectors  = array(
+	".fl-node-$id.fl-row-default-height > .fl-row-content-wrap",
+	".fl-node-$id.fl-row-full-height > .fl-row-content-wrap",
+	".fl-node-$id.fl-row-custom-height > .fl-row-content-wrap",
+);
+$align_substitute = array(
+	'top'    => 'flex-start',
+	'center' => 'center',
+	'bottom' => 'flex-end',
+);
+
+foreach ( array( 'align-items', 'justify-content' ) as $prop ) {
+	FLBuilderCSS::responsive_rule( array(
+		'settings'        => $settings,
+		'setting_name'    => 'content_alignment',
+		'selector'        => $align_selectors,
+		'prop'            => $prop,
+		'substitute_vals' => $align_substitute,
+	) );
+}
 
 // Background Photo - Desktop
 if ( 'photo' == $row->settings->bg_type ) :
@@ -177,14 +313,16 @@ if ( 'photo' == $row->settings->bg_type ) :
 	} elseif ( 'url' == $row->settings->bg_image_source && ! empty( $row->settings->bg_image_url ) ) {
 		$row_bg_image_lg = $row_bg_image_xl;
 	}
-	if ( 'custom_pos' == $row->settings->bg_position_large ) {
+
+	$bg_position_large = '' == $row->settings->bg_position_large ? $row->settings->bg_position : $row->settings->bg_position_large;
+	if ( 'custom_pos' == $bg_position_large ) {
 		$row_bg_position_lg  = empty( $row->settings->bg_x_position_large ) ? '0' : $row->settings->bg_x_position_large;
 		$row_bg_position_lg .= $row->settings->bg_x_position_large_unit;
 		$row_bg_position_lg .= ' ';
 		$row_bg_position_lg .= empty( $row->settings->bg_y_position_large ) ? '0' : $row->settings->bg_y_position_large;
 		$row_bg_position_lg .= $row->settings->bg_y_position_large_unit;
 	} else {
-		$row_bg_position_lg = $row->settings->bg_position_large;
+		$row_bg_position_lg = $bg_position_large;
 	}
 
 	FLBuilderCSS::rule( array(
@@ -210,7 +348,9 @@ if ( 'photo' == $row->settings->bg_type ) :
 	} elseif ( 'url' == $row->settings->bg_image_source && ! empty( $row->settings->bg_image_url ) ) {
 		$row_bg_image_md = $row_bg_image_xl;
 	}
-	if ( 'custom_pos' == $row->settings->bg_position_medium ) {
+
+	$bg_position_medium = '' == $row->settings->bg_position_medium ? $row->settings->bg_position : $row->settings->bg_position_medium;
+	if ( 'custom_pos' == $bg_position_medium ) {
 		$row_bg_position_md  = empty( $row->settings->bg_x_position_medium ) ? '0' : $row->settings->bg_x_position_medium;
 		$row_bg_position_md .= $row->settings->bg_x_position_medium_unit;
 		$row_bg_position_md .= ' ';
@@ -218,7 +358,7 @@ if ( 'photo' == $row->settings->bg_type ) :
 		$row_bg_position_md .= $row->settings->bg_y_position_medium_unit;
 
 	} else {
-		$row_bg_position_md = $row->settings->bg_position_medium;
+		$row_bg_position_md = $bg_position_medium;
 	}
 
 	FLBuilderCSS::rule( array(
@@ -245,15 +385,15 @@ if ( 'photo' == $row->settings->bg_type ) :
 		$row_bg_image_sm = $row_bg_image_xl;
 	}
 
-	if ( 'custom_pos' == $row->settings->bg_position_responsive ) {
+	$bg_position_responsive = '' == $row->settings->bg_position_responsive ? $row->settings->bg_position : $row->settings->bg_position_responsive;
+	if ( 'custom_pos' == $bg_position_responsive ) {
 		$row_bg_position_sm  = empty( $row->settings->bg_x_position_responsive ) ? '0' : $row->settings->bg_x_position_responsive;
 		$row_bg_position_sm .= $row->settings->bg_x_position_responsive_unit;
 		$row_bg_position_sm .= ' ';
 		$row_bg_position_sm .= empty( $row->settings->bg_y_position_responsive ) ? '0' : $row->settings->bg_y_position_responsive;
 		$row_bg_position_sm .= $row->settings->bg_y_position_responsive_unit;
-
 	} else {
-		$row_bg_position_sm = $row->settings->bg_position_responsive;
+		$row_bg_position_sm = $bg_position_responsive;
 	}
 
 	FLBuilderCSS::rule( array(
@@ -356,12 +496,15 @@ FLBuilderCSS::responsive_rule( array(
 ) );
 
 // Row Resize - Max Width
-if ( isset( $settings->max_content_width ) ) {
-	$has_max_width        = ! FLBuilderCSS::is_empty( $settings->max_content_width );
-	$is_row_fixed         = ( 'fixed' === $settings->width );
-	$is_row_content_fixed = ( 'fixed' === $settings->content_width );
-	$are_both_full_width  = ( ! $is_row_fixed && ! $is_row_content_fixed );
-	$max_width_selector   = '';
+if ( isset( $settings->max_content_width ) || isset( $settings->max_content_width_large ) || isset( $settings->max_content_width_medium ) || isset( $settings->max_content_width_responsive ) ) {
+	$has_max_width            = ! FLBuilderCSS::is_empty( $settings->max_content_width );
+	$has_large_max_width      = isset( $settings->max_content_width_large ) && ! FLBuilderCSS::is_empty( $settings->max_content_width_large );
+	$has_medium_max_width     = isset( $settings->max_content_width_medium ) && ! FLBuilderCSS::is_empty( $settings->max_content_width_medium );
+	$has_responsive_max_width = isset( $settings->max_content_width_responsive ) && ! FLBuilderCSS::is_empty( $settings->max_content_width_responsive );
+	$is_row_fixed             = ( 'fixed' === $settings->width );
+	$is_row_content_fixed     = ( 'fixed' === $settings->content_width );
+	$are_both_full_width      = ( ! $is_row_fixed && ! $is_row_content_fixed );
+	$max_width_selector       = '';
 
 	if ( $is_row_fixed ) {
 		$max_width_selector = ".fl-node-$id.fl-row-fixed-width, .fl-node-$id .fl-row-fixed-width";
@@ -379,48 +522,144 @@ if ( isset( $settings->max_content_width ) ) {
 			),
 		),
 	) );
+
+	if ( isset( $settings->max_content_width_large ) ) {
+		FLBuilderCSS::rule( array(
+			'selector' => $max_width_selector,
+			'media'    => 'large',
+			'enabled'  => $has_large_max_width && ! $are_both_full_width,
+			'props'    => array(
+				'max-width' => array(
+					'value' => $settings->max_content_width_large,
+					'unit'  => FLBuilderCSS::get_unit( 'max_content_width_large', $settings ),
+				),
+			),
+		) );
+	}
+
+	if ( isset( $settings->max_content_width_medium ) ) {
+		FLBuilderCSS::rule( array(
+			'selector' => $max_width_selector,
+			'media'    => 'medium',
+			'enabled'  => $has_medium_max_width && ! $are_both_full_width,
+			'props'    => array(
+				'max-width' => array(
+					'value' => $settings->max_content_width_medium,
+					'unit'  => FLBuilderCSS::get_unit( 'max_content_width_medium', $settings ),
+				),
+			),
+		) );
+	}
+
+	if ( isset( $settings->max_content_width_responsive ) ) {
+		FLBuilderCSS::rule( array(
+			'selector' => $max_width_selector,
+			'media'    => 'responsive',
+			'enabled'  => $has_responsive_max_width && ! $are_both_full_width,
+			'props'    => array(
+				'max-width' => array(
+					'value' => $settings->max_content_width_responsive,
+					'unit'  => FLBuilderCSS::get_unit( 'max_content_width_responsive', $settings ),
+				),
+			),
+		) );
+	}
 }
 
 FLBuilderArt::render_shape_layers_css( $row );
 
-?>
+$breakpoints = array( '', 'large', 'medium', 'responsive' );
 
-<?php if ( ! empty( $settings->full_height ) && ( 'full' == $settings->full_height || 'custom' == $row->settings->full_height ) ) : ?>
-/* Full Height Rows */
-.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap,
-.fl-node-<?php echo $id; ?>.fl-row-custom-height > .fl-row-content-wrap {
-	display: -webkit-box;
-	display: -webkit-flex;
-	display: -ms-flexbox;
-	display: flex;
-}
-.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
-	min-height: 100vh;
-}
-.fl-node-<?php echo $id; ?>.fl-row-custom-height > .fl-row-content-wrap {
-	min-height: 0;
-}
+foreach ( $breakpoints as $breakpoint ) {
+	$name    = empty( $breakpoint ) ? 'border' : "border_{$breakpoint}";
+	$setting = isset( $settings->{$name} ) ? $settings->{$name} : null;
 
-.fl-builder-edit .fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
-	min-height: calc( 100vh - 48px );
-}
+	if ( ! $setting ) {
+		continue;
+	}
 
-/* Full height iPad with portrait orientation. */
-@media all and (device-width: 768px) and (device-height: 1024px) and (orientation:portrait){
-	.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
-		min-height: 1024px;
+	$radius = array(
+		'top_left'     => (int) ( $setting['radius']['top_left'] ?? 0 ),
+		'top_right'    => (int) ( $setting['radius']['top_right'] ?? 0 ),
+		'bottom_right' => (int) ( $setting['radius']['bottom_right'] ?? 0 ),
+		'bottom_left'  => (int) ( $setting['radius']['bottom_left'] ?? 0 ),
+	);
+
+	$width = array(
+		'top'    => (int) ( $setting['width']['top'] ?? 0 ),
+		'right'  => (int) ( $setting['width']['right'] ?? 0 ),
+		'bottom' => (int) ( $setting['width']['bottom'] ?? 0 ),
+		'left'   => (int) ( $setting['width']['left'] ?? 0 ),
+	);
+
+	$props = array();
+
+	if ( array_filter( $radius ) ) {
+		$props['border-top-left-radius']     = sprintf( '%dpx', max( 0, $radius['top_left'] - max( $width['top'], $width['left'] ) ) );
+		$props['border-top-right-radius']    = sprintf( '%dpx', max( 0, $radius['top_right'] - max( $width['top'], $width['right'] ) ) );
+		$props['border-bottom-right-radius'] = sprintf( '%dpx', max( 0, $radius['bottom_right'] - max( $width['bottom'], $width['right'] ) ) );
+		$props['border-bottom-left-radius']  = sprintf( '%dpx', max( 0, $radius['bottom_left'] - max( $width['bottom'], $width['left'] ) ) );
+
+		// Filter out any properties with zero or negative values
+		$props = array_filter( $props, function ( $prop ) {
+			return (int) $prop > 0;
+		} );
+	}
+
+	if ( ! empty( $props ) ) {
+		FLBuilderCSS::rule(
+			array(
+				'selector' => array(
+					'.fl-node-' . $id . '.fl-row .fl-row-content-wrap .fl-builder-layer',
+					'.fl-node-' . $id . '.fl-row-bg-multiple .fl-row-content-wrap .fl-row-content',
+					'.fl-node-' . $id . '.fl-row-bg-embed .fl-row-content-wrap .fl-bg-embed-code',
+					'.fl-node-' . $id . '.fl-row-bg-slideshow .fl-row-content-wrap .fl-bg-slideshow',
+					'.fl-node-' . $id . '.fl-row-bg-video .fl-row-content-wrap .fl-bg-video',
+				),
+				'media'    => empty( $breakpoint ) ? 'default' : $breakpoint,
+				'props'    => $props,
+			)
+		);
 	}
 }
-/* Full height iPad with landscape orientation. */
-@media all and (device-width: 1024px) and (device-height: 768px) and (orientation:landscape){
-	.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
-		min-height: 768px;
+
+if ( ! empty( $settings->full_height ) && ( 'full' == $settings->full_height || 'custom' == $row->settings->full_height ) ) :
+	?>
+	/* Full Height Rows */
+	.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap,
+	.fl-node-<?php echo $id; ?>.fl-row-custom-height > .fl-row-content-wrap {
+		display: -webkit-box;
+		display: -webkit-flex;
+		display: -ms-flexbox;
+		display: flex;
 	}
-}
-/* Full height iPhone 5. You can also target devices with aspect ratio. */
-@media screen and (device-aspect-ratio: 40/71) {
 	.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
-		min-height: 500px;
+		min-height: 100vh;
 	}
-}
+	.fl-node-<?php echo $id; ?>.fl-row-custom-height > .fl-row-content-wrap {
+		min-height: 0;
+	}
+
+	.fl-builder-edit .fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
+		min-height: calc( 100vh - 48px );
+	}
+
+	/* Full height iPad with portrait orientation. */
+	@media all and (width: 768px) and (height: 1024px) and (orientation:portrait){
+		.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
+			min-height: 1024px;
+		}
+	}
+	/* Full height iPad with landscape orientation. */
+	@media all and (width: 1024px) and (height: 768px) and (orientation:landscape){
+		.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
+			min-height: 768px;
+		}
+	}
+	/* Full height iPhone 5. You can also target devices with aspect ratio. */
+	@media screen and (aspect-ratio: 40/71) {
+		.fl-node-<?php echo $id; ?>.fl-row-full-height > .fl-row-content-wrap {
+			min-height: 500px;
+		}
+	}
 <?php endif; ?>

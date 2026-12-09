@@ -7,6 +7,13 @@
  * @package uagb
  */
 
+/**
+ * Adding this comment to avoid PHPStan errors of undefined variable as these variables are defined else where.
+ *
+ * @var mixed[] $attr
+ */
+$attr = isset( $attr ) ? $attr : array();
+
 // Adds Fonts.
 UAGB_Block_JS::blocks_image_gallery_gfont( $attr );
 
@@ -36,6 +43,9 @@ $image_border_css_mobile      = UAGB_Block_Helper::uag_generate_border_css( $att
 $main_title_border_css        = UAGB_Block_Helper::uag_generate_border_css( $attr, 'mainTitle' );
 $main_title_border_css_tablet = UAGB_Block_Helper::uag_generate_border_css( $attr, 'mainTitle', 'tablet' );
 $main_title_border_css_mobile = UAGB_Block_Helper::uag_generate_border_css( $attr, 'mainTitle', 'mobile' );
+
+// Text Decoration compatibility CSS.
+$text_decoration_prop = '' === $attr['captionDecoration'] && defined( 'ASTRA_THEME_SETTINGS' ) && function_exists( 'astra_get_font_extras' ) && function_exists( 'astra_get_option' ) ? astra_get_font_extras( astra_get_option( 'body-font-extras' ), 'text-decoration' ) : $attr['captionDecoration'];
 
 // Box Shadow CSS.
 
@@ -229,6 +239,10 @@ $selectors = array(
 	' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media' => array(
 		'box-shadow' => $image_box_shadow_hover_css,
 	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media' => array(
+		'box-shadow'   => $image_box_shadow_hover_css,
+		'border-color' => $attr['imageBorderHColor'],
+	),
 
 	// Thumbnail Selectors.
 
@@ -252,12 +266,25 @@ $selectors = array(
 			'px'
 		) . ')',
 	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-blurrer' => array(
+		'-webkit-backdrop-filter' => 'blur(' . UAGB_Helper::get_css_value(
+			$attr['captionBackgroundBlurAmountHover'],
+			'px'
+		) . ')',
+		'backdrop-filter'         => 'blur(' . UAGB_Helper::get_css_value(
+			$attr['captionBackgroundBlurAmountHover'],
+			'px'
+		) . ')',
+	),
 
 	// Caption Wrapper Selectors.
 	' .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay' => array(
 		'background-color' => $attr['imageDisplayCaption'] ? ( ( 'hover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : $attr['captionBackgroundColor'] ) : $attr['overlayColor'],
 	),
-	' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay' => array(
+	' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay' => array(  
+		'background-color' => $attr['imageDisplayCaption'] ? ( ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'] ) ) : $attr['overlayColorHover'],  
+	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay' => array(
 		'background-color' => $attr['imageDisplayCaption'] ? ( ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'] ) ) : $attr['overlayColorHover'],
 	),
 	' .spectra-image-gallery__media-thumbnail-caption-wrapper--bar-inside' => array(
@@ -277,7 +304,7 @@ $selectors = array(
 		'font-family'     => 'Default' === $attr['captionFontFamily'] ? '' : $attr['captionFontFamily'],
 		'font-weight'     => $attr['captionFontWeight'],
 		'font-style'      => $attr['captionFontStyle'],
-		'text-decoration' => $attr['captionDecoration'],
+		'text-decoration' => $text_decoration_prop,
 		'text-transform'  => $attr['captionTransform'],
 		'font-size'       => UAGB_Helper::get_css_value( $attr['captionFontSize'], $attr['captionFontSizeType'] ),
 		'line-height'     => UAGB_Helper::get_css_value( $attr['captionLineHeight'], $attr['captionLineHeightType'] ),
@@ -308,6 +335,10 @@ $selectors = array(
 		'background-color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'] ),
 		'border-color'     => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'antiHover' !== $attr['captionVisibility'] ) ? $attr['mainTitleBorderHColor'] : $attr['mainTitleBorderColor'] ),
 	),
+	'spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-caption--bar-inside' => array(
+		'background-color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'] ),
+		'border-color'     => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' !== $attr['captionVisibility'] || $attr['captionSeparateColors'] ) ? $attr['mainTitleBorderHColor'] : $attr['mainTitleBorderColor'] ),
+	),
 	' .spectra-image-gallery__media-thumbnail-caption--bar-outside' => array_merge(
 		array(
 			'background-color' => $attr['captionBackgroundColor'],
@@ -318,10 +349,20 @@ $selectors = array(
 		'background-color' => $attr['captionSeparateColors'] ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'],
 		'border-color'     => $attr['captionSeparateColors'] ? $attr['mainTitleBorderHColor'] : $attr['mainTitleBorderColor'],
 	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-caption--bar-outside' => array(
+		'background-color' => $attr['captionSeparateColors'] ? $attr['captionBackgroundColorHover'] : $attr['captionBackgroundColor'],
+		'border-color'     => $attr['captionSeparateColors'] ? $attr['mainTitleBorderHColor'] : $attr['mainTitleBorderColor'],
+	),
 	' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption' => array(
 		'color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionColorHover'] : $attr['captionColor'] ),
 	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-caption' => array(
+		'color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionColorHover'] : $attr['captionColor'] ),
+	),
 	' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption a' => array(
+		'color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionColorHover'] : $attr['captionColor'] ),
+	),
+	' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-caption a' => array(
 		'color' => ( 'antiHover' === $attr['captionVisibility'] ) ? 'rgba(0,0,0,0)' : ( ( 'always' === $attr['captionVisibility'] && $attr['captionSeparateColors'] ) ? $attr['captionColorHover'] : $attr['captionColor'] ),
 	),
 
@@ -662,16 +703,26 @@ switch ( $attr['captionBackgroundEffect'] ) {
 };
 switch ( $attr['captionBackgroundEffectHover'] ) {
 	case 'none':
-		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['-webkit-filter'] = 'none';
-		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['filter']         = 'none';
+		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['-webkit-filter']         = 'none';
+		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['filter']                 = 'none';
+		$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['-webkit-filter'] = 'none';
+		$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['filter']         = 'none';
 		break;
 	case 'grayscale':
 	case 'sepia':
-		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['-webkit-filter'] = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
+		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['-webkit-filter']         = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
 			$attr['captionBackgroundEffectAmountHover'],
 			'%'
 		) . ')';
-		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['filter']         = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
+		$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['filter']                 = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
+			$attr['captionBackgroundEffectAmountHover'],
+			'%'
+		) . ')';
+		$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['-webkit-filter'] = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
+			$attr['captionBackgroundEffectAmountHover'],
+			'%'
+		) . ')';
+		$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['filter']         = $attr['captionBackgroundEffectHover'] . '(' . UAGB_Helper::get_css_value(
 			$attr['captionBackgroundEffectAmountHover'],
 			'%'
 		) . ')';
@@ -680,8 +731,10 @@ switch ( $attr['captionBackgroundEffectHover'] ) {
 if ( ! $attr['captionBackgroundEnableBlur'] ) {
 	$selectors[' .spectra-image-gallery__media-thumbnail-blurrer']['-webkit-backdrop-filter'] = 'none';
 	$selectors[' .spectra-image-gallery__media-thumbnail-blurrer']['backdrop-filter']         = 'none';
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['-webkit-backdrop-filter'] = 'none';
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['backdrop-filter']         = 'none';
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['-webkit-backdrop-filter']         = 'none';
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['backdrop-filter']                 = 'none';
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-blurrer']['-webkit-backdrop-filter'] = 'none';
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-blurrer']['backdrop-filter']         = 'none';
 }
 
 // Caption Type based styling.
@@ -733,13 +786,15 @@ switch ( $attr['imageZoomType'] ) {
 	case 'zoom-in':
 		if ( $attr['imageEnableZoom'] ) {
 			$selectors[' .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.005, 1.005, 1.005)';
-			$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.1, 1.1, 1.1)';
+			$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['transform']         = 'scale3d(1.1, 1.1, 1.1)';
+			$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.1, 1.1, 1.1)';
 		}
 		break;
 	case 'zoom-out':
 		if ( $attr['imageEnableZoom'] ) {
 			$selectors[' .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.1, 1.1, 1.1)';
-			$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.005, 1.005, 1.005)';
+			$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail']['transform']         = 'scale3d(1.005, 1.005, 1.005)';
+			$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail']['transform'] = 'scale3d(1.005, 1.005, 1.005)';
 		}
 		break;
 }
@@ -759,13 +814,21 @@ if ( 'outset' === $attr['imageBoxShadowPosition'] ) {
 }
 
 if ( 'outset' === $attr['imageBoxShadowPositionHover'] ) {
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media']['box-shadow']                   = $image_box_shadow_hover_css;
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow'] = '0 0 transparent' . (
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media']['box-shadow']                           = $image_box_shadow_hover_css;
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow']         = '0 0 transparent' . (
+		( 'inset' === $attr['imageBoxShadowPosition'] ) ? ( ' ' . $attr['imageBoxShadowPosition'] ) : ''
+	);
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media']['box-shadow']                   = $image_box_shadow_hover_css;
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow'] = '0 0 transparent' . (
 		( 'inset' === $attr['imageBoxShadowPosition'] ) ? ( ' ' . $attr['imageBoxShadowPosition'] ) : ''
 	);
 } else {
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow'] = $image_box_shadow_hover_css;
-	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media']['box-shadow']                   = '0 0 transparent' . (
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow']         = $image_box_shadow_hover_css;
+	$selectors[' .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media']['box-shadow']                           = '0 0 transparent' . (
+		( 'inset' === $attr['imageBoxShadowPosition'] ) ? ( ' ' . $attr['imageBoxShadowPosition'] ) : ''
+	);
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media-thumbnail-blurrer']['box-shadow'] = $image_box_shadow_hover_css;
+	$selectors[' .spectra-image-gallery__media-wrapper:focus-visible .spectra-image-gallery__media']['box-shadow']                   = '0 0 transparent' . (
 		( 'inset' === $attr['imageBoxShadowPosition'] ) ? ( ' ' . $attr['imageBoxShadowPosition'] ) : ''
 	);
 }
@@ -774,7 +837,7 @@ if ( 'outset' === $attr['imageBoxShadowPositionHover'] ) {
 $selectors[' .spectra-image-gallery__layout--carousel .slick-dots']['margin-bottom'] = '30px !important';
 
 $combined_selectors = UAGB_Helper::get_combined_selectors(
-	'image-gallery', 
+	'image-gallery',
 	array(
 		'desktop' => $selectors,
 		'tablet'  => $t_selectors,
@@ -785,4 +848,37 @@ $combined_selectors = UAGB_Helper::get_combined_selectors(
 
 $base_selector = '.uagb-block-';
 
-return UAGB_Helper::generate_all_css( $combined_selectors, $base_selector . $id );
+$css_output = UAGB_Helper::generate_all_css( $combined_selectors, $base_selector . $id );
+
+// Touch device caption fix: on devices without hover (phones/tablets),
+// "Hide On Hover" captions must stay visible (users can't hover to hide them).
+// "Show On Hover" is left as-is — respects user's intent to keep captions hidden.
+// Transition + GPU fix for 'antiHover' and 'always' prevents iOS Safari flicker.
+if ( $attr['imageDisplayCaption'] && 'hover' !== $attr['captionVisibility'] ) {
+	$block_sel  = $base_selector . $id;
+	$touch_sel  = '.spectra-touch-device' . $block_sel;
+	$caption_bg = $attr['captionBackgroundColor'] ? $attr['captionBackgroundColor'] : $attr['overlayColor'];
+
+	$rules = '';
+	// Color overrides: force visible caption colors on :hover for 'antiHover' mode.
+	if ( 'antiHover' === $attr['captionVisibility'] ) {
+		$rules .= '{sel} .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption{color:' . $attr['captionColor'] . ' !important;}';
+		$rules .= '{sel} .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption a{color:' . $attr['captionColor'] . ' !important;}';
+		$rules .= '{sel} .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay{background-color:' . $caption_bg . ' !important;}';
+		$rules .= '{sel} .spectra-image-gallery__media-wrapper:hover .spectra-image-gallery__media-thumbnail-caption--bar-inside{background-color:' . $attr['captionBackgroundColor'] . ' !important;}';
+	}
+
+	// Transition + GPU compositing fix (prevents iOS Safari repaint flash
+	// during Slick carousel translate3d slide animation).
+	$rules .= '{sel} .spectra-image-gallery__media-thumbnail-caption,'
+		. '{sel} .spectra-image-gallery__media-thumbnail-caption-wrapper{transition:none !important;-webkit-backface-visibility:hidden;backface-visibility:hidden;}';
+	$rules .= '{sel} .spectra-image-gallery__media-thumbnail-caption-wrapper--overlay,'
+		. '{sel} .spectra-image-gallery__media-thumbnail-caption--bar-inside{-webkit-backface-visibility:hidden;backface-visibility:hidden;-webkit-transform:translateZ(0);transform:translateZ(0);}';
+
+	// JS class-based detection (matchMedia for hover:none).
+	$css_output['desktop'] .= str_replace( '{sel}', $touch_sel, $rules );
+	// CSS media query fallback: covers all touch-only devices.
+	$css_output['desktop'] .= '@media(hover:none),(pointer:coarse){' . str_replace( '{sel}', $block_sel, $rules ) . '}';
+}
+
+return $css_output;

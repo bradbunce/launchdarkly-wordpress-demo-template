@@ -126,11 +126,12 @@ FLBuilder::register_module(
 							),
 						),
 						'heading_back_color'     => array(
-							'type'       => 'color',
-							'label'      => __( 'Main background Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Main background Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'heading_back_color_opc' => array(
 							'type'        => 'text',
@@ -142,11 +143,12 @@ FLBuilder::register_module(
 						),
 
 						'desc_back_color'        => array(
-							'type'       => 'color',
-							'label'      => __( 'Highlight background Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Highlight background Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'desc_back_color_opc'    => array(
 							'type'        => 'text',
@@ -181,28 +183,31 @@ FLBuilder::register_module(
 					'fields' => array(
 
 						'btn_text_color'         => array(
-							'type'       => 'color',
-							'label'      => __( 'Text Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Text Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'btn_text_hover_color'   => array(
-							'type'       => 'color',
-							'label'      => __( 'Text Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
-							'preview'    => array(
+							'type'        => 'color',
+							'label'       => __( 'Text Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
+							'preview'     => array(
 								'type' => 'none',
 							),
 						),
 						'btn_bg_color'           => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Background Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'btn_bg_color_opc'       => array(
 							'type'        => 'text',
@@ -214,11 +219,12 @@ FLBuilder::register_module(
 						),
 
 						'btn_bg_hover_color'     => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Background Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'btn_bg_hover_color_opc' => array(
 							'type'        => 'text',
@@ -590,30 +596,33 @@ FLBuilder::register_module(
 						),
 						/* Icon Color */
 						'icon_color'              => array(
-							'type'       => 'color',
-							'label'      => __( 'Icon Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Icon Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'icon_hover_color'        => array(
-							'type'       => 'color',
-							'label'      => __( 'Icon Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
-							'preview'    => array(
+							'type'        => 'color',
+							'label'       => __( 'Icon Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
+							'preview'     => array(
 								'type' => 'none',
 							),
 						),
 
 						/* Background Color Dependent on Icon Style **/
 						'icon_bg_color'           => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Background Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'icon_bg_color_opc'       => array(
 							'type'        => 'text',
@@ -624,11 +633,12 @@ FLBuilder::register_module(
 							'size'        => '5',
 						),
 						'icon_bg_hover_color'     => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'preview'    => array(
+							'type'        => 'color',
+							'label'       => __( 'Background Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'connections' => array( 'color' ),
+							'preview'     => array(
 								'type' => 'none',
 							),
 						),
@@ -643,18 +653,20 @@ FLBuilder::register_module(
 
 						/* Border Color Dependent on Border Style for ICon */
 						'icon_border_color'       => array(
-							'type'       => 'color',
-							'label'      => __( 'Border Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Border Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'icon_border_hover_color' => array(
-							'type'       => 'color',
-							'label'      => __( 'Border Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Border Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 
 						/* Gradient Color Option */
@@ -674,11 +686,12 @@ FLBuilder::register_module(
 					'fields' => array( // Section Fields.
 						/* Background Color Dependent on Icon Style **/
 						'img_bg_color'           => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Background Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'img_bg_color_opc'       => array(
 							'type'        => 'text',
@@ -689,12 +702,13 @@ FLBuilder::register_module(
 							'size'        => '5',
 						),
 						'img_bg_hover_color'     => array(
-							'type'       => 'color',
-							'label'      => __( 'Background Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
-							'preview'    => array(
+							'type'        => 'color',
+							'label'       => __( 'Background Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
+							'preview'     => array(
 								'type' => 'none',
 							),
 						),
@@ -709,18 +723,20 @@ FLBuilder::register_module(
 
 						/* Border Color Dependent on Border Style for Image */
 						'img_border_color'       => array(
-							'type'       => 'color',
-							'label'      => __( 'Border Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Border Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 						'img_border_hover_color' => array(
-							'type'       => 'color',
-							'label'      => __( 'Border Hover Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Border Hover Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 					),
 				),
@@ -733,10 +749,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Heading', 'uabb' ),
 					'fields' => array(
 						'heading_tag_selection' => array(
-							'type'    => 'select',
-							'label'   => __( 'Select Tag', 'uabb' ),
-							'default' => 'h3',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Select Tag', 'uabb' ),
+							'default'  => 'h3',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h3' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),
@@ -759,11 +776,12 @@ FLBuilder::register_module(
 							),
 						),
 						'heading_color'         => array(
-							'type'       => 'color',
-							'label'      => __( 'Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 					),
 				),
@@ -771,10 +789,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Sub Heading', 'uabb' ),
 					'fields' => array(
 						'sub_heading_tag_selection' => array(
-							'type'    => 'select',
-							'label'   => __( 'Select Tag', 'uabb' ),
-							'default' => 'h5',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Select Tag', 'uabb' ),
+							'default'  => 'h5',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h5' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),
@@ -797,11 +816,12 @@ FLBuilder::register_module(
 							),
 						),
 						'sub_heading_color'         => array(
-							'type'       => 'color',
-							'label'      => __( 'Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 					),
 				),
@@ -819,11 +839,12 @@ FLBuilder::register_module(
 							),
 						),
 						'description_color'     => array(
-							'type'       => 'color',
-							'label'      => __( 'Color', 'uabb' ),
-							'default'    => '',
-							'show_reset' => true,
-							'show_alpha' => true,
+							'type'        => 'color',
+							'label'       => __( 'Color', 'uabb' ),
+							'default'     => '',
+							'show_reset'  => true,
+							'show_alpha'  => true,
+							'connections' => array( 'color' ),
 						),
 					),
 				),

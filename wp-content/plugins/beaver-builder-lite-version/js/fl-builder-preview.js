@@ -15,6 +15,9 @@
 		// Set the type.
 		this.type = config.type;
 
+		// Set the layout document.
+		this.layoutDoc = FLBuilderPreview.getLayoutDoc();
+
 		// Save the current state.
 		this._saveState();
 
@@ -28,6 +31,9 @@
 			}.bind( this ) );
 		} else {
 			this._init();
+			if ( config.callback ) {
+				config.callback();
+			}
 		}
 	};
 
@@ -49,10 +55,11 @@
 	 * @param {String} selector A CSS selector string.
 	 * @return {String}
 	 */
-	FLBuilderPreview.getFormattedSelector = function( prefix, selector )
+	FLBuilderPreview.getFormattedSelector = function( prefix, selector = '' )
 	{
 		var formatted = '',
-			parts 	  = selector.split( ',' ),
+			pattern   = /,(?![^()]*\))/,
+			parts 	  = selector.split( pattern ),
 			i 	  	  = 0;
 
 		for ( ; i < parts.length; i++ ) {
@@ -72,6 +79,25 @@
 
 		return formatted;
 	};
+
+	/**
+	 * Returns the document object that contains the node layout.
+	 * In the builder, this is always the current document, regardless
+	 * of if the layout is in an iframe or not. The preview logic
+	 * loads where the layout is rendered in the builder.
+	 *
+	 * @since 2.9
+	 * @method getLayoutDoc
+	 * @return {Object}
+	 */
+	FLBuilderPreview.getLayoutDoc = () => {
+		if ( FLBuilder.isBlockEditor() ) {
+			const iframe = document.querySelector( '[name="editor-canvas"]' )
+			return iframe ? iframe.contentDocument : document
+		}
+
+		return document
+	}
 
 	/**
 	 * Prototype for new instances.
@@ -133,7 +159,15 @@
 		state               : null,
 
 		/**
-		 * Node settings saved when the preview was initalized.
+		 * The document object that contains the node layout.
+		 *
+		 * @since 2.9
+		 * @property {Object} layoutDoc
+		 */
+		layoutDoc           : null,
+
+		/**
+		 * Node settings saved when the preview was initialized.
 		 *
 		 * @since 1.7
 		 * @access private
@@ -224,7 +258,7 @@
 		_init: function()
 		{
 			// Node Id
-			this.nodeId = $('.fl-builder-settings', window.parent.document).data('node');
+			this.nodeId = $('form.fl-builder-settings:visible', window.parent.document).data('node');
 
 			// Save settings
 			this._saveSettings();
@@ -235,6 +269,10 @@
 			// Create the preview stylesheets
 			this._createSheets();
 
+			this._bindEvents()
+		},
+
+		_bindEvents() {
 			// Responsive previews
 			this._initResponsivePreviews();
 
@@ -253,6 +291,7 @@
 				break;
 
 				case 'module':
+				case 'form':
 				this._initModule();
 				break;
 			}
@@ -285,6 +324,10 @@
 		 */
 		_settingsHaveChanged: function()
 		{
+			if ( FLBuilder._autoSuggestValueChanged ) {
+				FLBuilder._autoSuggestValueChanged = false;
+				return true;
+			}
 			var form 	 = $('.fl-builder-settings-lightbox .fl-builder-settings', window.parent.document),
 				settings = FLBuilder._getSettings( form );
 
@@ -311,10 +354,12 @@
 				contentClass = '.fl-' + this.type + '-content';
 			}
 
+			let formSelector = '.fl-builder-settings-lightbox:visible form.fl-builder-settings'
+
 			// Class Names
 			$.extend(this.classes, {
-				settings        : '.fl-builder-' + this.type + '-settings',
-				settingsHeader  : '.fl-builder-' + this.type + '-settings .fl-lightbox-header',
+				settings        : formSelector,
+				settingsHeader  : formSelector + ' .fl-lightbox-header',
 				node            : FLBuilder._contentClass + ' .fl-node-' + this.nodeId,
 				content         : FLBuilder._contentClass + ' .fl-node-' + this.nodeId + ' > ' + contentClass
 			});
@@ -323,8 +368,8 @@
 			$.extend(this.elements, {
 				settings        : $(this.classes.settings, window.parent.document),
 				settingsHeader  : $(this.classes.settingsHeader, window.parent.document),
-				node            : $(this.classes.node),
-				content         : $(this.classes.content)
+				node            : $(this.classes.node, this.layoutDoc),
+				content         : $(this.classes.content, this.layoutDoc)
 			});
 		},
 
@@ -337,6 +382,11 @@
 		 */
 		_createSheets: function()
 		{
+			// We use different stylesheets in the block editor.
+			if ( FLBuilder.isBlockEditor() ) {
+				return;
+			}
+
 			this._destroySheets();
 
 			if ( ! this._styleSheet ) {
@@ -409,14 +459,14 @@
 				config = FLBuilderConfig.global,
 				node = this.elements.node;
 
-			if ( 'responsive' === mode ) {
-				FLBuilderSimulateMediaQuery.disableStyles( config.responsive_breakpoint );
+			if ( 'responsive' === mode && this._styleSheetResponsive ) {
+				window?.FLBuilderSimulateMediaQuery?.disableStyles( config.responsive_breakpoint );
 				this._styleSheetResponsive.disable();
-			} else if ( 'large' === mode ) {
-				FLBuilderSimulateMediaQuery.disableStyles( config.large_breakpoint );
+			} else if ( 'large' === mode && this._styleSheetLarge ) {
+				window?.FLBuilderSimulateMediaQuery?.disableStyles( config.large_breakpoint );
 				this._styleSheetLarge.disable();
-			} else if ( 'medium' === mode ) {
-				FLBuilderSimulateMediaQuery.disableStyles( config.medium_breakpoint );
+			} else if ( 'medium' === mode && this._styleSheetMedium ) {
+				window?.FLBuilderSimulateMediaQuery?.disableStyles( config.medium_breakpoint );
 				this._styleSheetMedium.disable();
 			}  else {
 				node.removeClass( function( i, className ) {
@@ -437,14 +487,14 @@
 			var mode = FLBuilderResponsiveEditing._mode,
 				node = this.elements.node;
 
-			if ( 'responsive' === mode ) {
-				FLBuilderSimulateMediaQuery.enableStyles();
+			if ( 'responsive' === mode && this._styleSheetResponsive ) {
+				window?.FLBuilderSimulateMediaQuery?.enableStyles();
 				this._styleSheetResponsive.enable();
-			} else if ( 'medium' === mode ) {
-				FLBuilderSimulateMediaQuery.enableStyles();
+			} else if ( 'medium' === mode && this._styleSheetMedium ) {
+				window?.FLBuilderSimulateMediaQuery?.enableStyles();
 				this._styleSheetMedium.enable();
-			} else if ( 'large' === mode ) {
-				FLBuilderSimulateMediaQuery.enableStyles();
+			} else if ( 'large' === mode && this._styleSheetLarge ) {
+				window?.FLBuilderSimulateMediaQuery?.enableStyles();
 				this._styleSheetLarge.enable();
 			} else {
 				node.addClass( 'fl-node-' + node.data( 'node' ) );
@@ -463,16 +513,18 @@
 		_getDefaultValue: function( selector, property )
 		{
 			var value = '',
-				element = $( selector ),
+				element = $( selector, this.layoutDoc ),
 				node = element.closest( '[data-node]' ),
-				ignore = [ 'line-height', 'font-weight' ];
+				ignore = [ 'color', 'background-color', 'border-color', 'line-height', 'font-weight' ];
 
-			if ( 'width' === property ) {
-				value = 'auto';
-			} else if ( -1 === $.inArray( property, ignore ) && node.length ) {
-				this._disableStyles();
-				value = element.css( property );
-				this._enableStyles();
+			if ( -1 === $.inArray( property, ignore ) ) {
+				if ( node.length ) {
+					this._disableStyles();
+					value = element.eq( element.length - 1 ).css( property );
+					this._enableStyles();
+				} else {
+					value = 'initial';
+				}
 			}
 
 			return value;
@@ -496,6 +548,16 @@
 			// Get the default value if needed.
 			if ( '' === value || 'null' === value ) {
 				value = this._getDefaultValue( selector, property );
+
+				// Trigger a preview refresh to ensure the existing layout styles
+				// don't override preview styles when the value is empty.
+				this.delayPreview();
+			}
+
+			// Fire a hook for the block editor.
+			if ( FLBuilder.isBlockEditor() ) {
+				FLBuilder.triggerHook( 'updateCSSRule', [ selector, property, value, responsive ] );
+				return;
 			}
 
 			// Update the rule.
@@ -536,6 +598,9 @@
 		{
 			if(this._timeout !== null) {
 				clearTimeout(this._timeout);
+			}
+			if(this._loaderTimeout !== null) {
+				clearTimeout(this._loaderTimeout);
 			}
 		},
 
@@ -711,9 +776,6 @@
 				nodeId   = form.attr('data-node'),
 				settings = FLBuilder._getSettings(form);
 
-			// Show the node as loading.
-			FLBuilder._showNodeLoading( nodeId );
-
 			// Abort an existing preview request.
 			this._cancelPreview();
 
@@ -723,12 +785,48 @@
 				return 0;
 			}
 
-			// Make a new preview request.
-			this._xhr = FLBuilder.ajax({
-				action          : 'render_layout',
-				node_id         : nodeId,
-				node_preview    : settings
-			}, $.proxy(this._renderPreview, this));
+			if ( FLBuilder.isBlockEditor() ) {
+				FLBuilder.triggerHook( 'requestPreview', settings );
+				this._renderPreviewComplete();
+			} else {
+
+				// Show the node as loading.
+				FLBuilder._showNodeLoading( nodeId );
+
+				// Make a new preview request.
+				this._xhr = FLBuilder.ajax({
+					action          : 'render_layout',
+					node_id         : this._getNodeIdForPreview( nodeId ),
+					node_preview_id : nodeId,
+					node_preview    : settings
+				}, $.proxy(this._renderPreview, this));
+			}
+		},
+
+		/**
+		 * Returns the ID of the node that should be previewed. For duplicate
+		 * nodes with the same ID (as in loop modules), it will return the
+		 * outer most parent with only one ID on the page. That way, all copies
+		 * of the child modules get an updated preview with the new settings.
+		 *
+		 * This is different than `node_preview_id` which points to the node
+		 * whose settings are currently being previewed.
+		 *
+		 * @since 2.9
+		 * @param {String} nodeId
+		 * @return {String}
+		 */
+		_getNodeIdForPreview: function( nodeId ) {
+			var node = $( '.fl-node-' + nodeId + ':not(.fl-popup)');
+
+			if ( 1 < node.length ) {
+				var parent = node.parents( '[data-node]' ).eq(0);
+				var parentId = parent.attr( 'data-node' );
+
+				return this._getNodeIdForPreview( parentId );
+			}
+
+			return nodeId;
 		},
 
 		/**
@@ -826,7 +924,13 @@
 			}, 500 );
 
 			// Fire the preview rendered event.
-			$( FLBuilder._contentClass ).trigger( 'fl-builder.preview-rendered' );
+			$( FLBuilder._contentClass, this.layoutDoc ).trigger( 'fl-builder.preview-rendered' );
+
+			FLBuilder.triggerHook( 'renderPreviewComplete', {
+				nodeType: this.type,
+				moduleType: 'module' === this.type ? this.elements.node.data( 'type' ) : null,
+				nodeId: this.nodeId,
+			} );
 		},
 
 		/**
@@ -1158,10 +1262,10 @@
 		 */
 		_bgVideoChange: function(e)
 		{
-			var eles        	= this.elements,
-				source 			= eles.bgVideoSource.val(),
-				video 			= eles.bgVideo.val(),
-				videoUrl		= eles.bgVideoServiceUrl.val(),
+			var elements     	= this.elements,
+				source 			= elements.bgVideoSource.val(),
+				video 			= elements.bgVideo.val(),
+				videoUrl		= elements.bgVideoServiceUrl.val(),
 				youtubePlayer 	= 'https://www.youtube.com/iframe_api',
 				vimeoPlayer		= 'https://player.vimeo.com/api/player.js',
 				scriptTag  		= $( '<script>' );
@@ -1169,11 +1273,11 @@
 			// Only load the required API script library
 			if(source == 'video_service' && videoUrl != '') {
 				if (/^(?:(?:(?:https?:)?\/\/)?(?:www.)?(?:youtu(?:be.com|.be))\/(?:watch\?v\=|v\/|embed\/)?([\w\-]+))/i.test(videoUrl)
-					&& $( 'script[src*="youtube.com"' ).length < 1) {
+					&& $( 'script[src*="youtube.com"', this.layoutDoc ).length < 1) {
 					scriptTag.attr('src', youtubePlayer);
 				}
 				else if(/^(http\:\/\/|https\:\/\/)?(www\.)?(vimeo\.com\/)([0-9]+)$/.test(videoUrl)
-					&& $( 'script[src*="vimeo.com"' ).length < 1) {
+					&& $( 'script[src*="vimeo.com"', this.layoutDoc ).length < 1) {
 					scriptTag.attr('src', vimeoPlayer);
 				}
 
@@ -1199,12 +1303,12 @@
 		 */
 		_bgSlideshowChange: function(e)
 		{
-			var eles        = this.elements,
-				source      = eles.bgSlideshowSource.val(),
-				photos      = eles.bgSlideshowPhotos.val(),
-				feed        = eles.bgSlideshowFeedUrl.val(),
-				speed       = eles.bgSlideshowSpeed.val(),
-				transSpeed  = eles.bgSlideshowTransSpeed.val();
+			var elements    = this.elements,
+				source      = elements.bgSlideshowSource.val(),
+				photos      = elements.bgSlideshowPhotos.val(),
+				feed        = elements.bgSlideshowFeedUrl.val(),
+				speed       = elements.bgSlideshowSpeed.val(),
+				transSpeed  = elements.bgSlideshowTransSpeed.val();
 
 			if(source == 'wordpress' && photos === '') {
 				return;
@@ -1410,22 +1514,36 @@
 		{
 			// Elements
 			$.extend(this.elements, {
-				width           	: $(this.classes.settings + ' select[name=width]', window.parent.document),
-				contentWidth    	: $(this.classes.settings + ' select[name=content_width]', window.parent.document),
-				maxContentWidth 	: $(this.classes.settings + ' input[name=max_content_width]', window.parent.document),
-				maxContentWidthUnit : $(this.classes.settings + ' select[name=max_content_width_unit]', window.parent.document),
-				height          	: $(this.classes.settings + ' select[name=full_height]', window.parent.document),
-				minHeight          	: $(this.classes.settings + ' input[name=min_height]', window.parent.document),
-				align           	: $(this.classes.settings + ' select[name=content_alignment]', window.parent.document)
+				width                         : $(this.classes.settings + ' select[name=width]', window.parent.document),
+				contentWidth                  : $(this.classes.settings + ' select[name=content_width]', window.parent.document),
+				maxContentWidth               : $(this.classes.settings + ' input[name=max_content_width]', window.parent.document),
+				maxContentWidthLarge          : $(this.classes.settings + ' input[name=max_content_width_large]', window.parent.document),
+				maxContentWidthMedium         : $(this.classes.settings + ' input[name=max_content_width_medium]', window.parent.document),
+				maxContentWidthResponsive     : $(this.classes.settings + ' input[name=max_content_width_responsive]', window.parent.document),
+				maxContentWidthUnit           : $(this.classes.settings + ' select[name=max_content_width_unit]', window.parent.document),
+				maxContentWidthLargeUnit      : $(this.classes.settings + ' select[name=max_content_width_large_unit]', window.parent.document),
+				maxContentWidthMediumUnit     : $(this.classes.settings + ' select[name=max_content_width_medium_unit]', window.parent.document),
+				maxContentWidthResponsiveUnit : $(this.classes.settings + ' select[name=max_content_width_responsive_unit]', window.parent.document),
+				height                        : $(this.classes.settings + ' select[name=full_height]', window.parent.document),
+				minHeight                     : $(this.classes.settings + ' input[name=min_height]', window.parent.document),
+				align                         : $(this.classes.settings + ' select[name=content_alignment]', window.parent.document),
+				aspectRatio                   : $(this.classes.settings + ' input[name=aspect_ratio]', window.parent.document)
 			});
 
 			// Events
-			this.elements.width.on(         		'change', $.proxy(this._rowWidthChange, this));
-			this.elements.contentWidth.on(  		'change', $.proxy(this._rowContentWidthChange, this));
-			this.elements.maxContentWidth.on(   	'input',  $.proxy(this._rowMaxContentWidthChange, this));
-			this.elements.maxContentWidthUnit.on(   'change', $.proxy(this._rowMaxContentWidthChange, this));
-			this.elements.height.on(        		'change', $.proxy(this._rowHeightChange, this));
-			this.elements.align.on(         		'change', $.proxy(this._rowHeightChange, this));
+			this.elements.width.on(                         'change', $.proxy(this._rowWidthChange, this));
+			this.elements.contentWidth.on(                  'change', $.proxy(this._rowContentWidthChange, this));
+			this.elements.maxContentWidth.on(               'input',  $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthLarge.on(          'input',  $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthMedium.on(         'input',  $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthResponsive.on(     'input',  $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthUnit.on(           'change', $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthLargeUnit.on(      'change', $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthMediumUnit.on(     'change', $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.maxContentWidthResponsiveUnit.on( 'change', $.proxy(this._rowMaxContentWidthChange, this));
+			this.elements.height.on(                        'change', $.proxy(this._rowHeightChange, this));
+			this.elements.align.on(                         'change', $.proxy(this._rowHeightChange, this));
+			this.elements.aspectRatio.on(                   'input',  $.proxy(this._rowInitContentAlignment, this));
 
 			// Common Elements
 			this._initNodeTextColor();
@@ -1434,6 +1552,7 @@
 			this._initNodeDimensions( 'border' );
 			this._initNodeDimensions( 'margin' );
 			this._initNodeDimensions( 'padding' );
+			this._rowInitContentAlignment();
 		},
 
 		/**
@@ -1507,23 +1626,50 @@
 		 */
 		_rowMaxContentWidthChange: function(e)
 		{
-			var settings	= FLBuilderConfig.global,
-				row     	= this.elements.node,
-				content 	= this.elements.content.find('.fl-row-content'),
-				width   	= this.elements.maxContentWidth.val(),
-				unit		= this.elements.maxContentWidthUnit.val();
+			var mode     = FLBuilderResponsiveEditing._mode,
+				settings = FLBuilderConfig.global,
+				selector = '',
+				width    = '';
 
-			if ( '' == width ) {
-				width = settings.row_width + settings.row_width_unit;
+			if ( 'fixed' == this.elements.width.val() ) {
+				selector = '.fl-node-' + this.nodeId + '.fl-row-fixed-width, .fl-node-' + this.nodeId + ' .fl-row-fixed-width';
 			} else {
-				width += unit;
+				selector = '.fl-node-' + this.nodeId + ' .fl-row-content';
 			}
 
-			if ( 'fixed' === this.elements.width.val() ) {
-				row.css( 'max-width', width );
-			}
+			if ( 'default' === mode ) {
+				if ( '' !== this.elements.maxContentWidth.val() ) {
+					width = this.elements.maxContentWidth.val() + this.elements.maxContentWidthUnit.val();
+				} else if ( '' !== settings.row_width ) {
+					width = settings.row_width + settings.row_width_unit;
+				}
 
-			content.css( 'max-width', width );
+				this.updateCSSRule( selector, 'max-width', width, false );
+			} else if ( 'large' === mode ) {
+				if ( '' !== this.elements.maxContentWidthLarge.val() ) {
+					width = this.elements.maxContentWidthLarge.val() + this.elements.maxContentWidthLargeUnit.val();
+				} else if ( '' !== settings.row_width_medium ) {
+					width = settings.row_width_medium + settings.row_width_medium_unit;
+				}
+
+				this.updateCSSRule( selector, 'max-width', width, true );
+			} else if ( 'medium' === mode ) {
+				if ( '' !== this.elements.maxContentWidthMedium.val() ) {
+					width = this.elements.maxContentWidthMedium.val() + this.elements.maxContentWidthMediumUnit.val();
+				} else if ( '' !== settings.row_width_medium ) {
+					width = settings.row_width_medium + settings.row_width_medium_unit;
+				}
+
+				this.updateCSSRule( selector, 'max-width', width, true );
+			} else if ( 'responsive' === mode ) {
+				if ( '' !== this.elements.maxContentWidthResponsive.val() ) {
+					width = this.elements.maxContentWidthResponsive.val() + this.elements.maxContentWidthResponsiveUnit.val();
+				} else if ( '' !== settings.row_width_responsive ) {
+					width = settings.row_width_responsive + settings.row_width_responsive_unit;
+				}
+
+				this.updateCSSRule( selector, 'max-width', width, true );
+			}
 		},
 
 		/**
@@ -1557,6 +1703,31 @@
 				row.addClass('fl-row-default-height');
 				row.addClass('fl-row-align-' + this.elements.align.val());
 				this.elements.minHeight.val( '' ).trigger( 'input' );
+			}
+
+			this._rowInitContentAlignment();
+		},
+
+		/**
+		 * Show/hide Content Alignment field when Row Setting Form renders.
+		 *
+		 * @since 2.8.2
+		 * @access private
+		 * @method _rowInitContentAlignment
+		 * @param {Object} e An event object.
+		 */
+		_rowInitContentAlignment: function(e)
+		{
+			if ( this.elements.height.length ) {
+				const height           = this.elements.height.val().trim();
+				const form             = $( '.fl-builder-settings:visible' );
+				const alignFieldRow    = form.find( '#fl-field-content_alignment' );
+				const aspectValue      = form.find( '#fl-field-aspect_ratio input' ).val();
+				if ( height === 'default' && ! aspectValue ) {
+					alignFieldRow.hide();
+				} else {
+					alignFieldRow.show();
+				}
 			}
 		},
 
@@ -1778,7 +1949,7 @@
 			} else {
 				parent.removeClass('fl-col-group-medium-reversed');
 			}
-			
+
 			if ( enabledOn.includes( 'mobile' ) ) {
 				parent.addClass('fl-col-group-responsive-reversed');
 			} else {
@@ -1826,6 +1997,8 @@
 				return false;
 			}
 
+			this._initDefaultComponentPreviews( fields );
+
 			for( ; i < fields.length; i++) {
 
 				field = fields.eq(i);
@@ -1862,6 +2035,53 @@
 		},
 
 		/**
+		 * Initializes the default preview logic specific to components.
+		 * This mainly handles previews that are set to none because those
+		 * type of previews are typically done via settings.js in a module.
+		 * That isn't loaded for component settings since they are made up
+		 * of potentially multiple nodes, so we refresh instead.
+		 *
+		 * @since 2.10
+		 */
+		_initDefaultComponentPreviews: function( fields ) {
+			const isComponent = 'dynamic_node_form' === this.elements.settings.attr( 'data-form-id' );
+
+			if ( ! isComponent ) {
+				return;
+			}
+
+			for ( let i = 0; i < fields.length; i++ ) {
+
+				const field = fields.eq( i );
+				const preview = field.data( 'preview' );
+
+				if ( 'none' === preview.type ) {
+					this._initFieldRefreshPreview(field);
+				}
+			}
+		},
+
+		/**
+		 * Reinitializes the preview logic for deferred fields
+		 * to setup events again if they have re-rendered.
+		 *
+		 * @since 2.9
+		 */
+		_reinitDeferredFieldPreviews: function() {
+			const fields = this.elements.settings.find( '.fl-field' );
+
+			for ( let i = 0; i < fields.length; i++ ) {
+				const field = $( fields[ i ] );
+				const type = field.data('type' );
+				const canDefer = FL.Builder.settingsForms.canDeferField( { type } );
+
+				if ( canDefer ) {
+					this._initDefaultFieldPreviews( field )
+				}
+			}
+		},
+
+		/**
 		 * Setup callback type previews
 		 *
 		 * @since 2.2
@@ -1876,12 +2096,14 @@
 				callback_name = preview['callback'],
 				form = $( '.fl-builder-settings:visible', window.parent.document ),
 				nodeID = form.data('node'),
-				node = $('.fl-builder-content .fl-node-' + nodeID );
+				node = $( FLBuilder._contentClass + ' .fl-node-' + nodeID, this.layoutDoc );
 
 			if ( 'undefined' !== typeof FLBuilderPreviewCallbacks[callback_name] ) {
 				callback = FLBuilderPreviewCallbacks[callback_name];
 			} else if ( 'undefined' !== typeof window[callback_name] ) {
 				callback = window[callback_name];
+			} else if ( 'undefined' !== typeof window.parent[callback_name] ) {
+				callback = window.parent[callback_name];
 			}
 
 			if ( 'function' === typeof callback ) {
@@ -1904,7 +2126,7 @@
 					case 'video':
 					case 'icon':
 					case 'ordering':
-						args.input = field.find('input');
+						args.input = field.find('input:not(.fl-preview-ignore)');
 						args.getValue = function() {
 							return args.input.val();
 						}
@@ -1939,7 +2161,7 @@
 						break;
 
 					case 'photo':
-						args.input = field.find('input[type=hidden]');
+						args.input = field.find('input[type=hidden]:not(.fl-preview-ignore)');
 						args.sizeSelect = field.find('select');
 						args.getValues = function() {
 							return {
@@ -1988,7 +2210,7 @@
 						break;
 
 					case 'animation':
-						args.input = field.find('input');
+						args.input = field.find('input:not(.fl-preview-ignore)');
 						args.select = field.find('select');
 						args.getValues = function() {
 							return {
@@ -1999,7 +2221,7 @@
 						break;
 
 					case 'link':
-						args.input = field.find('.fl-link-field-input-wrap input');
+						args.input = field.find('.fl-link-field-input-wrap input:not(.fl-preview-ignore)');
 						args.targetInput = field.find('input[name$=_target]');
 						args.noFollowInput = field.find('input[name$=_nofollow]');
 						args.getValues = function() {
@@ -2027,7 +2249,7 @@
 
 					case 'gradient':
 						// for event setup
-						args.inputs = field.find('input');
+						args.inputs = field.find('input:not(.fl-preview-ignore)');
 						args.select = field.find('select');
 						// callback helpers
 						args.gradientInputs = {};
@@ -2063,7 +2285,7 @@
 						break;
 
 					case 'shape-transform':
-						args.inputs = field.find('input');
+						args.inputs = field.find('input:not(.fl-preview-ignore)');
 						args.getValues = function() {
 							return {
 								scaleXSign: args.inputs.eq(0).val(),
@@ -2078,7 +2300,7 @@
 
 						break;
 					default:
-						args.input = field.find('input');
+						args.input = field.find('input:not(.fl-preview-ignore)');
 						args.getValue = function() {
 							return args.input.val();
 						}
@@ -2131,19 +2353,19 @@
 			switch(fieldType) {
 
 				case 'align':
-					field.find( 'input' ).on( 'change', callback );
+					field.find( 'input:not(.fl-preview-ignore)' ).on( 'change', callback );
 				break;
 
 				case 'text':
-					field.find('input[type=text]').on('keyup', callback);
+					field.find('input[type=text]:not(.fl-preview-ignore)').on('keyup', callback);
 				break;
 
 				case 'textarea':
-					field.find('textarea').on('keyup', callback);
+					field.find('textarea:not(.fl-preview-ignore)').on('keyup', callback);
 				break;
 
 				case 'select':
-					field.find('select').on('change', callback);
+					field.find('select:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'color':
@@ -2151,31 +2373,31 @@
 				break;
 
 				case 'photo':
-					field.find('select').on('change', callback);
+					field.find('select:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'multiple-photos':
-					field.find('input').on('change', callback);
+					field.find('input:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'photo-sizes':
-					field.find('select').on('change', callback);
+					field.find('select:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'video':
-					field.find('input').on('change', callback);
+					field.find('input:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'multiple-audios':
-					field.find('input').on('change', callback);
+					field.find('input:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'icon':
-					field.find('input').on('change', callback);
+					field.find('input:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'form':
-					field.on( 'change', 'input', callback);
+					field.on( 'change', 'input:not(.fl-preview-ignore)', callback);
 				break;
 
 				case 'editor':
@@ -2183,25 +2405,25 @@
 				break;
 
 				case 'code':
-					field.find('textarea').on('change', callback);
+					field.find('textarea:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'post-type':
-					field.find('select').on('change', callback);
+					field.find('select:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'suggest':
 					field.find('.as-values').on('change', callback);
-					field.find('select').on('change', callback);
+					field.find('select:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'unit':
 				case 'dimension':
-					field.find('input[type=number]').on('input', callback);
+					field.find('input[type=number]:not(.fl-preview-ignore)').on('input', callback);
 				break;
 
 				case 'ordering':
-					field.find('input[type=hidden]').on('change', callback);
+					field.find('input[type=hidden]:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				default:
@@ -2229,19 +2451,19 @@
 			switch(fieldType) {
 
 				case 'text':
-					field.find('input[type=text]').on('keyup', callback);
+					field.find('input[type=text]:not(.fl-preview-ignore)').on('input', callback);
 				break;
 
 				case 'unit':
-					field.find('input[type=number]').on('keyup', callback);
+					field.find('input[type=number]:not(.fl-preview-ignore)').on('input', callback);
 				break;
 
 				case 'textarea':
-					field.find('textarea').on('keyup', callback);
+					field.find('textarea:not(.fl-preview-ignore)').on('input', callback);
 				break;
 
 				case 'code':
-					field.find('textarea').on('change', callback);
+					field.find('textarea:not(.fl-preview-ignore)').on('change', callback);
 				break;
 
 				case 'editor':
@@ -2262,14 +2484,16 @@
 		_previewText: function(preview, e)
 		{
 			var selector = this._getPreviewSelector( this.classes.node, preview.selector ),
-				element  = $( selector ),
+				element  = $( selector, this.layoutDoc ),
+				setting  = $(e.target).attr( 'name' ),
 				text     = $('<div>' + $(e.target).val() + '</div>');
 
-			if(element.length > 0) {
-				text.find('script').remove();
-				element.html(text.html());
+			text.find('script').remove();
+
+			if ( element.length > 0 ) {
+				element.html( text.html() );
 			} else {
-				this.delayPreview(e);
+				this.delayPreview( e );
 			}
 		},
 
@@ -2286,27 +2510,30 @@
 		_previewTextEditor: function(preview, id, e)
 		{
 			var selector = this._getPreviewSelector( this.classes.node, preview.selector ),
-				element  = $( selector ),
+				element  = $( selector, this.layoutDoc ),
 				editor   = typeof window.parent.tinyMCE != 'undefined' ? window.parent.tinyMCE.get(id) : null,
 				textarea = $('#' + id, window.parent.document),
+				setting  = textarea.closest( '.fl-editor-field' ).attr( 'data-name' ),
 				text     = '';
 
-			if(element.length > 0) {
-
-				if(editor && textarea.css('display') == 'none') {
-					text = $('<div>' + editor.getContent() + '</div>');
+			if(editor && textarea.css('display') == 'none') {
+				text = $('<div>' + editor.getContent() + '</div>');
+			} else if ( textarea.length ) {
+				if ( 'undefined' == typeof switchEditors || 'undefined' == typeof switchEditors.wpautop ) {
+					text = $('<div>' + textarea.val() + '</div>');
+				} else {
+					text = $('<div>' + switchEditors.wpautop( textarea.val() ) + '</div>');
 				}
-				else {
-					if ( 'undefined' == typeof switchEditors || 'undefined' == typeof switchEditors.wpautop ) {
-						text = $('<div>' + textarea.val() + '</div>');
-					}
-					else {
-						text = $('<div>' + switchEditors.wpautop( textarea.val() ) + '</div>');
-					}
-				}
+			} else {
+				return;
+			}
 
-				text.find('script').remove();
-				element.html(text.html());
+			text.find('script').remove();
+
+			if ( element.length > 0 ) {
+				element.html( text.html() );
+			} else {
+				this.delayPreview( e );
 			}
 		},
 
@@ -2394,6 +2621,7 @@
 				important = preview.important ? ' !important' : '',
 				val = ''
 
+
 			// If the selected font is a Google Font, build the font stylesheet
 			if( fontGroup == 'Google' || fontGroup == 'Recently Used' ){
 				this._buildFontStylesheet( uniqueID, font.val(), weight.val() );
@@ -2451,7 +2679,6 @@
 					weights = weights.filter( function( weight ) {
 				        return fontArray[ key ].indexOf( weight ) < 0;
 				    });
-
 					fontArray[ key ] = fontArray[ key ].concat( weights );
 
 				});
@@ -2462,6 +2689,14 @@
 				if ( 'Molle' === font ) {
 					href += font + ':i|';
 				} else {
+					/**
+					 * If default is set for weight, then we have to load all the weights so Google
+					 * can use the intended default.
+					 * This wrecked my head.
+					 */
+					if ( weight[0] == 'default' ) {
+						weight = [FLBuilderFontFamilies.google[font].join('|')]
+					}
 					href += font + ':' + weight.join() + '|';
 				}
 			} );
@@ -2469,15 +2704,16 @@
 			// remove last character and replace spaces with plus signs
 			href = url + href.slice( 0, -1 ).replace( ' ', '+' );
 
-			if( $( '#fl-builder-google-fonts-preview' ).length < 1 ){
-				$( '<link>' )
-					.attr( 'id', 'fl-builder-google-fonts-preview' )
-					.attr( 'type', 'text/css' )
-					.attr( 'rel', 'stylesheet' )
-					.attr( 'href', href )
-					.appendTo('head');
+			if( $( '#fl-builder-google-fonts-preview', this.layoutDoc ).length < 1 ){
+				$( 'head', this.layoutDoc ).append(
+					$( '<link>' )
+						.attr( 'id', 'fl-builder-google-fonts-preview' )
+						.attr( 'type', 'text/css' )
+						.attr( 'rel', 'stylesheet' )
+						.attr( 'href', href )
+				);
 			} else{
-				$( '#fl-builder-google-fonts-preview' ).attr( 'href', href );
+				$( '#fl-builder-google-fonts-preview', this.layoutDoc ).attr( 'href', href );
 			}
 
 		},
@@ -2523,13 +2759,26 @@
 			switch ( field.data( 'type' ) ) {
 
 				case 'align':
-					field.find( 'input' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+				case 'justify':
+				case 'grid-auto-flow':
+					field.find( 'input:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+				break;
+
+				case 'object-fit':
+
+					// Position Sub-field
+					field.find( 'input:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewCSS, this, preview, field ) );
+
+					// Fit Button Group
+					const fit = field.find( 'input[type="hidden"]:not(.fl-preview-ignore)' )
+					fit.on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+					fit.on( 'change', $.proxy( this._previewFieldObjectFit, this, preview, field ) );
 				break;
 
 				case 'border':
-					field.find( 'select' ).on( 'change', $.proxy( this._previewBorderCSS, this, preview, field ) );
-					field.find( 'input[type=number]' ).on( 'input', $.proxy( this._previewBorderCSS, this, preview, field ) );
-					field.find( 'input[type=hidden]' ).on( 'change', $.proxy( this._previewBorderCSS, this, preview, field ) );
+					field.find( 'select:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewBorderCSS, this, preview, field ) );
+					field.find( 'input[type=number]:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewBorderCSS, this, preview, field ) );
+					field.find( 'input[type=hidden]:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewBorderCSS, this, preview, field ) );
 				break;
 
 				case 'color':
@@ -2537,42 +2786,63 @@
 				break;
 
 				case 'dimension':
-					field.find( 'input[type=number]' ).on( 'input', $.proxy( this._previewDimensionCSS, this, preview, field ) );
+					field.find( 'input[type=number]:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewDimensionCSS, this, preview, field ) );
 				break;
 
 				case 'gradient':
-					field.find( 'select' ).on( 'change', $.proxy( this._previewGradientCSS, this, preview, field ) );
+					field.find( 'select:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewGradientCSS, this, preview, field ) );
 					field.find( '.fl-gradient-picker-angle' ).on( 'input', $.proxy( this._previewGradientCSS, this, preview, field ) );
 					field.find( '.fl-color-picker-value' ).on( 'change', $.proxy( this._previewGradientCSS, this, preview, field ) );
 					field.find( '.fl-gradient-picker-stop' ).on( 'input', $.proxy( this._previewGradientCSS, this, preview, field ) );
 				break;
 
 				case 'photo':
-					field.find( 'select' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+					field.find( 'select:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
 				break;
 
 				case 'select':
-					field.find( 'select' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+				case 'aspect-ratio':
+				case 'placement':
+					field.find( 'select:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
 				break;
 
 				case 'shadow':
-					field.find( 'input' ).on( 'input', $.proxy( this._previewShadowCSS, this, preview, field ) );
+					field.find( 'input:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewShadowCSS, this, preview, field ) );
 					field.find( '.fl-color-picker-value' ).on( 'change', $.proxy( this._previewShadowCSS, this, preview, field ) );
 				break;
 
 				case 'text':
-					field.find( 'input[type=text]' ).on( 'keyup', $.proxy( this._previewCSS, this, preview, field ) );
+					field.find( 'input[type=text]:not(.fl-preview-ignore)' ).on( 'keyup input change', $.proxy( this._previewCSS, this, preview, field ) );
+				break;
+
+				case 'hidden':
+					field.find( 'input[type=hidden]:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
 				break;
 
 				case 'typography':
-					field.find( 'select' ).on( 'change', $.proxy( this._previewTypographyCSS, this, preview, field ) );
-					field.find( 'input[type=number]' ).on( 'input', $.proxy( this._previewTypographyCSS, this, preview, field ) );
-					field.find( 'input[type=hidden]' ).on( 'change', $.proxy( this._previewTypographyCSS, this, preview, field ) );
+					field.find( 'select:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewTypographyCSS, this, preview, field ) );
+					field.find( 'input[type=number]:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewTypographyCSS, this, preview, field ) );
+					field.find( 'input[type=hidden]:not(.fl-preview-ignore)' ).on( 'change', $.proxy( this._previewTypographyCSS, this, preview, field ) );
 				break;
 
 				case 'unit':
-					field.find( 'input[type=number]' ).on( 'input', $.proxy( this._previewCSS, this, preview, field ) );
+					field.find( 'input[type=number]:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewCSS, this, preview, field ) );
 				break;
+
+				case 'button-group':
+				case 'grid-tracklist':
+				case 'grid-area':
+					field.find( 'input[type=hidden]:not(.fl-preview-ignore)').on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+				break;
+
+				case 'flex':
+				case 'size':
+					field.find( 'input[type=number]:not(.fl-preview-ignore)' ).on( 'input', $.proxy( this._previewCSS, this, preview, field ) );
+					field.find( 'input[type=hidden]:not(.fl-preview-ignore)').on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
+				break;
+
+				case 'background':
+					const bg = field.find( 'input[type=hidden]:not(.fl-preview-ignore)').on( 'change', $.proxy( this._previewCSS, this, preview, field ) );
 			}
 		},
 
@@ -2592,19 +2862,112 @@
 				property 	= preview.property,
 				unit     	= this._getPreviewCSSUnit( preview, field, e ),
 				input    	= $( e.target ),
-				value    	= input.val(),
+				subVals     = preview.substitute_values, /* substitute the css value for a statically-defined alternative */
+				rawVal    	= input.val(),
+				value       = subVals && Object.keys( subVals ).includes( rawVal ) ? subVals[rawVal] : rawVal,
 				responsive 	= input.closest( '.fl-field-responsive-setting' ).length ? true : false,
 				important 	= preview.important && '' !== value ? ' !important' : '';
 
 			if ( property.indexOf( 'image' ) > -1 && value ) {
 				value = 'url(' + value + ')';
 			} else if ( '%' === unit && 'opacity' === property ) {
-				value = parseInt( value )/100;
-			} else if ( '' !== value ) {
+				value = parseInt( value ) / 100;
+			} else if ( '' !== value && ! isNaN(value) ) {
 				value += unit;
 			}
 
-			this.updateCSSRule( selector, property, value + important, responsive );
+			if ( preview.format_value ) {
+				value = wp.i18n.sprintf( preview.format_value, value )
+			}
+
+			/**
+			* Support for sub_value key when previewing compound fields.
+			*/
+			if ( undefined !== preview.sub_value ) {
+				const name = input.attr('name')
+				if ( 'string' === typeof preview.sub_value && ! name.endsWith( `[${preview.sub_value}]` ) ) {
+					return
+				} else if ( 'object' === typeof preview.sub_value && ! name.includes(`[${preview.sub_value.setting_name}]`) ) {
+					return
+				}
+			}
+
+			/**
+			 * Support for enabled property
+			 * Meant to closely match FLBuilderCSS::is_rule_enabled()
+			 */
+			if ( 'boolean' === typeof preview.enabled ) {
+				return preview.enabled
+
+			} else if ( preview.enabled && 'object' === typeof preview.enabled ) {
+				const form = $( '.fl-builder-settings:visible', window.parent.document )
+				const settings = FLBuilder._getSettings( form )
+
+				// Test each setting in the object
+				for( let name in preview.enabled ) {
+					const test = preview.enabled[name]
+
+					if ( 'object' === typeof test ) {
+
+						if ( 'nearest_value' in test ) {
+							const mode = FLBuilderResponsiveEditing._mode
+							const inherited = this.getInheritedSettingValue( name, mode, settings )
+
+							if ( 'string' === typeof test.nearest_value && test.nearest_value !== inherited ) {
+								return
+							} else if ( Array.isArray( test.nearest_value ) && ! test.nearest_value.includes( inherited ) ) {
+								return
+							}
+						}
+
+					} else if ( Array.isArray( preview.enabled[name] ) ) {
+						if ( ! preview.enabled[name].some( v => v === settings[name] ) ) {
+							return
+						}
+					} else if ( preview.enabled[name] !== settings[name] ) {
+						return
+					}
+				}
+			}
+
+			if ( Array.isArray( property ) ) {
+				for( let i in property ) {
+					this.updateCSSRule( selector, property[i], value + important, responsive );
+				}
+			} else {
+				this.updateCSSRule( selector, property, value + important, responsive );
+			}
+		},
+
+		/**
+		 * Find the nearest inherited value for a particular setting from a given breakpoint.
+		 */
+		getInheritedSettingValue: function( settingBaseName, currentBreakpoint, settings ) {
+			const isDefault = '' === currentBreakpoint || 'default' === currentBreakpoint
+			let name = isDefault ? settingBaseName : `${settingBaseName}_${currentBreakpoint}`
+
+			if ( undefined !== settings[name] && '' !== settings[name] ) {
+				return settings[name]
+			}
+
+			// Meant to be in reverse (most-to-least specific)
+			const current = 'default' === currentBreakpoint ? '' : currentBreakpoint
+			let breakpoints = [ 'responsive', 'medium', 'large', '' ]
+			let i = breakpoints.indexOf( current )
+			if ( -1 === i ) {
+				return null
+			}
+			breakpoints = breakpoints.slice(i)
+
+			for( let i in breakpoints ) {
+				const breakpoint = breakpoints[i]
+				name = '' === breakpoint ? settingBaseName : `${settingBaseName}_${breakpoint}`
+
+				if ( undefined !== settings[name] && '' !== settings[name] ) {
+					return settings[name]
+				}
+			}
+			return null
 		},
 
 		/* Border Field CSS Preview
@@ -2671,7 +3034,8 @@
 				responsive 	= input.closest( '.fl-field-responsive-setting' ).length ? true : false,
 				important 	= preview.important && '' !== value ? ' !important' : '';
 
-			if ( '' !== value && value.indexOf( 'rgb' ) < 0 ) {
+			// Add # to hex values if needed
+			if ( ! CSS.supports( 'color', value ) && CSS.supports( 'color', '#' + value ) ) {
 				value = '#' + value;
 			}
 
@@ -2705,6 +3069,11 @@
 				property = 'border-' + dimension.replace( '_', '-' ) + '-radius';
 			} else if ( 'border-width' === property ) {
 				property = 'border-' + dimension + '-width';
+			} else if ( 'gap' === property ) {
+				property = dimension + '-' + property;
+			} else if ( 'inset' === property ) {
+				property = dimension;
+				value = '' === value ? 'auto' : value;
 			} else {
 				property = property + '-' + dimension;
 			}
@@ -2742,7 +3111,13 @@
 				value = parseFloat( value ) + ( unit ? unit : 'px' );
 			} else if ( input.attr( 'placeholder' ) ) {
 				unit = this._getPreviewCSSUnit( preview, field, e );
-				value = parseFloat( input.attr( 'placeholder' ) ) + ( unit ? unit : 'px' );
+				placeholder = input.attr( 'placeholder' );
+				parsed = parseFloat( placeholder );
+				if ( isNaN( parsed ) ) {
+					value = placeholder; // Handle keywords such as auto
+				} else {
+					value = parsed + ( unit ? unit : 'px' );
+				}
 			}
 
 			return value;
@@ -2908,9 +3283,8 @@
 				if ( '' === spread ) {
 					spread = 0;
 				}
-				if ( color.indexOf( 'rgb' ) < 0 ) {
-					color = '#' + color;
-				}
+
+				color = FLBuilderPreview.formatColor( color )
 
 				value = horizontal + 'px ';
 				value += vertical + 'px ';
@@ -2994,7 +3368,7 @@
 				formatValue = window[preview.format_callback];
 
 			var fullSelector = this._getPreviewSelector( this.classes.node, preview.selector ),
-				element = $( fullSelector );
+				element = $( fullSelector, this.layoutDoc );
 
 			var callback = this._previewAttribute.bind( this, input, element, attrName, formatValue );
 
@@ -3067,7 +3441,7 @@
 		_previewAnimationField: function( preview, field, e )
 		{
 			var selector = this._getPreviewSelector( this.classes.node, preview.selector ),
-				element = $( selector ),
+				element = $( selector, this.layoutDoc ),
 				animation = field.find( '.fl-animation-field-style select' ),
 				duration = field.find( '.fl-animation-field-duration input' ),
 				options = animation[0].options;
@@ -3087,7 +3461,21 @@
 				element.data( 'animation-duration', duration.val() );
 			}
 
-			FLBuilderLayout._doModuleAnimation.apply( element );
+			FLBuilderLayoutModules._doModuleAnimation.apply( element );
+		},
+
+		_previewFieldObjectFit: function( preview, field, e ) {
+			const selector = this._getPreviewSelector( this.classes.node, preview.selector ),
+				  element = $( selector, this.layoutDoc ).closest('.fl-module').get(0),
+				  className = 'fl-fill-container',
+				  fit = field.find( '.fl-button-group-field input' ).val();
+
+			if ( '' === fit && element.classList.contains( className ) ) {
+				element.classList.remove( className )
+			}
+			if ( '' !== fit && ! element.classList.contains( className ) ) {
+				element.classList.add( className )
+			}
 		},
 
 		/**
@@ -3125,7 +3513,9 @@
 	 * @return {String}
 	 */
 	FLBuilderPreview.formatColor = function( value ) {
-		if ( '' !== value && ( value.indexOf( 'rgb' ) < 0 && value.indexOf( 'url' ) < 0 ) ) {
+
+		// Check if hex needs hash prepended
+		if ( ! CSS.supports( 'color', value ) && CSS.supports( 'color', '#' + value ) ) {
 			value = '#' + value;
 		}
 		return value;
@@ -3469,7 +3859,7 @@
 				}
 			} );
 			this.updateCSSRule( shapeSelector, 'transform', shapeTransforms.join(' ') );
-		}
+		},
 	}
 
 })(jQuery);

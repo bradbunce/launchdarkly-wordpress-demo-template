@@ -39,6 +39,14 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => ',',
 			'decimals'            => 2,
 		],
+		'ARS' => [
+			'name'                => esc_html__( 'Argentine Peso', 'wpforms-lite' ),
+			'symbol'              => '&#36;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => '.',
+			'decimal_separator'   => ',',
+			'decimals'            => 2,
+		],
 		'AUD' => [
 			'name'                => esc_html__( 'Australian Dollar', 'wpforms-lite' ),
 			'symbol'              => '&#36;',
@@ -55,6 +63,14 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => ',',
 			'decimals'            => 2,
 		],
+		'BGN' => [
+			'name'                => esc_html__( 'Bulgarian Lev', 'wpforms-lite' ),
+			'symbol'              => 'лв',
+			'symbol_pos'          => 'right',
+			'thousands_separator' => ' ',
+			'decimal_separator'   => ',',
+			'decimals'            => 2,
+		],
 		'CAD' => [
 			'name'                => esc_html__( 'Canadian Dollar', 'wpforms-lite' ),
 			'symbol'              => '&#36;',
@@ -62,6 +78,38 @@ function wpforms_get_currencies() {
 			'thousands_separator' => ',',
 			'decimal_separator'   => '.',
 			'decimals'            => 2,
+		],
+		'CRC' => [
+			'name'                => esc_html__( 'Costa Rican Colón', 'wpforms-lite' ),
+			'symbol'              => '&#8353;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'XAF' => [
+			'name'                => esc_html__( 'Central African CFA Franc', 'wpforms-lite' ),
+			'symbol'              => 'F.CFA ',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '',
+			'decimals'            => 0,
+		],
+		'CLP' => [
+			'name'                => esc_html__( 'Chilean Peso', 'wpforms-lite' ),
+			'symbol'              => '&#36;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => '.',
+			'decimal_separator'   => '',
+			'decimals'            => 0,
+		],
+		'COP' => [
+			'name'                => esc_html__( 'Colombian Peso', 'wpforms-lite' ),
+			'symbol'              => '&#36;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => '.',
+			'decimal_separator'   => '',
+			'decimals'            => 0,
 		],
 		'CZK' => [
 			'name'                => esc_html__( 'Czech Koruna', 'wpforms-lite' ),
@@ -77,6 +125,14 @@ function wpforms_get_currencies() {
 			'symbol_pos'          => 'right',
 			'thousands_separator' => '.',
 			'decimal_separator'   => ',',
+			'decimals'            => 2,
+		],
+		'GHS' => [
+			'name'                => esc_html__( 'Ghanaian Cedi', 'wpforms-lite' ),
+			'symbol'              => 'GH&#8373;&nbsp;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
 			'decimals'            => 2,
 		],
 		'HKD' => [
@@ -95,9 +151,33 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => ',',
 			'decimals'            => 2,
 		],
+		'INR' => [
+			'name'                => esc_html__( 'Indian Rupee', 'wpforms-lite' ),
+			'symbol'              => '&#8377;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
 		'ILS' => [
 			'name'                => esc_html__( 'Israeli New Sheqel', 'wpforms-lite' ),
 			'symbol'              => '&#8362;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'JPY' => [
+			'name'                => esc_html__( 'Japanese Yen', 'wpforms-lite' ),
+			'symbol'              => '&#165;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '',
+			'decimals'            => 0,
+		],
+		'KES' => [
+			'name'                => esc_html__( 'Kenyan Shilling', 'wpforms-lite' ),
+			'symbol'              => 'Ksh&nbsp;',
 			'symbol_pos'          => 'left',
 			'thousands_separator' => ',',
 			'decimal_separator'   => '.',
@@ -119,6 +199,14 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => '.',
 			'decimals'            => 2,
 		],
+		'NGN' => [
+			'name'                => esc_html__( 'Nigerian Naira', 'wpforms-lite' ),
+			'symbol'              => '&#8358;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
 		'NOK' => [
 			'name'                => esc_html__( 'Norwegian Krone', 'wpforms-lite' ),
 			'symbol'              => 'Kr',
@@ -130,6 +218,14 @@ function wpforms_get_currencies() {
 		'NZD' => [
 			'name'                => esc_html__( 'New Zealand Dollar', 'wpforms-lite' ),
 			'symbol'              => '&#36;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'PEN' => [
+			'name'                => esc_html__( 'Peruvian Sol', 'wpforms-lite' ),
+			'symbol'              => 'S/',
 			'symbol_pos'          => 'left',
 			'thousands_separator' => ',',
 			'decimal_separator'   => '.',
@@ -151,11 +247,27 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => ',',
 			'decimals'            => 2,
 		],
+		'RON' => [
+			'name'                => esc_html__( 'Romanian Leu', 'wpforms-lite' ),
+			'symbol'              => 'lei',
+			'symbol_pos'          => 'right',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
 		'RUB' => [
 			'name'                => esc_html__( 'Russian Ruble', 'wpforms-lite' ),
 			'symbol'              => 'pyб',
 			'symbol_pos'          => 'right',
 			'thousands_separator' => ' ',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'SAR' => [
+			'name'                => esc_html__( 'Saudi Arabian Riyal', 'wpforms-lite' ),
+			'symbol'              => '&#65020;',
+			'symbol_pos'          => 'right',
+			'thousands_separator' => ',',
 			'decimal_separator'   => '.',
 			'decimals'            => 2,
 		],
@@ -167,9 +279,33 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => '.',
 			'decimals'            => 2,
 		],
+		'RSD' => [
+			'name'                => esc_html__( 'Serbian Dinar', 'wpforms-lite' ),
+			'symbol'              => 'din. ',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
 		'ZAR' => [
 			'name'                => esc_html__( 'South African Rand', 'wpforms-lite' ),
 			'symbol'              => 'R',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'KRW' => [
+			'name'                => esc_html__( 'South Korean Won', 'wpforms-lite' ),
+			'symbol'              => '&#8361;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '',
+			'decimals'            => 0,
+		],
+		'LKR' => [
+			'name'                => esc_html__( 'Sri Lankan Rupee', 'wpforms-lite' ),
+			'symbol'              => 'Rs ',
 			'symbol_pos'          => 'left',
 			'thousands_separator' => ',',
 			'decimal_separator'   => '.',
@@ -207,6 +343,30 @@ function wpforms_get_currencies() {
 			'decimal_separator'   => '.',
 			'decimals'            => 2,
 		],
+		'TRY' => [
+			'name'                => esc_html__( 'Turkish Lira', 'wpforms-lite' ),
+			'symbol'              => '&#8378;',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'AED' => [
+			'name'                => esc_html__( 'United Arab Emirates Dirham', 'wpforms-lite' ),
+			'symbol'              => '&#1583;.&#1573;',
+			'symbol_pos'          => 'right',
+			'thousands_separator' => ',',
+			'decimal_separator'   => '.',
+			'decimals'            => 2,
+		],
+		'UYU' => [
+			'name'                => esc_html__( 'Uruguayan Peso', 'wpforms-lite' ),
+			'symbol'              => '$U',
+			'symbol_pos'          => 'left',
+			'thousands_separator' => '.',
+			'decimal_separator'   => ',',
+			'decimals'            => 2,
+		],
 	];
 
 	/**
@@ -231,15 +391,31 @@ function wpforms_get_currencies() {
  *
  * @return string $amount
  */
-function wpforms_sanitize_amount( $amount, $currency = '' ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+function wpforms_sanitize_amount( $amount, $currency = '' ) {
 
 	if ( empty( $currency ) ) {
 		$currency = wpforms_get_currency();
 	}
+
+	$raw_amount    = $amount;
 	$currency      = strtoupper( $currency );
 	$currencies    = wpforms_get_currencies();
-	$thousands_sep = isset( $currencies[ $currency ]['thousands_separator'] ) ? $currencies[ $currency ]['thousands_separator'] : ',';
-	$decimal_sep   = isset( $currencies[ $currency ]['decimal_separator'] ) ? $currencies[ $currency ]['decimal_separator'] : '.';
+	$thousands_sep = $currencies[ $currency ]['thousands_separator'] ?? ',';
+	$decimal_sep   = $currencies[ $currency ]['decimal_separator'] ?? '.';
+
+	/**
+	 * Filter the raw price amount before sanitization.
+	 *
+	 * @since 1.8.9.4
+	 *
+	 * @param string $amount        Raw price amount.
+	 * @param string $currency      Currency ISO code (USD, EUR, etc).
+	 * @param string $thousands_sep Thousands separator.
+	 * @param string $decimal_sep   Decimal separator.
+	 *
+	 * @return string
+	 */
+	$amount = (string) apply_filters( 'wpforms_sanitize_amount_before', $amount, $currency, $thousands_sep, $decimal_sep );
 
 	// Sanitize the amount.
 	if ( $decimal_sep === ',' && strpos( $amount, $decimal_sep ) !== false ) {
@@ -253,31 +429,51 @@ function wpforms_sanitize_amount( $amount, $currency = '' ) { // phpcs:ignore Ge
 		$amount = str_replace( $thousands_sep, '', $amount );
 	}
 
+	// Remove current symbol.
+	$amount = str_replace( $currencies[ $currency ]['symbol'], '', $amount );
 	/**
 	 * Remove any characters that are not a digit, a decimal point, or a minus sign.
 	 *
-	 * E is exponent notation. Float number can be written in the form 2E-13, which means 2 * 10^-13.
+	 * E is an exponent notation. Float number can be written in the form 2E-13, which means 2 * 10^-13.
 	 * 0-9 is digits.
 	 * . is decimal point.
 	 * - is minus sign.
 	 */
-	$amount = (string) preg_replace( '/[^E0-9.-]/', '', $amount );
+	$sanitized_amount = (string) preg_replace( '/[^E0-9.-]/', '', $amount );
 
 	/**
 	 * Set correct currency decimals.
 	 *
 	 * @since 1.6.6
 	 *
-	 * @param int     $decimals Default number of decimals.
-	 * @param string  $amount   Price amount.
+	 * @param int     $decimals         Default number of decimals.
+	 * @param string  $sanitized_amount Price amount.
 	 */
 	$decimals = (int) apply_filters(
 		'wpforms_sanitize_amount_decimals',
 		wpforms_get_currency_decimals( $currency ),
-		$amount
+		$sanitized_amount
 	);
 
-	return number_format( (float) $amount, $decimals, '.', '' );
+	/**
+	 * Filter the sanitized amount.
+	 *
+	 * @since 1.8.9.4
+	 *
+	 * @param string $sanitized_amount Sanitized price amount.
+	 * @param string $raw_amount       Raw price amount.
+	 * @param string $currency         Currency ISO code (USD, EUR, etc).
+	 * @param int    $decimals         Number of decimals.
+	 *
+	 * @return string
+	 */
+	return (string) apply_filters(
+		'wpforms_sanitize_amount',
+		number_format( (float) $sanitized_amount, $decimals, '.', '' ),
+		$raw_amount,
+		$currency,
+		$decimals
+	);
 }
 
 /**
@@ -291,7 +487,7 @@ function wpforms_sanitize_amount( $amount, $currency = '' ) { // phpcs:ignore Ge
  *
  * @return string $amount Newly formatted amount or Price Not Available
  */
-function wpforms_format_amount( $amount, $symbol = false, $currency = '' ) { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
+function wpforms_format_amount( $amount, $symbol = false, $currency = '' ) {
 
 	if ( empty( $currency ) ) {
 		$currency = wpforms_get_currency();
@@ -348,7 +544,7 @@ function wpforms_format_amount( $amount, $symbol = false, $currency = '' ) { // 
 		if ( $currencies[ $currency ]['symbol_pos'] === 'right' ) {
 			$number .= $symbol_padding . $currencies[ $currency ]['symbol'];
 		} else {
-			$number = $currencies[ $currency ]['symbol'] . $symbol_padding . $number;
+			$number = $currencies[ $currency ]['symbol'] . $number;
 		}
 	}
 
@@ -414,6 +610,47 @@ function wpforms_get_currency() {
 		isset( $currencies[ $currency ] ) ? $currency : 'USD',
 		$currencies
 	);
+}
+
+/**
+ * Get the currency the form's payment amounts were saved in.
+ *
+ * @since 2.0.3
+ *
+ * @param array $form_data Form data and settings.
+ *
+ * @return string Currency ISO code.
+ */
+function wpforms_get_form_currency( array $form_data ): string {
+
+	$currencies = wpforms_get_currencies();
+	$currency   = isset( $form_data['settings']['form_currency'] ) ? strtoupper( (string) $form_data['settings']['form_currency'] ) : '';
+
+	if ( $currency !== '' && isset( $currencies[ $currency ] ) ) {
+		return $currency;
+	}
+
+	$legacy_currency = strtoupper( (string) get_option( 'wpforms_legacy_form_currency', '' ) );
+
+	return isset( $currencies[ $legacy_currency ] ) ? $legacy_currency : wpforms_get_currency();
+}
+
+/**
+ * Sanitize an amount stored in the form data, e.g. a payment field price or choice value.
+ *
+ * Unlike a submitted amount, a stored one is not in the current currency's format but in the
+ * format of the currency the form was saved in, so it is parsed with that currency.
+ *
+ * @since 2.0.3
+ *
+ * @param mixed $amount    Stored amount, cast to a string.
+ * @param array $form_data Form data and settings.
+ *
+ * @return string Sanitized amount with a dot as the decimal separator.
+ */
+function wpforms_sanitize_form_amount( $amount, array $form_data ): string {
+
+	return (string) wpforms_sanitize_amount( (string) $amount, wpforms_get_form_currency( $form_data ) );
 }
 
 /**
@@ -535,10 +772,22 @@ function wpforms_get_total_payment( $fields ) {
 	}
 
 	foreach ( $fields as $field ) {
-		if ( ! empty( $field['amount'] ) ) {
-			$amount = wpforms_sanitize_amount( $field['amount'] );
-			$total += $amount;
+		// Skip the field hidden by conditional logic.
+		if ( isset( $field['visible'] ) && $field['visible'] === false ) {
+			continue;
 		}
+
+		if ( empty( $field['amount'] ) ) {
+			continue;
+		}
+
+		$amount = wpforms_sanitize_amount( $field['amount'] );
+
+		if ( ! empty( $field['quantity'] ) ) {
+			$amount *= (int) $field['quantity'];
+		}
+
+		$total += $amount;
 	}
 
 	$total = max( 0, $total );
@@ -568,12 +817,112 @@ function wpforms_get_payment_items( $fields = [] ) {
 			empty( $field['type'] ) ||
 			empty( $field['amount'] ) ||
 			! in_array( $field['type'], $payment_fields, true ) ||
-			empty( wpforms_sanitize_amount( $field['amount'] ) )
+			empty( wpforms_sanitize_amount( $field['amount'] ) ) ||
+			wpforms_payment_is_zero_quantity( $field )
 		) {
-			// Remove all non-payment fields as well as payment fields with no amount.
+			// Remove all non-payment fields as well as payment fields with no amount or empty quantity.
 			unset( $fields[ $id ] );
 		}
 	}
 
 	return $fields;
+}
+
+/**
+ * Determine if field has quantity enabled.
+ *
+ * @since 1.8.7
+ *
+ * @param array $field     Field data.
+ * @param array $form_data Form data.
+ *
+ * @return bool
+ */
+function wpforms_payment_has_quantity( array $field, array $form_data ): bool {
+
+	if ( ! isset( $field['id'] ) ) {
+		return false;
+	}
+
+	if ( isset( $field['quantity'] ) ) {
+		return true;
+	}
+
+	$field_settings = $form_data['fields'][ $field['id'] ] ?? [];
+
+	if ( empty( $field_settings['enable_quantity'] ) ) {
+		return false;
+	}
+
+	// Quantity is available only for `single` format of the Single payment field.
+	if ( $field_settings['type'] === 'payment-single' && $field_settings['format'] !== 'single' ) {
+		return false;
+	}
+
+	// Otherwise return true.
+	// It covers the Dropdown Items field (and others where the quantity will be supported).
+	return true;
+}
+
+/**
+ * Determine whether a payment field was submitted with a quantity of 0.
+ *
+ * Only payment fields with quantity enabled carry the `quantity` key, so a field without it is never a zero-quantity item.
+ *
+ * @since 2.0.5
+ *
+ * @param array $field Entry field data.
+ *
+ * @return bool
+ */
+function wpforms_payment_is_zero_quantity( array $field ): bool {
+
+	return isset( $field['quantity'] ) && ! $field['quantity'];
+}
+
+/**
+ * Formatted payment field value with quantity.
+ *
+ * @since 1.8.7
+ *
+ * @param array $field Field data.
+ *
+ * @return string
+ */
+function wpforms_payment_format_quantity( array $field ): string {
+
+	if ( empty( $field['value'] ) ) {
+		return '';
+	}
+
+	return sprintf( /* translators: %1$s - payment amount; %2$d - payment quantity. */
+		esc_html__( '%1$s &times; %2$d', 'wpforms-lite' ),
+		$field['value'],
+		$field['quantity'] ?? 1
+	);
+}
+
+/**
+ * Get the multiplier for a given currency based on its decimal places.
+ *
+ * This function returns a scaling factor used to convert between
+ * the smallest currency unit (e.g., cents for USD) and the standard
+ * representation.
+ * For example,
+ * - USD (2 decimal places) → returns 100
+ * - JPY (0 decimal places) → returns 1
+ *
+ * @since 1.9.5
+ *
+ * @param string $currency Currency.
+ *
+ * @return int
+ */
+function wpforms_get_currency_multiplier( string $currency = '' ): int {
+
+	if ( ! $currency ) {
+		$currency = wpforms_get_currency();
+	}
+
+	return (int) str_pad( 1, wpforms_get_currency_decimals( strtolower( $currency ) ) + 1, 0, STR_PAD_RIGHT );
 }
