@@ -3,8 +3,6 @@
  * Astra Theme Customizer Configuration Builder.
  *
  * @package     astra-builder
- * @author      Astra
- * @copyright   Copyright (c) 2020, Astra
  * @link        https://wpastra.com/
  * @since       3.0.0
  */
@@ -20,16 +18,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @since 3.0.0
  */
 class Astra_Html_Component_Configs {
-
 	/**
 	 * Register Builder Customizer Configurations.
 	 *
-	 * @param Array  $configurations Configurations.
+	 * @param array  $configurations Configurations.
 	 * @param string $builder_type Builder Type.
 	 * @param string $section Section.
 	 *
 	 * @since 3.0.0
-	 * @return Array Astra Customizer Configurations with updated configurations.
+	 * @return array $configurations Astra Customizer Configurations with updated configurations.
 	 */
 	public static function register_configuration( $configurations, $builder_type = 'header', $section = 'section-hb-html-' ) {
 
@@ -79,23 +76,24 @@ class Astra_Html_Component_Configs {
 				 * Option: Html Editor.
 				 */
 				array(
-					'name'        => ASTRA_THEME_SETTINGS . '[' . $builder_type . '-html-' . $index . ']',
-					'type'        => 'control',
-					'control'     => 'ast-html-editor',
-					'section'     => $_section,
-					'transport'   => 'postMessage',
-					'priority'    => 4,
-					'default'     => astra_get_option( $builder_type . '-html-' . $index ),
-					'input_attrs' => array(
+					'name'              => ASTRA_THEME_SETTINGS . '[' . $builder_type . '-html-' . $index . ']',
+					'type'              => 'control',
+					'control'           => 'ast-html-editor',
+					'section'           => $_section,
+					'transport'         => 'postMessage',
+					'priority'          => 4,
+					'default'           => astra_get_option( $builder_type . '-html-' . $index ),
+					'input_attrs'       => array(
 						'id' => $builder_type . '-html-' . $index,
 					),
-					'partial'     => array(
+					'partial'           => array(
 						'selector'         => '.ast-' . $builder_type . '-html-' . $index,
 						'render_callback'  => array( $class_obj, $builder_type . '_html_' . $index ),
 						'fallback_refresh' => false,
 					),
-					'context'     => Astra_Builder_Helper::$general_tab,
-					'divider'     => array( 'ast_class' => 'ast-section-spacing' ),
+					'context'           => Astra_Builder_Helper::$general_tab,
+					'divider'           => array( 'ast_class' => 'ast-section-spacing' ),
+					'sanitize_callback' => array( 'Astra_Customizer_Sanitizes', 'sanitize_html_widget' ),
 				),
 
 				/**
@@ -179,7 +177,7 @@ class Astra_Html_Component_Configs {
 					'priority' => 109,
 					'settings' => array(),
 					'context'  => Astra_Builder_Helper::$design_tab,
-					'divider'  => array( 'ast_class' => 'ast-section-spacing' ),
+					'divider'  => array( 'ast_class' => 'ast-top-section-divider' ),
 				),
 
 				/**
@@ -235,10 +233,8 @@ class Astra_Html_Component_Configs {
 			$html_config[] = $_configs;
 		}
 
-		$html_config    = call_user_func_array( 'array_merge', $html_config + array( array() ) );
-		$configurations = array_merge( $configurations, $html_config );
-
-		return $configurations;
+		$html_config = call_user_func_array( 'array_merge', $html_config + array( array() ) );
+		return array_merge( $configurations, $html_config );
 	}
 }
 

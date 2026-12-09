@@ -1,18 +1,18 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var $hostDBVersion string */
-/* @var $sourceDBVersion string */
-/* @var $dbsOfSameType string */
-/* @var $hostDBEngine string */
-/* @var $sourceDBEngine string */
+/**
+ * Variables
+ *
+ * @var string $hostDBVersion
+ * @var string $sourceDBVersion
+ * @var string $dbsOfSameType
+ * @var string $hostDBEngine
+ * @var string $sourceDBEngine
+ */
 ?>
 <div class="sub-title">STATUS</div>
 <p>

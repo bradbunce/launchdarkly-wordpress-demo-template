@@ -30,10 +30,14 @@ final class FLBuilderShortcodes {
 		$builder_active = FLBuilderModel::is_builder_active();
 		$post_type      = isset( $attrs['type'] ) ? $attrs['type'] : get_post_types();
 		$site_id        = isset( $attrs['site'] ) ? absint( $attrs['site'] ) : null;
-		$inline_assets  = apply_filters( 'fl_builder_render_assets_inline', false );
-		$args           = array(
+		/**
+		 * Whether to render layout CSS and JS assets inline within shortcode output.
+		 */
+		$inline_assets = apply_filters( 'fl_builder_render_assets_inline', false );
+		$args          = array(
 			'post_type'      => $post_type,
 			'posts_per_page' => -1,
+			'has_password'   => false,
 		);
 
 		// Build the args array.
@@ -54,6 +58,13 @@ final class FLBuilderShortcodes {
 			return;
 		}
 
+		/**
+		 * @see fl_builder_insert_layout_args
+		 */
+		$args = apply_filters( 'fl_builder_insert_layout_args', $args, $attrs );
+		/**
+		 * @see fl_builder_insert_layout_render
+		 */
 		$render = apply_filters( 'fl_builder_insert_layout_render', true, $attrs, $args );
 
 		if ( ! $render ) {
@@ -87,12 +98,16 @@ final class FLBuilderShortcodes {
 	 * @since 2.4.2
 	 */
 	static public function safe_shortcode( $atts, $content ) {
+		$atts = shortcode_atts( array(
+			'msg' => __( 'Content not rendered while builder is active', 'fl-builder' ),
+		), $atts, 'fl-safe' );
+
 		if ( $content ) {
 			if ( ! FLBuilderModel::is_builder_active() ) {
 				return do_shortcode( $content );
 			} else {
 				$refresh = '<script>jQuery(function(){window.FLBuilderConfig.shouldRefreshOnPublish=true;});</script>';
-				return __( 'Content not rendered while builder is active', 'fl-builder' ) . $refresh;
+				return esc_html( $atts['msg'] ) . $refresh;
 			}
 		}
 	}

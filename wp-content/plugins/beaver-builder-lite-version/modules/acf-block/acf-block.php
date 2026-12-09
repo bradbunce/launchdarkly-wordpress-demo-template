@@ -7,14 +7,17 @@ class FLACFBlockModule extends FLBuilderModule {
 	 */
 	public function __construct() {
 		parent::__construct( array(
-			'name'            => __( 'ACF Block', 'fl-builder' ),
-			'description'     => __( 'Display an ACF block.', 'fl-builder' ),
-			'group'           => __( 'ACF Blocks', 'fl-builder' ),
-			'category'        => __( 'ACF Blocks', 'fl-builder' ),
-			'icon'            => 'layout.svg',
-			'editor_export'   => true,
-			'partial_refresh' => true,
-			'enabled'         => false, // We use aliases instead.
+			'name'               => __( 'ACF Block', 'fl-builder' ),
+			'description'        => __( 'Display an ACF block.', 'fl-builder' ),
+			'group'              => __( 'ACF Blocks', 'fl-builder' ),
+			'category'           => __( 'ACF Blocks', 'fl-builder' ),
+			'icon'               => 'layout.svg',
+			'editor_export'      => true,
+			'partial_refresh'    => true,
+			'enabled'            => false, // We use aliases instead.
+			// Renders arbitrary block output that can contain untrusted user
+			// data; do not run its shortcodes through the layout pass.
+			'renders_shortcodes' => false,
 		) );
 	}
 
@@ -39,6 +42,9 @@ class FLACFBlockModule extends FLBuilderModule {
 	 * @return bool
 	 */
 	static public function is_disabled() {
+		/**
+		 * Whether ACF block support is disabled in the builder.
+		 */
 		return apply_filters( 'fl_disable_acf_blocks', false );
 	}
 
@@ -140,6 +146,7 @@ class FLACFBlockModule extends FLBuilderModule {
 	 * @return string
 	 */
 	static public function get_block_data( $id, $settings ) {
+		$id = ! $id ? '' : $id;
 		$id = acf_ensure_block_id_prefix( $id );
 
 		$context = array(
@@ -164,6 +171,25 @@ class FLACFBlockModule extends FLBuilderModule {
 		}
 
 		return acf_prepare_block( $block );
+	}
+
+	/**
+	 * Enqueue block scripts and styles manually (since WordPress 6.9).
+	 *
+	 * @param array $block_data The node ID to use for this block.
+	 * @return null
+	 */
+	static public function enqueue( $block_data ) {
+		if ( isset( $block_data['style_handles'] ) && is_array( $block_data['style_handles'] ) ) {
+			foreach ( $block_data['style_handles'] as $handle ) {
+				wp_enqueue_style( $handle );
+			}
+		}
+		if ( isset( $block_data['script_handles'] ) && is_array( $block_data['script_handles'] ) ) {
+			foreach ( $block_data['script_handles'] as $handle ) {
+				wp_enqueue_script( $handle );
+			}
+		}
 	}
 }
 

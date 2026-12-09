@@ -2,13 +2,13 @@
 .fl-node-<?php echo $col->node; ?> {
 	color: <?php echo FLBuilderColor::hex_or_rgb( $col->settings->text_color ); ?>;
 }
-.fl-builder-content .fl-node-<?php echo $col->node; ?> *:not(span):not(input):not(textarea):not(select):not(a):not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.fl-menu-mobile-toggle) {
-	color: <?php echo FLBuilderColor::hex_or_rgb( $col->settings->text_color ); ?>;
+:where(.fl-builder-content .fl-node-<?php echo $col->node; ?> *:not(span):not(input):not(textarea):not(select):not(a):not(.fl-menu-mobile-toggle)) {
+	color: inherit;
 }
 <?php endif; ?>
 
 <?php if ( ! empty( $col->settings->link_color ) ) : // Link Color ?>
-.fl-builder-content .fl-node-<?php echo $col->node; ?> a {
+.fl-builder-content .fl-node-<?php echo $col->node; ?> :where(.fl-col-content) a {
 	color: <?php echo FLBuilderColor::hex_or_rgb( $col->settings->link_color ); ?>;
 }
 <?php elseif ( ! empty( $col->settings->text_color ) ) : ?>
@@ -18,7 +18,7 @@
 <?php endif; ?>
 
 <?php if ( ! empty( $col->settings->hover_color ) ) : // Link Hover Color ?>
-.fl-builder-content .fl-node-<?php echo $col->node; ?> a:hover {
+.fl-builder-content .fl-node-<?php echo $col->node; ?> :where(.fl-col-content) a:hover {
 	color: <?php echo FLBuilderColor::hex_or_rgb( $col->settings->hover_color ); ?>;
 }
 <?php elseif ( ! empty( $col->settings->text_color ) ) : ?>
@@ -68,7 +68,7 @@ $reverse_stack      = explode( ',', $col->settings->responsive_order );
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id",
 	'props'    => array(
-		'width' => "{$settings->size}%",
+		'width' => empty( $settings->size ) ? FLBuilderUtils::get_empty_column_width() : "{$settings->size}%",
 	),
 ) );
 
@@ -137,7 +137,7 @@ FLBuilderCSS::rule( array(
 
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-col-content",
-	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_medium ) && ! empty( array_filter( $settings->bg_gradient_medium['colors'] ) ),
+	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_medium ) && isset( $settings->bg_gradient_medium['colors'] ) && is_array( $settings->bg_gradient_medium['colors'] ) && ! empty( array_filter( $settings->bg_gradient_medium['colors'] ) ),
 	'media'    => 'medium',
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_medium ),
@@ -146,7 +146,7 @@ FLBuilderCSS::rule( array(
 
 FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-col-content",
-	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_responsive ) && ! empty( array_filter( $settings->bg_gradient_responsive['colors'] ) ),
+	'enabled'  => 'gradient' === $settings->bg_type && ! empty( $settings->bg_gradient_responsive ) && isset( $settings->bg_gradient_responsive['colors'] ) && is_array( $settings->bg_gradient_responsive['colors'] ) && ! empty( array_filter( $settings->bg_gradient_responsive['colors'] ) ),
 	'media'    => 'responsive',
 	'props'    => array(
 		'background-image' => FLBuilderColor::gradient( $settings->bg_gradient_responsive ),
@@ -158,7 +158,7 @@ FLBuilderCSS::rule( array(
 	'selector' => ".fl-node-$id > .fl-col-content:after",
 	'enabled'  => 'none' !== $settings->bg_overlay_type && in_array( $settings->bg_type, array( 'photo' ) ),
 	'props'    => array(
-		'background-color' => 'color' === $settings->bg_overlay_type ? $settings->bg_overlay_color : '',
+		'background-color' => 'color' === $settings->bg_overlay_type ? FLBuilderColor::hex_or_rgb( $settings->bg_overlay_color ) : '',
 		'background-image' => 'gradient' === $settings->bg_overlay_type ? FLBuilderColor::gradient( $settings->bg_overlay_gradient ) : '',
 	),
 ) );

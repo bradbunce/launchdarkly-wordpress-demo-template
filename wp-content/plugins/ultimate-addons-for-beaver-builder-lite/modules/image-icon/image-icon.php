@@ -5,6 +5,20 @@
  *  @package UABB Image Icon Module
  */
 
+if ( ! defined( 'FL_BUILDER_DEMO_URL' ) ) {
+	define( 'FL_BUILDER_DEMO_URL', '' );
+}
+
+if ( ! defined( 'FL_BUILDER_OLD_DEMO_URL' ) ) {
+	define( 'FL_BUILDER_OLD_DEMO_URL', '' );
+}
+
+if ( ! defined( 'FL_BUILDER_DEMO_CACHE_URL' ) ) {
+	define( 'FL_BUILDER_DEMO_CACHE_URL', '' );
+}
+
+
+
 /**
  * Function that initializes Image Icon Module
  *
@@ -15,17 +29,15 @@ class ImageIconModule extends FLBuilderModule {
 	/**
 	 * Variable for Image Icon module
 	 *
-	 * @property $data
-	 * @var $data
+	 * @var mixed|null
 	 */
 	public $data = null;
 
 	/**
 	 * Variable for Image Icon module
 	 *
-	 * @property $_editor
 	 * @protected
-	 * @var $_editor
+	 * @var mixed|null
 	 */
 	protected $_editor = null;
 
@@ -40,7 +52,7 @@ class ImageIconModule extends FLBuilderModule {
 				'name'        => __( 'Image / Icon', 'uabb' ),
 				'description' => __( 'Image / Icon with effect', 'uabb' ),
 				'category'    => BB_Ultimate_Addon_Helper::module_cat( BB_Ultimate_Addon_Helper::$basic_modules ),
-				'group'       => UABB_CAT,
+				'group'       => defined( 'UABB_CAT' ) ? UABB_CAT : '',
 				'dir'         => BB_ULTIMATE_ADDON_DIR . 'modules/image-icon/',
 				'url'         => BB_ULTIMATE_ADDON_URL . 'modules/image-icon/',
 				'icon'        => 'format-image.svg',
@@ -56,6 +68,7 @@ class ImageIconModule extends FLBuilderModule {
 	 *
 	 * @method update
 	 * @param object $settings {object}.
+	 * @return object
 	 */
 	public function update( $settings ) {
 		// Make sure we have a photo_src property.
@@ -80,12 +93,13 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function to delete the path if not required
 	 *
 	 * @method delete
+	 * @return void
 	 */
 	public function delete() {
 		$cropped_path = $this->_get_cropped_path();
 
 		if ( file_exists( $cropped_path['path'] ) ) {
-			unlink( $cropped_path['path'] );
+			unlink( $cropped_path['path'] ); //phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
 	}
 
@@ -93,13 +107,14 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function for cropping the image
 	 *
 	 * @method crop
+	 * @return string|false
 	 */
 	public function crop() {
 		// Delete an existing crop if it exists.
 		$this->delete();
 
 		// Do a crop.
-		if ( ! empty( $this->settings->image_style ) && 'simple' != $this->settings->image_style && 'custom' != $this->settings->image_style ) {
+		if ( ! empty( $this->settings->image_style ) && 'simple' !== $this->settings->image_style && 'custom' !== $this->settings->image_style ) {
 
 			$editor = $this->_get_editor();
 
@@ -112,11 +127,15 @@ class ImageIconModule extends FLBuilderModule {
 			$new_width    = $size['width'];
 			$new_height   = $size['height'];
 
+			// Initialize crop ratios to prevent undefined variables.
+			$ratio_1 = 1;
+			$ratio_2 = 1;
+
 			// Get the crop ratios.
-			if ( 'circle' == $this->settings->image_style ) {
+			if ( 'circle' === $this->settings->image_style ) {
 				$ratio_1 = 1;
 				$ratio_2 = 1;
-			} elseif ( 'square' == $this->settings->image_style ) {
+			} elseif ( 'square' === $this->settings->image_style ) {
 				$ratio_1 = 1;
 				$ratio_2 = 1;
 			}
@@ -148,12 +167,13 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function that gets the data for the Image Icon module.
 	 *
 	 * @method get_data
+	 * @return object
 	 */
 	public function get_data() {
 		if ( ! $this->data ) {
 
 			// Photo source is set to "url".
-			if ( 'url' == $this->settings->photo_source ) {
+			if ( 'url' === $this->settings->photo_source ) {
 				$this->data                = new stdClass();
 				$this->data->url           = $this->settings->photo_url;
 				$this->settings->photo_src = $this->settings->photo_url;
@@ -176,11 +196,12 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function that gets classes for the Photo image
 	 *
 	 * @method get_classes
+	 * @return string
 	 */
 	public function get_classes() {
 		$classes = array( 'uabb-photo-img' );
 
-		if ( 'library' == $this->settings->photo_source ) {
+		if ( 'library' === $this->settings->photo_source ) {
 
 			if ( ! empty( $this->settings->photo ) ) {
 
@@ -193,7 +214,7 @@ class ImageIconModule extends FLBuilderModule {
 
 						foreach ( $data->sizes as $key => $size ) {
 
-							if ( $size->url == $this->settings->photo_src ) {
+							if ( $size->url === $this->settings->photo_src ) {
 								$classes[] = 'size-' . $key;
 								break;
 							}
@@ -205,11 +226,11 @@ class ImageIconModule extends FLBuilderModule {
 
 		return implode( ' ', $classes );
 	}
-
 	/**
 	 * Function that gets the src for the Uncropped Image URL
 	 *
 	 * @method get_src
+	 * @return string|null
 	 */
 	public function get_src() {
 		$src = $this->_get_uncropped_url();
@@ -244,19 +265,22 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function that gets the alternate value of the Image
 	 *
 	 * @method get_alt
+	 * @return string|null
 	 */
 	public function get_alt() {
 		$photo = $this->get_data();
 
 		if ( ! empty( $photo->alt ) ) {
-			return htmlspecialchars( $photo->alt );
+			return htmlspecialchars( $photo->alt, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->description ) ) {
-			return htmlspecialchars( $photo->description );
+			return htmlspecialchars( $photo->description, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->caption ) ) {
-			return htmlspecialchars( $photo->caption );
+			return htmlspecialchars( $photo->caption, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		} elseif ( ! empty( $photo->title ) ) {
-			return htmlspecialchars( $photo->title );
+			return htmlspecialchars( $photo->title, ENT_QUOTES, 'UTF-8' );  // Added 'UTF-8' encoding.
 		}
+
+		return null;
 	}
 
 	/**
@@ -264,11 +288,12 @@ class ImageIconModule extends FLBuilderModule {
 	 *
 	 * @method _has_source
 	 * @protected
+	 * @return boolean
 	 */
 	protected function _has_source() {
-		if ( 'url' == $this->settings->photo_source && ! empty( $this->settings->photo_url ) ) {
+		if ( 'url' === $this->settings->photo_source && ! empty( $this->settings->photo_url ) ) {
 			return true;
-		} elseif ( 'library' == $this->settings->photo_source && ! empty( $this->settings->photo_src ) ) {
+		} elseif ( 'library' === $this->settings->photo_source && ! empty( $this->settings->photo_src ) ) {
 			return true;
 		}
 
@@ -301,6 +326,7 @@ class ImageIconModule extends FLBuilderModule {
 	 * Function that gets the cropped path
 	 *
 	 * @method _get_cropped_path
+	 * @return array
 	 * @protected
 	 */
 	protected function _get_cropped_path() {
@@ -336,10 +362,11 @@ class ImageIconModule extends FLBuilderModule {
 	 * Functions that gets the uncropped URL of the Image
 	 *
 	 * @method _get_uncropped_url
+	 * @return string
 	 * @protected
 	 */
 	protected function _get_uncropped_url() {
-		if ( 'url' == $this->settings->photo_source ) {
+		if ( 'url' === $this->settings->photo_source ) {
 			$url = $this->settings->photo_url;
 		} elseif ( ! empty( $this->settings->photo_src ) ) {
 			$url = $this->settings->photo_src;
@@ -353,8 +380,8 @@ class ImageIconModule extends FLBuilderModule {
 	/**
 	 * Functions that gets the cropped demo URL
 	 *
-	 * @method _get_cropped_demo_url
 	 * @protected
+	 * @return string
 	 */
 	protected function _get_cropped_demo_url() {
 		$info = $this->_get_cropped_path();
@@ -375,7 +402,7 @@ class ImageIconModule extends FLBuilderModule {
 		$page_migrated           = UABB_Lite_Compatibility::check_old_page_migration();
 		$stable_version_new_page = UABB_Lite_Compatibility::check_stable_version_new_page();
 
-		if ( $version_bb_check && ( 'yes' == $page_migrated || 'yes' == $stable_version_new_page ) ) {
+		if ( $version_bb_check && ( 'yes' === $page_migrated || 'yes' === $stable_version_new_page ) ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'icon_bg_color_opc', 'icon_bg_color' );
@@ -383,7 +410,7 @@ class ImageIconModule extends FLBuilderModule {
 			$helper->handle_opacity_inputs( $settings, 'img_bg_color_opc', 'img_bg_color' );
 			$helper->handle_opacity_inputs( $settings, 'img_bg_hover_color_opc', 'img_bg_hover_color' );
 
-		} elseif ( $version_bb_check && 'yes' != $page_migrated ) {
+		} elseif ( $version_bb_check && 'yes' !== $page_migrated ) {
 
 			// Handle opacity fields.
 			$helper->handle_opacity_inputs( $settings, 'icon_bg_color_opc', 'icon_bg_color' );

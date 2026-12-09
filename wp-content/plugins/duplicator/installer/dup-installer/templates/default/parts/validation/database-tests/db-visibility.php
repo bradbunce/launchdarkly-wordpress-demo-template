@@ -1,18 +1,18 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var $isOk bool */
-/* @var $dbuser string */
-/* @var $dbname string */
-/* @var $databases string */
-/* @var $errorMessage string */
+/**
+ * Variables
+ *
+ * @var bool $isOk
+ * @var string $dbuser
+ * @var string $dbname
+ * @var string[] $databases
+ * @var string $errorMessage
+ */
 
 $statusClass = $isOk ? 'green' : 'red';
 ?>

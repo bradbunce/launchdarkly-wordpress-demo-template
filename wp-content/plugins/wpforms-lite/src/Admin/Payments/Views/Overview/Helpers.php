@@ -24,7 +24,7 @@ class Helpers {
 	public static function get_subscription_description( $payment_id, $amount ) {
 
 		// Get the subscription period for the payment.
-		$period    = wpforms()->get( 'payment_meta' )->get_single( $payment_id, 'subscription_period' );
+		$period    = wpforms()->obj( 'payment_meta' )->get_single( $payment_id, 'subscription_period' );
 		$intervals = ValueValidator::get_allowed_subscription_intervals();
 
 		// If the subscription period is not set or not allowed, return the amount only.
@@ -34,6 +34,30 @@ class Helpers {
 
 		// Use "/" as a separator between the amount and the subscription period.
 		return $amount . ' / ' . $intervals[ $period ];
+	}
+
+	/**
+	 * Get a payment row as it bills: a trial signup collected nothing, so it carries the plan price instead.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @param array $item Payment row.
+	 *
+	 * @return array
+	 */
+	public static function get_subscription_billed_item( array $item ): array {
+
+		if ( ! isset( $item['total_amount'] ) || (float) $item['total_amount'] > 0 ) {
+			return $item;
+		}
+
+		$plan_amount = wpforms()->obj( 'payment_meta' )->get_single( $item['id'], 'subscription_plan_amount' );
+
+		if ( $plan_amount !== null && $plan_amount !== '' ) {
+			$item['total_amount'] = $plan_amount;
+		}
+
+		return $item;
 	}
 
 	/**
@@ -83,5 +107,37 @@ class Helpers {
 			esc_html__( 'Help', 'wpforms-lite' )
 		);
 		echo '</span>';
+	}
+
+	/**
+	 * Look for at least one payment in test mode.
+	 *
+	 * @since 1.9.0
+	 *
+	 * @return bool
+	 */
+	public static function is_test_payment_exists(): bool {
+
+		$published = wpforms()->obj( 'payment' )->get_payments(
+			[
+				'mode'   => 'test',
+				'number' => 1,
+			]
+		);
+
+		if ( $published ) {
+			return true;
+		}
+
+		// Check for trashed payments.
+		return ! empty(
+			wpforms()->obj( 'payment' )->get_payments(
+				[
+					'mode'         => 'test',
+					'number'       => 1,
+					'is_published' => 0,
+				]
+			)
+		);
 	}
 }

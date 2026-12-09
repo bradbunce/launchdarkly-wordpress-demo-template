@@ -10,27 +10,20 @@
       };
     }
 
-		/**
-		 * Polyfill for String.endsWidth()
-		 */
-		if (!String.prototype.endsWith) {
-			String.prototype.endsWith = function(searchString, position) {
-				var subjectString = this.toString();
-				if (typeof position !== 'number' || !isFinite(position) || Math.floor(position) !== position || position > subjectString.length) {
-					position = subjectString.length;
-				}
-				position -= searchString.length;
-				var lastIndex = subjectString.indexOf(searchString, position);
-				return lastIndex !== -1 && lastIndex === position;
-			};
-		}
-
-    // Calculate width of text from DOM element or string. By Phil Freo <http://philfreo.com>
-    $.fn.textWidth = function(text, font) {
-        if (!$.fn.textWidth.fakeEl) $.fn.textWidth.fakeEl = $('<span>').hide().appendTo(document.body);
-        $.fn.textWidth.fakeEl.text(text || this.val() || this.text()).css('font', font || this.css('font'));
-        return $.fn.textWidth.fakeEl.width();
-    };
+	/**
+	 * Polyfill for String.endsWidth()
+	 */
+	if (!String.prototype.endsWith) {
+		String.prototype.endsWith = function(searchString, position) {
+			var subjectString = this.toString();
+			if (typeof position !== 'number' || !isFinite(position) || Math.floor(position) !== position || position > subjectString.length) {
+				position = subjectString.length;
+			}
+			position -= searchString.length;
+			var lastIndex = subjectString.indexOf(searchString, position);
+			return lastIndex !== -1 && lastIndex === position;
+		};
+	}
 
     /**
     * Base object that all view objects can delegate to.
@@ -472,7 +465,6 @@
             FLBuilder._destroyOverlayEvents();
             FLBuilder._removeAllOverlays();
             FLBuilder._removeEmptyRowAndColHighlights();
-            FLBuilder._removeColHighlightGuides();
             FLBuilder._unbindEvents();
 
             $('html').add( 'html', window.parent.document ).removeClass('fl-builder-edit').addClass('fl-builder-show-admin-bar');
@@ -587,7 +579,6 @@
             $('html').add( 'html', window.parent.document ).addClass('fl-builder-preview');
             $('html, body').add( 'html, body', window.parent.document ).removeClass('fl-builder-edit');
             FLBuilder._removeEmptyRowAndColHighlights();
-            FLBuilder._removeColHighlightGuides();
             FLBuilder.triggerHook('didBeginPreview');
 			FLBuilderResponsivePreview.enter();
         },
@@ -854,10 +845,10 @@
         init: function() {
 
             if ( this.userCanResize() ) {
-                var $layoutContent = $( FLBuilder._contentClass );
+                var $body = $( 'body' );
 
-				$layoutContent.on( 'mouseenter touchstart', '.fl-row', this.onDragHandleHover.bind(this) );
-                $layoutContent.on( 'mousedown touchstart', '.fl-block-row-resize', this.onDragHandleDown.bind(this) );
+				$body.on( 'mouseenter touchstart', '.fl-block-row-resize', this.onDragHandleHover.bind(this) );
+                $body.on( 'mousedown touchstart', '.fl-block-row-resize', this.onDragHandleDown.bind(this) );
             }
         },
 
@@ -881,15 +872,17 @@
 			};
 
             var $this = this,
-			    originalWidth,
             	$handle = $(e.target),
-				row = $handle.closest('.fl-row'),
-				node = row.data('node'),
-				form = $( '.fl-builder-row-settings[data-node=' + node + ']', window.parent.document ),
+				overlay = $handle.closest('.fl-block-overlay'),
+                nodeId = overlay.attr( 'data-node' ),
+                node = $( `.fl-node-${ nodeId }` ),
+                row = node.closest( '.fl-row' ),
+                rowId = row.attr( 'data-node' ),
+				form = $( '.fl-builder-row-settings[data-node=' + rowId + ']', window.parent.document ),
 				unitField = form.find( '[name=max_content_width_unit]' ),
 				unit = 'px';
 
-			$this.onSettingsReady(node, function(settings){
+			$this.onSettingsReady(rowId, function(settings){
 
 				// Get unit.
 				if (unitField.length) {
@@ -902,7 +895,8 @@
 				$this.$rowContent = $this.$row.find('.fl-row-content');
 
 	            $this.row = {
-	                node: node,
+                    overlay: overlay,
+	                nodeId: rowId,
 	                form: form,
 					unit: unit,
 	                isFixedWidth: $this.$row.hasClass('fl-row-fixed-width'),
@@ -967,7 +961,7 @@
         * @return void
         */
         dragInit: function(e) {
-            this.$row.find('.fl-block-row-resize').draggable( {
+            this.row.overlay.find('.fl-block-row-resize').draggable( {
 				axis 	: 'x',
 				start 	: this.dragStart.bind(this),
 				drag	: this.dragging.bind(this),
@@ -1080,7 +1074,8 @@
             // Dispatch update to store
             requestAnimationFrame( () => {
                 const actions = FL.Builder.data.getLayoutActions()
-                actions.resizeRowContent( this.row.node, this.drag.calculatedWidth, false )
+                actions.resizeRowContent( this.row.nodeId, this.drag.calculatedWidth, false )
+                FLBuilder._repositionOverlays();
             } )
         },
 
@@ -1099,20 +1094,22 @@
 
             // Dispatch update to store
             const actions = FL.Builder.data.getLayoutActions()
-            actions.resizeRowContent( this.row.node, this.drag.calculatedWidth )
+            actions.resizeRowContent( this.row.nodeId, this.drag.calculatedWidth )
 
             FLBuilder._bindOverlayEvents();
             $( 'body' ).add( 'body', window.parent.document ).removeClass( 'fl-builder-row-resizing' );
 
-            $( '.fl-block-overlay' ).each( function() {
-	            FLBuilder._buildOverlayOverflowMenu( $( this ) );
-            } );
+			requestAnimationFrame( () => {
+				$( '.fl-block-overlay' ).each( function() {
+		            FLBuilder._buildOverlayOverflowMenu( $( this ) );
+	            } );
+            } )
 
             // Set the resizing flag to false with a timeout so other events get the right value.
 			setTimeout( function() { FLBuilder._colResizing = false; }, 50 );
 
 			FLBuilder.triggerHook( 'didResizeRow', {
-				rowId	 : this.row.node,
+				rowId	 : this.row.nodeId,
 				rowWidth : this.drag.calculatedWidth
 			} );
         },

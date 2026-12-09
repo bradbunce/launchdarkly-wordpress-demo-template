@@ -30,7 +30,7 @@ class Help {
 			return;
 		}
 
-		$builder_help_cache = wpforms()->get( 'builder_help_cache' );
+		$builder_help_cache = wpforms()->obj( 'builder_help_cache' );
 		$this->docs         = $builder_help_cache ? $builder_help_cache->get() : [];
 
 		$this->hooks();
@@ -58,7 +58,7 @@ class Help {
 
 		wp_enqueue_script(
 			'wpforms-builder-help',
-			WPFORMS_PLUGIN_URL . "assets/js/components/admin/builder/help{$min}.js",
+			WPFORMS_PLUGIN_URL . "assets/js/admin/builder/help{$min}.js",
 			[ 'wpforms-builder' ],
 			WPFORMS_VERSION,
 			true
@@ -91,68 +91,25 @@ class Help {
 	}
 
 	/**
-	 * Get docs from the cache.
-	 *
-	 * @since      1.6.3
-	 * @deprecated 1.8.2
-	 *
-	 * @return array Docs data.
-	 * @noinspection PhpUnused, NullPointerExceptionInspection
-	 */
-	public function get_docs() {
-
-		_deprecated_function( __METHOD__, '1.8.2 of the WPForms plugin', 'wpforms()->get( \'builder_help_cache\' )->get()' );
-
-		return wpforms()->get( 'builder_help_cache' )->get();
-	}
-
-	/**
-	 * Update docs cache with actual data retrieved from the remote source.
-	 *
-	 * @since      1.6.3
-	 * @deprecated 1.8.2
-	 *
-	 * @return array|boolean Updated docs data. Or false on error.
-	 * @noinspection PhpUnused, NullPointerExceptionInspection
-	 */
-	public function update_docs() {
-
-		_deprecated_function( __METHOD__, '1.8.2 of the WPForms plugin', 'wpforms()->get( \'builder_help_cache\' )->get()' );
-
-		return wpforms()->get( 'builder_help_cache' )->get();
-	}
-
-	/**
-	 * Schedule docs updates.
-	 *
-	 * @since      1.6.3
-	 * @deprecated 1.8.2
-	 *
-	 * @noinspection PhpUnused
-	 */
-	public function schedule_update_docs() {
-
-		_deprecated_function( __METHOD__, '1.8.2 of the WPForms plugin' );
-	}
-
-	/**
 	 * Get categories.
 	 *
+	 * @return array Categories data.
 	 * @since 1.6.3
 	 *
-	 * @return array Categories data.
 	 */
 	public function get_categories() {
 
 		return [
-			'getting-started' => esc_html__( 'Getting Started', 'wpforms-lite' ),
-			'functionality'   => esc_html__( 'Functionality', 'wpforms-lite' ),
-			'fields'          => esc_html__( 'Fields', 'wpforms-lite' ),
-			'addons'          => esc_html__( 'Addons', 'wpforms-lite' ),
-			'payments'        => esc_html__( 'Payments', 'wpforms-lite' ),
-			'entries'         => esc_html__( 'Entries', 'wpforms-lite' ),
-			'styling'         => esc_html__( 'Styling', 'wpforms-lite' ),
-			'extending'       => esc_html__( 'Extending', 'wpforms-lite' ),
+			'getting-started'              => esc_html__( 'Getting Started', 'wpforms-lite' ),
+			'form-creation'                => esc_html__( 'Form Creation', 'wpforms-lite' ),
+			'entry-management'             => esc_html__( 'Entry Management', 'wpforms-lite' ),
+			'form-management'              => esc_html__( 'Form Management', 'wpforms-lite' ),
+			'marketing-integrations'       => esc_html__( 'Marketing Integrations', 'wpforms-lite' ),
+			'payment-forms'                => esc_html__( 'Payment Forms', 'wpforms-lite' ),
+			'payment-processing'           => esc_html__( 'Payment Processing', 'wpforms-lite' ),
+			'spam-prevention-and-security' => esc_html__( 'Spam Prevention and Security', 'wpforms-lite' ),
+			'extending-functionality'      => esc_html__( 'Extending Functionality', 'wpforms-lite' ),
+			'troubleshooting-and-support'  => esc_html__( 'Troubleshooting and Support', 'wpforms-lite' ),
 		];
 	}
 
@@ -197,6 +154,7 @@ class Help {
 			'fields/field_options/richtext'           => 'rich text',
 			'fields/field_options/layout'             => 'layout',
 			'fields/field_options/likert_scale'       => 'likert scale',
+			'fields/field_options/ranking'            => 'ranking',
 			'fields/field_options/payment-single'     => 'single item',
 			'fields/field_options/payment-multiple'   => 'multiple items',
 			'fields/field_options/payment-checkbox'   => 'checkbox items',
@@ -205,12 +163,15 @@ class Help {
 			'fields/field_options/paypal-commerce'    => 'paypal checkout',
 			'fields/field_options/stripe-credit-card' => 'stripe credit card',
 			'fields/field_options/authorize_net'      => 'authorize.net credit card',
+			'fields/field_options/mercado_pago'       => 'mercado pago card',
 			'fields/field_options/square'             => 'square credit card',
 			'fields/field_options/signature'          => 'signature',
 			'fields/field_options/net_promoter_score' => 'net promoter score',
 			'fields/field_options/payment-coupon'     => 'coupon',
+			'fields/field_options/repeater'           => 'repeater',
 			'settings/general'                        => 'settings',
 			'settings/anti_spam'                      => 'spam',
+			'settings/themes'                         => 'themes',
 			'settings/notifications'                  => 'notification emails',
 			'settings/confirmation'                   => 'confirmation message',
 			'settings/lead_forms'                     => 'lead forms',
@@ -223,28 +184,49 @@ class Help {
 			'settings/form_pages'                     => 'form pages',
 			'settings/save_resume'                    => 'save and resume',
 			'settings/google_sheets'                  => 'google sheets',
+			'settings/dropbox'                        => 'dropbox',
+			'settings/google_calendar'                => 'google calendar',
+			'settings/airtable'                       => 'airtable',
+			'settings/google_drive'                   => 'google drive',
+			'settings/notion'                         => 'notion',
 			'settings/webhooks'                       => 'webhooks',
+			'settings/entry_automation'               => 'entry automation',
+			'settings/pdf'                            => 'pdf',
+			'settings/quiz'                           => 'quiz',
 			'providers'                               => '',
 			'providers/aweber'                        => 'aweber',
 			'providers/activecampaign'                => 'activecampaign',
 			'providers/campaign_monitor'              => 'campaign monitor',
 			'providers/constant_contact'              => 'constant contact',
+			'providers/convertkit'                    => 'kit',
 			'providers/drip'                          => 'drip',
 			'providers/getresponse'                   => 'getresponse',
 			'providers/getresponse_v3'                => 'getresponse',
 			'providers/mailchimp'                     => 'mailchimp',
 			'providers/mailchimpv3'                   => 'mailchimp',
 			'providers/mailerlite'                    => 'mailerlite',
+			'providers/mailpoet'                      => 'mailpoet',
+			'providers/make'                          => 'make',
+			'providers/n8n'                           => 'n8n',
 			'providers/zapier'                        => 'zapier',
 			'providers/salesforce'                    => 'salesforce',
-			'providers/sendinblue'                    => 'sendinblue',
+			'providers/sendgrid'                      => 'sendgrid',
+			'providers/sendinblue'                    => 'brevo',
+			'providers/slack'                         => 'slack',
 			'providers/hubspot'                       => 'hubspot',
+			'providers/klaviyo'                       => 'klaviyo',
+			'providers/twilio'                        => 'twilio',
+			'providers/pipedrive'                     => 'pipedrive',
+			'providers/zoho_crm'                      => 'zoho crm',
+			'providers/zoho-crm'                      => 'zoho crm',
 			'payments'                                => '',
 			'payments/paypal_commerce'                => 'paypal commerce',
 			'payments/paypal_standard'                => 'paypal standard',
 			'payments/stripe'                         => 'stripe',
 			'payments/authorize_net'                  => 'authorize.net',
+			'payments/mercado_pago'                   => 'mercado pago',
 			'payments/square'                         => 'square',
+			'payments/paystack'                       => 'paystack',
 			'revisions'                               => 'revisions',
 		];
 	}
@@ -263,19 +245,23 @@ class Help {
 				'/docs/creating-first-form/',
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
 				'/docs/how-to-customize-the-submit-button/',
+				'/docs/generating-forms-with-wpforms-ai/',
 			],
 			'new form'                  => [
 				'/docs/creating-first-form/',
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
 				'/docs/how-to-customize-the-submit-button/',
+				'/docs/generating-forms-with-wpforms-ai/',
 			],
 			'create form'               => [
 				'/docs/creating-first-form/',
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
 				'/docs/how-to-customize-the-submit-button/',
+				'/docs/generating-forms-with-wpforms-ai/',
 			],
 			'form template'             => [
 				'/docs/how-to-create-a-custom-form-template/',
+				'/docs/generating-forms-with-wpforms-ai/',
 			],
 			'add fields'                => [
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
@@ -289,6 +275,9 @@ class Help {
 				'/docs/how-to-install-and-use-custom-captcha-addon-in-wpforms/',
 				'/docs/setting-up-akismet-anti-spam-protection/',
 				'/docs/viewing-and-managing-spam-entries/',
+			],
+			'themes'                    => [
+				'/docs/styling-your-forms/',
 			],
 			'fields'                    => [
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
@@ -310,24 +299,28 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'paragraph'                 => [
 				'/docs/how-to-limit-words-or-characters-in-a-form-field/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'paragraph text'            => [
 				'/docs/how-to-limit-words-or-characters-in-a-form-field/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'textarea'                  => [
 				'/docs/how-to-limit-words-or-characters-in-a-form-field/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'input mask'                => [
 				'/docs/how-to-use-custom-input-masks/',
@@ -358,18 +351,21 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'select'                    => [
 				'/docs/how-to-allow-multiple-selections-to-a-dropdown-field-in-wpforms/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'multiple options'          => [
 				'/docs/how-to-allow-multiple-selections-to-a-dropdown-field-in-wpforms/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'bulk add'                  => [
 				'/docs/how-to-bulk-add-choices-for-multiple-choice-checkbox-and-dropdown-fields/',
@@ -400,6 +396,7 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'radio'                     => [
 				'/docs/how-to-bulk-add-choices-for-multiple-choice-checkbox-and-dropdown-fields/',
@@ -410,6 +407,7 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'checkboxes'                => [
 				'/docs/how-to-bulk-add-choices-for-multiple-choice-checkbox-and-dropdown-fields/',
@@ -421,6 +419,7 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'checkbox'                  => [
 				'/docs/how-to-bulk-add-choices-for-multiple-choice-checkbox-and-dropdown-fields/',
@@ -432,6 +431,7 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/generating-form-choices-with-wpforms-ai/',
 			],
 			'gdpr'                      => [
 				'/docs/how-to-create-gdpr-compliant-forms/',
@@ -459,6 +459,7 @@ class Help {
 			],
 			'email'                     => [
 				'/docs/setup-form-notification-wpforms/',
+				'/docs/customizing-form-notification-emails/',
 				'/docs/how-to-create-conditional-form-notifications-in-wpforms/',
 				'/docs/troubleshooting-email-notifications/',
 				'/docs/how-to-fix-wordpress-contact-form-not-sending-email-with-smtp/',
@@ -523,6 +524,7 @@ class Help {
 				'/docs/how-to-choose-the-right-form-field-for-your-forms/',
 				'/docs/how-to-use-smart-tags-in-wpforms/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
+				'/docs/calculations-addon/',
 			],
 			'rating'                    => [
 				'/docs/how-to-add-a-rating-field-to-wpforms/',
@@ -555,18 +557,32 @@ class Help {
 			],
 			'two columns'               => [
 				'/docs/how-to-use-the-layout-field-in-wpforms/',
+				'/docs/using-the-repeater-field/',
 			],
 			'three columns'             => [
 				'/docs/how-to-use-the-layout-field-in-wpforms/',
+				'/docs/using-the-repeater-field/',
 			],
 			'four columns'              => [
 				'/docs/how-to-use-the-layout-field-in-wpforms/',
+				'/docs/using-the-repeater-field/',
 			],
 			'fields horizontally'       => [
 				'/docs/how-to-use-the-layout-field-in-wpforms/',
+				'/docs/using-the-repeater-field/',
 			],
 			'fields in a row'           => [
 				'/docs/how-to-use-the-layout-field-in-wpforms/',
+				'/docs/using-the-repeater-field/',
+			],
+			'repeater'                  => [
+				'/docs/using-the-repeater-field/',
+			],
+			'repeatable'                => [
+				'/docs/using-the-repeater-field/',
+			],
+			'replicate fields'          => [
+				'/docs/using-the-repeater-field/',
 			],
 			'page break'                => [
 				'/docs/how-to-create-multi-page-forms-in-wpforms/',
@@ -628,6 +644,7 @@ class Help {
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'website/url'               => [
 				'/docs/how-to-customize-form-field-options/',
@@ -764,6 +781,20 @@ class Help {
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
 			],
+			'ranking'                   => [
+				'/docs/ranking-field/',
+				'/docs/how-to-install-and-use-the-surveys-and-polls-addon/',
+				'/docs/how-to-customize-form-field-options/',
+				'/docs/how-to-use-conditional-logic-with-wpforms/',
+				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+			],
+			'rank'                      => [
+				'/docs/ranking-field/',
+				'/docs/how-to-install-and-use-the-surveys-and-polls-addon/',
+				'/docs/how-to-customize-form-field-options/',
+				'/docs/how-to-use-conditional-logic-with-wpforms/',
+				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+			],
 			'net promoter score'        => [
 				'/docs/how-to-add-a-net-promoter-score-field-to-wpforms/',
 				'/docs/how-to-install-and-use-the-surveys-and-polls-addon/',
@@ -811,6 +842,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 			],
@@ -820,6 +853,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 			],
@@ -829,6 +864,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 			],
@@ -838,11 +875,14 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 				'/docs/how-to-customize-form-field-options/',
 				'/docs/how-to-use-conditional-logic-with-wpforms/',
 				'/docs/how-to-customize-the-style-of-individual-form-fields/',
+				'/docs/calculations-addon/',
 			],
 			'multiple items'            => [
 				'/docs/viewing-and-managing-payments/',
@@ -850,6 +890,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 				'/docs/how-to-add-image-choices-to-fields/',
@@ -864,6 +906,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 				'/docs/how-to-add-image-choices-to-fields/',
@@ -878,6 +922,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 				'/docs/how-to-customize-form-field-options/',
@@ -891,6 +937,8 @@ class Help {
 				'/docs/paypal-commerce-addon/',
 				'/docs/install-use-paypal-addon-wpforms/',
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
+				'/docs/mercado-pago-addon/',
+				'/docs/paystack-addon/',
 				'/docs/how-to-create-a-donation-form-with-multiple-amounts/',
 				'/docs/how-to-allow-users-to-choose-a-payment-method-on-your-form/',
 				'/docs/how-to-customize-form-field-options/',
@@ -946,27 +994,35 @@ class Help {
 			],
 			'notification'              => [
 				'/docs/setup-form-notification-wpforms/',
+				'/docs/customizing-form-notification-emails/',
 				'/docs/how-to-create-conditional-form-notifications-in-wpforms/',
 				'/docs/troubleshooting-email-notifications/',
 				'/docs/how-to-fix-wordpress-contact-form-not-sending-email-with-smtp/',
+				'/docs/pdf-addon/',
 			],
 			'notifications'             => [
 				'/docs/setup-form-notification-wpforms/',
+				'/docs/customizing-form-notification-emails/',
 				'/docs/how-to-create-conditional-form-notifications-in-wpforms/',
 				'/docs/troubleshooting-email-notifications/',
 				'/docs/how-to-fix-wordpress-contact-form-not-sending-email-with-smtp/',
+				'/docs/pdf-addon/',
 			],
 			'notification email'        => [
 				'/docs/setup-form-notification-wpforms/',
+				'/docs/customizing-form-notification-emails/',
 				'/docs/how-to-create-conditional-form-notifications-in-wpforms/',
 				'/docs/troubleshooting-email-notifications/',
 				'/docs/how-to-fix-wordpress-contact-form-not-sending-email-with-smtp/',
+				'/docs/pdf-addon/',
 			],
 			'notification emails'       => [
 				'/docs/setup-form-notification-wpforms/',
+				'/docs/customizing-form-notification-emails/',
 				'/docs/how-to-create-conditional-form-notifications-in-wpforms/',
 				'/docs/troubleshooting-email-notifications/',
 				'/docs/how-to-fix-wordpress-contact-form-not-sending-email-with-smtp/',
+				'/docs/pdf-addon/',
 			],
 			'confirmation'              => [
 				'/docs/setup-form-confirmation-wpforms/',
@@ -991,6 +1047,26 @@ class Help {
 			'conditional confirmation'  => [
 				'/docs/setup-form-confirmation-wpforms/',
 				'/docs/how-to-create-conditional-form-confirmations/',
+			],
+			'calculation'               => [
+				'/docs/calculations-addon/',
+				'/docs/building-formulas-with-the-calculations-addon/',
+				'/calculations-formula-cheatsheet/',
+			],
+			'calculations'              => [
+				'/docs/calculations-addon/',
+				'/docs/building-formulas-with-the-calculations-addon/',
+				'/calculations-formula-cheatsheet/',
+			],
+			'formula'                   => [
+				'/docs/calculations-addon/',
+				'/docs/building-formulas-with-the-calculations-addon/',
+				'/calculations-formula-cheatsheet/',
+			],
+			'conditional calculation'   => [
+				'/docs/calculations-addon/',
+				'/docs/building-formulas-with-the-calculations-addon/',
+				'/calculations-formula-cheatsheet/',
 			],
 			'lead forms'                => [
 				'/docs/lead-forms-addon/',
@@ -1119,8 +1195,20 @@ class Help {
 			'constant contact'          => [
 				'/docs/how-to-connect-constant-contact-with-wpforms/',
 			],
+			'convertkit'                => [
+				'/docs/convertkit-addon/',
+			],
 			'drip'                      => [
 				'/docs/how-to-install-and-use-the-drip-addon-in-wpforms/',
+			],
+			'dropbox'                   => [
+				'/docs/dropbox-addon/',
+			],
+			'google-calendar'           => [
+				'/docs/google-calendar-addon/',
+			],
+			'google-drive'              => [
+				'/docs/google-drive-addon/',
 			],
 			'getresponse'               => [
 				'/docs/how-to-install-and-use-getresponse-addon-with-wpforms/',
@@ -1135,27 +1223,53 @@ class Help {
 			'mailerlite'                => [
 				'/docs/install-use-mailerlite-addon-wpforms/',
 			],
+			'mailpoet'                  => [
+				'/docs/mailpoet-addon/',
+			],
+			'make'                      => [
+				'/docs/make-addon/',
+			],
 			'zapier'                    => [
 				'/docs/how-to-install-and-use-zapier-addon-with-wpforms/',
+			],
+			'pipedrive'                 => [
+				'/docs/pipedrive-addon/',
 			],
 			'salesforce'                => [
 				'/docs/how-to-install-and-use-the-salesforce-addon-with-wpforms/',
 			],
+			'sendgrid'                  => [
+				'/docs/sendgrid-addon/',
+			],
 			'sendinblue'                => [
 				'/docs/how-to-install-and-use-the-sendinblue-addon-with-wpforms/',
 			],
+			'slack'                     => [
+				'/docs/slack-addon/',
+			],
 			'hubspot'                   => [
 				'/docs/how-to-install-and-use-the-hubspot-addon-in-wpforms/',
+			],
+			'klaviyo'                   => [
+				'/docs/klaviyo-addon/',
+			],
+			'twilio'                    => [
+				'/docs/twilio-addon/',
+			],
+			'zoho crm'                  => [
+				'/docs/zoho-crm-addon/',
 			],
 			'integrate'                 => [
 				'/docs/how-to-install-and-use-zapier-addon-with-wpforms/',
 				'/docs/how-to-install-and-use-the-webhooks-addon-with-wpforms/',
 				'/docs/google-sheets-addon/',
+				'/docs/n8n-addon/',
 			],
 			'integration'               => [
 				'/docs/how-to-install-and-use-zapier-addon-with-wpforms/',
 				'/docs/how-to-install-and-use-the-webhooks-addon-with-wpforms/',
 				'/docs/google-sheets-addon/',
+				'/docs/n8n-addon/',
 			],
 			'crm'                       => [
 				'/docs/how-to-install-and-use-zapier-addon-with-wpforms/',
@@ -1165,6 +1279,7 @@ class Help {
 				'/docs/how-to-install-and-use-zapier-addon-with-wpforms/',
 				'/docs/how-to-install-and-use-the-webhooks-addon-with-wpforms/',
 				'/docs/google-sheets-addon/',
+				'/docs/n8n-addon/',
 			],
 			'paypal commerce'           => [
 				'/docs/paypal-commerce-addon/',
@@ -1186,12 +1301,43 @@ class Help {
 			'authorize.net'             => [
 				'/docs/how-to-install-and-use-the-authorize-net-addon-with-wpforms/',
 			],
+			'mercado pago'              => [
+				'/docs/mercado-pago-addon/',
+			],
+			'mercado pago card'         => [
+				'/docs/mercado-pago-addon/',
+			],
 			'square'                    => [
 				'/docs/how-to-install-and-use-the-square-addon-with-wpforms/',
 				'/docs/how-to-test-square-payments-on-your-site/',
 			],
+			'paystack'                  => [
+				'/docs/paystack-addon/',
+			],
 			'revisions'                 => [
 				'/docs/how-to-use-form-revisions-in-wpforms/',
+			],
+			'ai'                        => [
+				'/docs/generating-form-choices-with-wpforms-ai/',
+				'/docs/generating-forms-with-wpforms-ai/',
+			],
+			'entry automation'          => [
+				'/docs/entry-automation-addon/',
+			],
+			'pdf'                       => [
+				'/docs/pdf-addon/',
+			],
+			'n8n'                       => [
+				'/docs/n8n-addon/',
+			],
+			'notion'                    => [
+				'/docs/notion-addon/',
+			],
+			'airtable'                  => [
+				'/docs/airtable-addon/',
+			],
+			'quiz'                      => [
+				'/docs/quiz-addon/',
 			],
 		];
 	}
@@ -1217,35 +1363,6 @@ class Help {
 		}
 
 		return $docs;
-	}
-
-	/**
-	 * Get doc id.
-	 *
-	 * @since 1.6.3
-	 * @deprecated 1.8.3
-	 *
-	 * @param string $link Absolute link to the doc without the domain part.
-	 *
-	 * @return array Array with doc id as element.
-	 */
-	public function get_doc_id( $link ) {
-
-		_deprecated_function( __METHOD__, '1.8.3 of the WPForms plugin', __CLASS__ . '::get_doc_id_int()' );
-
-		if ( empty( $this->docs ) ) {
-			return [];
-		}
-
-		$result = array_filter(
-			$this->docs,
-			static function( $doc ) use ( $link ) {
-
-				return ! empty( $doc['url'] ) && $doc['url'] === 'https://wpforms.com' . $link;
-			}
-		);
-
-		return array_keys( $result );
 	}
 
 	/**

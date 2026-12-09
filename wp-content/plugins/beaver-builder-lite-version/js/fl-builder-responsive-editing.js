@@ -60,6 +60,14 @@
 		 */
 		_init: function()
 		{
+			/**
+			 * Don't init inside the block editor. We just need the
+			 * these functions available there.
+			 */
+			if ( FLBuilder.isBlockEditor() ) {
+				return;
+			}
+
 			this._bind();
 
 			if ( ! FLBuilder.UIIFrame.isEnabled() ) {
@@ -79,6 +87,7 @@
 			FLBuilder.addHook( 'endEditingSession', this._clearPreview );
 			FLBuilder.addHook( 'didEnterRevisionPreview', this._clearPreview );
 			FLBuilder.addHook( 'responsiveEditing', this._menuToggleClicked );
+			FLBuilder.addHook( 'revResponsiveEditing', this._menuToggleClicked );
 			FLBuilder.addHook( 'preview-init', this._switchAllSettingsToCurrentMode );
 			FLBuilder.addHook( 'responsive-editing-switched', this._updateSizeText );
 
@@ -224,9 +233,13 @@
 			// Resize the layout.
 			FLBuilder._resizeLayout();
 
-			// Preview all responsive settings.
+			// Set placeholders based on the new mode.
 			this._setMarginPaddingPlaceholders();
-			this._previewFields();
+
+			// Preview all responsive settings.
+			if ( ! FLBuilder.UIIFrame.isEnabled() ) {
+				this._previewFields();
+			}
 
 			// Broadcast the switch.
 			FLBuilder.triggerHook( 'responsive-editing-switched', mode );
@@ -345,6 +358,8 @@
 
 			$( '.fl-field-responsive-toggle' ).addClass( className ).data( 'mode', mode );
 			$( '.fl-field-responsive-setting-' + mode ).css( 'display', 'inline-block' );
+
+			FLBuilder._toggleForm()
 		},
 
 		/**
@@ -507,18 +522,19 @@
 		 * @access private
 		 * @method _menuToggleClicked
 		 */
-		_menuToggleClicked: function()
+		_menuToggleClicked: function(e)
 		{
 			var mode = FLBuilderResponsiveEditing._mode;
-
+			const toggleForward = 'responsiveEditing' === e?.namespace;
+			
 			if ( 'default' == mode ) {
-				mode = 'large';
+				mode = toggleForward ? 'large' : 'responsive';
 			} else if ( 'large' == mode ) {
-				mode = 'medium';
+				mode = toggleForward ? 'medium' : 'default';
 			} else if ( 'medium' == mode ) {
-				mode = 'responsive';
+				mode = toggleForward ? 'responsive' : 'large';
 			} else {
-				mode = 'default';
+				mode = toggleForward ? 'default' : 'medium';
 			}
 
 			FLBuilder.MainMenu.hide();
@@ -596,6 +612,8 @@
 						}
 					} else{
 						field.find( 'input' ).trigger( 'keyup' );
+						field.find( 'input' ).trigger( 'input' );
+						field.find( 'input' ).trigger( 'change' );
 						field.find( 'select' ).trigger( 'change' );
 					}
 				} );

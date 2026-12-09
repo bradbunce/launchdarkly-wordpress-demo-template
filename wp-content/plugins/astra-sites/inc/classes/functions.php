@@ -61,7 +61,7 @@ if ( ! function_exists( 'astra_sites_is_valid_image' ) ) :
 	 * @return boolean
 	 */
 	function astra_sites_is_valid_image( $link = '' ) {
-		return preg_match( '/^((https?:\/\/)|(www\.))([a-z0-9-].?)+(:[0-9]+)?\/[\w\-\@]+\.(jpg|png|gif|jpeg|svg)\/?$/i', $link );
+		return preg_match( '/^((https?:\/\/)|(www\.))([a-z0-9-].?)+(:[0-9]+)?(\/[\w\-\@]+)+\.(jpg|png|gif|jpeg|svg|webp)\/?$/i', $link );
 	}
 endif;
 
@@ -75,7 +75,8 @@ if ( ! function_exists( 'astra_get_site_data' ) ) :
 	 * @return mixed
 	 */
 	function astra_get_site_data( $index = '' ) {
-		$demo_data = get_option( 'astra_sites_import_data', array() );
+		
+		$demo_data = Astra_Sites_File_System::get_instance()->get_demo_content();
 		if ( ! empty( $demo_data ) && isset( $demo_data[ $index ] ) ) {
 			return $demo_data[ $index ];
 		}
@@ -83,156 +84,144 @@ if ( ! function_exists( 'astra_get_site_data' ) ) :
 	}
 endif;
 
-/**
- * Check is valid URL
- *
- * @param string $url  The site URL.
- *
- * @since 2.7.1
- * @return string
- */
-function astra_sites_is_valid_url( $url = '' ) {
-	if ( empty( $url ) ) {
-		return false;
+if ( ! function_exists( 'astra_sites_get_reset_form_data' ) ) :
+	/**
+	 * Get all the forms to be reset.
+	 *
+	 * @since 3.0.3
+	 * @return array
+	 */
+	function astra_sites_get_reset_form_data() {
+		global $wpdb;
+
+		$form_ids = $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_astra_sites_imported_wp_forms'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- We need this to get all the WP forms. Traditional WP_Query would have been expensive here.
+
+		return $form_ids;
 	}
+endif;
 
-	$parse_url = wp_parse_url( $url );
-	if ( empty( $parse_url ) || ! is_array( $parse_url ) ) {
-		return false;
+if ( ! function_exists( 'astra_sites_get_reset_term_data' ) ) :
+	/**
+	 * Get all the terms to be reset.
+	 *
+	 * @since 3.0.3
+	 * @return array
+	 */
+	function astra_sites_get_reset_term_data() {
+		global $wpdb;
+
+		$term_ids = $wpdb->get_col( "SELECT term_id FROM {$wpdb->termmeta} WHERE meta_key='_astra_sites_imported_term'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- We need this to get all the terms and taxonomy. Traditional WP_Query would have been expensive here.
+
+		return $term_ids;
 	}
+endif;
 
-	$valid_hosts = array(
-		'lh3.googleusercontent.com',
-		'pixabay.com',
-	);
-
-	$api_domain_parse_url = wp_parse_url( Astra_Sites::get_instance()->get_api_domain() );
-	$valid_hosts[] = $api_domain_parse_url['host'];
-
-	// Validate host.
-	if ( in_array( $parse_url['host'], $valid_hosts, true ) ) {
-		return true;
-	}
-
-	return false;
-}
-
-/**
- * Get all the posts to be reset.
- *
- * @since 3.0.3
- * @return array
- */
-function astra_sites_get_reset_post_data() {
-	global $wpdb;
-
-	$post_ids = $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_astra_sites_imported_post'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- We need this to get all the posts and pages. Traditional WP_Query would have been expensive here.
-
-	return $post_ids;
-}
-
-/**
- * Get all the forms to be reset.
- *
- * @since 3.0.3
- * @return array
- */
-function astra_sites_get_reset_form_data() {
-	global $wpdb;
-
-	$form_ids = $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_astra_sites_imported_wp_forms'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- We need this to get all the WP forms. Traditional WP_Query would have been expensive here.
-
-	return $form_ids;
-}
-
-/**
- * Get all the terms to be reset.
- *
- * @since 3.0.3
- * @return array
- */
-function astra_sites_get_reset_term_data() {
-	global $wpdb;
-
-	$term_ids = $wpdb->get_col( "SELECT term_id FROM {$wpdb->termmeta} WHERE meta_key='_astra_sites_imported_term'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- We need this to get all the terms and taxonomy. Traditional WP_Query would have been expensive here.
-
-	return $term_ids;
-}
-
-/**
- * Get API params
- *
- * @since 2.7.3
- * @return array
- */
-function astra_sites_get_api_params() {
-	return apply_filters(
-		'astra_sites_api_params', array(
-			'purchase_key' => '',
-			'site_url'     => get_site_url(),
-			'per-page'     => 15,
-			'template_status' => '',
-			'version' => ASTRA_SITES_VER,
-		)
-	);
-}
-
-/**
- * Check if Import for Astra Site is in progress
- *
- * @since 3.0.21
- * @return array
- */
-function astra_sites_has_import_started() {
-	$has_import_started = get_transient( 'astra_sites_import_started' );
-	if ( 'yes' === $has_import_started ) {
-		return true;
-	}
-	return false;
-}
-
-/**
- * Remove the post excerpt
- *
- * @param int $post_id  The post ID.
- * @since 3.1.0
- */
-function astra_sites_empty_post_excerpt( $post_id = 0 ) {
-	if ( ! $post_id ) {
-		return;
-	}
-
-	wp_update_post(
-		array(
-			'ID'           => $post_id,
-			'post_excerpt' => '',
-		)
-	);
-}
-
-/**
- * Get the WP Forms URL.
- * 
- * @since 3.2.4
- * @param int $id  The template ID.
- * @return string
- */
-function astra_sites_get_wp_forms_url( $id ) {
-	$demo_data = get_option( 'astra_sites_import_elementor_data_' . $id, array() );
-	if ( empty( $demo_data ) ) {
-		return '';
-	}
-
-	if ( isset( $demo_data['type'] ) ) {
-		$type = $demo_data['type'];
-		if ( 'site-pages' === $type && isset( $demo_data['astra-site-wpforms-path'] ) ) {
-			return $demo_data['astra-site-wpforms-path'];
+if ( ! function_exists( 'astra_sites_empty_post_excerpt' ) ) :
+	/**
+	 * Remove the post excerpt
+	 *
+	 * @param int $post_id  The post ID.
+	 * @since 3.1.0
+	 */
+	function astra_sites_empty_post_excerpt( $post_id = 0 ) {
+		if ( ! $post_id ) {
+			return;
 		}
 
-		if ( 'astra-blocks' === $type && isset( $demo_data['post-meta'] ) ) {
-			return $demo_data['post-meta']['astra-site-wpforms-path'];
-		}
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_excerpt' => '',
+			)
+		);
 	}
+endif;
 
-	return '';
+if ( ! function_exists( 'astra_sites_sanitize_recursive' ) ) :
+	/**
+	 * Recursively sanitize an array in single dimension or string using sanitize_text_field.
+	 *
+	 * @param mixed $data The data to sanitize. Can be a string or an array.
+	 * @since 4.4.21
+	 * @return mixed The sanitized data.
+	 */
+	function astra_sites_sanitize_recursive( $data ) {
+		if ( is_array( $data ) ) {
+			return array_map( 'astra_sites_sanitize_recursive', $data );
+		}
+		return sanitize_text_field( $data );
+	}
+endif;
+
+if ( ! function_exists( 'astra_sites_localize_script_multiline' ) ) {
+	/**
+	 * Drop-in replacement for wp_localize_script() that prints each top-level entry on its own line.
+	 *
+	 * Use it for large payloads: some servers (Apache/LiteSpeed mod_substitute) reject
+	 * responses containing a line longer than 1 MB. Values match wp_localize_script() output.
+	 *
+	 * @since 4.7.7
+	 *
+	 * @param string $handle      Registered script handle to attach the data to.
+	 * @param string $object_name Name of the JavaScript global to define.
+	 * @param mixed  $data        Data to expose, keyed by property name. Expected to be an array;
+	 *                            anything else is handed to wp_localize_script() as is.
+	 * @return void
+	 */
+	function astra_sites_localize_script_multiline( $handle, $object_name, $data ) {
+		// Non-array data: keep core's _doing_it_wrong() notice and back-compat output.
+		if ( ! is_array( $data ) ) {
+			wp_localize_script( $handle, $object_name, $data );
+			return;
+		}
+
+		/**
+		 * Filters whether the data is printed one entry per line; return false to fall back to wp_localize_script().
+		 *
+		 * @since 4.7.7
+		 *
+		 * @param bool   $multiline   Whether to print one entry per line. Default true.
+		 * @param string $handle      Script handle the data is attached to.
+		 * @param string $object_name Name of the JavaScript global.
+		 */
+		if ( ! apply_filters( 'astra_sites_use_multiline_localize_script', true, $handle, $object_name ) ) {
+			wp_localize_script( $handle, $object_name, $data );
+			return;
+		}
+
+		// Same flags as WP_Scripts::localize() so `<` and `>` never reach the <script> body raw.
+		// Fall back to `null` on encoding failure so the output stays valid JavaScript.
+		$encode = function ( $value ) {
+			$json = wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ); // phpcs:ignore PHPCompatibility.Constants.NewConstants.json_unescaped_slashesFound -- PHP 5.4+ constant; the plugin requires PHP 7.4.
+			return false === $json ? 'null' : $json;
+		};
+
+		$lines = array();
+
+		foreach ( $data as $key => $value ) {
+			if ( is_scalar( $value ) ) {
+				$value = html_entity_decode( (string) $value, ENT_QUOTES, 'UTF-8' );
+			}
+
+			if ( is_array( $value ) && ! empty( $value ) ) {
+				// One entry per line; nested values stay compact.
+				$is_list = array_keys( $value ) === range( 0, count( $value ) - 1 );
+				$entries = array();
+
+				foreach ( $value as $entry_key => $entry ) {
+					$entries[] = ( $is_list ? '' : $encode( (string) $entry_key ) . ':' ) . $encode( $entry );
+				}
+
+				$encoded = $is_list
+					? "[\n" . implode( ",\n", $entries ) . "\n]"
+					: "{\n" . implode( ",\n", $entries ) . "\n}";
+			} else {
+				$encoded = $encode( $value );
+			}
+
+			$lines[] = $encode( (string) $key ) . ':' . $encoded;
+		}
+
+		wp_add_inline_script( $handle, 'var ' . $object_name . " = {\n" . implode( ",\n", $lines ) . "\n};", 'before' );
+	}
 }

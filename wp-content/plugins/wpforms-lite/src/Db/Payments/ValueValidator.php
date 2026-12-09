@@ -71,6 +71,8 @@ class ValueValidator {
 				'stripe'          => esc_html__( 'Stripe', 'wpforms-lite' ),
 				'square'          => esc_html__( 'Square', 'wpforms-lite' ),
 				'authorize_net'   => esc_html__( 'Authorize.net', 'wpforms-lite' ),
+				'mercado_pago'    => esc_html__( 'Mercado Pago', 'wpforms-lite' ),
+				'paystack'        => esc_html__( 'Paystack', 'wpforms-lite' ),
 			]
 		);
 	}
@@ -85,30 +87,49 @@ class ValueValidator {
 	public static function get_allowed_statuses() {
 
 		return array_merge(
-			[
-				'processed' => __( 'Processed', 'wpforms-lite' ),
-				'completed' => __( 'Completed', 'wpforms-lite' ),
-				'pending'   => __( 'Pending', 'wpforms-lite' ),
-				'refunded'  => __( 'Refunded', 'wpforms-lite' ),
-			],
+			self::get_allowed_one_time_statuses(),
 			self::get_allowed_subscription_statuses()
 		);
+	}
+
+	/**
+	 * Get allowed one-time payment statuses.
+	 *
+	 * @since 1.8.4
+	 *
+	 * @return array
+	 */
+	public static function get_allowed_one_time_statuses() {
+
+		return [
+			'processed'  => __( 'Processed', 'wpforms-lite' ),
+			'completed'  => __( 'Completed', 'wpforms-lite' ),
+			'pending'    => __( 'Pending', 'wpforms-lite' ),
+			'failed'     => __( 'Failed', 'wpforms-lite' ),
+			'refunded'   => __( 'Refunded', 'wpforms-lite' ),
+			'partrefund' => __( 'Partially Refunded', 'wpforms-lite' ),
+		];
 	}
 
 	/**
 	 * Get allowed subscription statuses.
 	 *
 	 * @since 1.8.2
+	 * @since 2.0.4 Added the `trialing` and `past_due` statuses.
 	 *
 	 * @return array
 	 */
 	public static function get_allowed_subscription_statuses() {
 
 		return [
-			'not-synced' => __( 'Not Synced', 'wpforms-lite' ),
 			'active'     => __( 'Active', 'wpforms-lite' ),
-			'failed'     => __( 'Failed', 'wpforms-lite' ),
+			'trialing'   => __( 'Trialing', 'wpforms-lite' ),
+			'past_due'   => __( 'Past Due', 'wpforms-lite' ),
 			'cancelled'  => __( 'Cancelled', 'wpforms-lite' ),
+			'not-synced' => __( 'Not Synced', 'wpforms-lite' ),
+			'failed'     => __( 'Failed', 'wpforms-lite' ),
+			'pending'    => __( 'Pending', 'wpforms-lite' ),
+			'completed'  => __( 'Completed', 'wpforms-lite' ),
 		];
 	}
 
@@ -123,7 +144,7 @@ class ValueValidator {
 
 		return array_merge(
 			[
-				'one-time' => __( 'One-time', 'wpforms-lite' ),
+				'one-time' => __( 'One-Time', 'wpforms-lite' ),
 			],
 			self::get_allowed_subscription_types()
 		);

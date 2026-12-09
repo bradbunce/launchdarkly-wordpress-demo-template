@@ -199,6 +199,7 @@ final class FLBuilderAJAXLayout {
 	 * @return array
 	 */
 	static public function copy_row( $node_id, $settings = null, $settings_id = null ) {
+
 		$row      = FLBuilderModel::copy_row( $node_id, $settings, $settings_id );
 		$response = self::render( $row->node );
 
@@ -214,7 +215,8 @@ final class FLBuilderAJAXLayout {
 		 * Get Siblings who's positions have changed.
 		 * Only need node fragments for this.
 		 */
-		$siblings      = FLBuilderModel::get_nodes( 'row' );
+		$siblings = FLBuilderModel::get_nodes( 'row' );
+
 		$updated_nodes = array();
 		foreach ( $siblings as $sibling ) {
 			if ( is_object( $sibling ) && isset( $sibling->node ) && $sibling->node !== $row->node ) {
@@ -274,7 +276,7 @@ final class FLBuilderAJAXLayout {
 		 * Get Siblings who's positions have changed.
 		 * Only need node fragments for this.
 		 */
-		$siblings      = FLBuilderModel::get_nodes( 'column-group', $group->parent );
+		$siblings      = FLBuilderModel::get_nodes( null, $group->parent );
 		$updated_nodes = array();
 		foreach ( $siblings as $sibling ) {
 			if ( is_object( $sibling ) && isset( $sibling->node ) && $sibling->node !== $group->node ) {
@@ -376,7 +378,7 @@ final class FLBuilderAJAXLayout {
 		 * Get Siblings who's positions have changed.
 		 * Only need node fragments for this.
 		 */
-		$siblings      = FLBuilderModel::get_nodes( $root->type, $root->parent );
+		$siblings      = FLBuilderModel::get_nodes( null, $root->parent );
 		$updated_nodes = array();
 		foreach ( $siblings as $sibling ) {
 			if ( is_object( $sibling ) && isset( $sibling->node ) && $sibling->node !== $root->node ) {
@@ -466,8 +468,17 @@ final class FLBuilderAJAXLayout {
 				$module = FLBuilderModel::apply_node_template( $template_id, $parent_id, $position );
 			}
 		} else {
-			$defaults = FLBuilderModel::get_module_alias_settings( $alias );
-			$module   = FLBuilderModel::add_default_module( $parent_id, $type, $position, $defaults );
+			$alias = FLBuilderModel::get_module_alias( $alias );
+
+			if ( $alias ) {
+				$module = FLBuilderModel::add_default_module( $parent_id, $type, $position, $alias->settings, $alias->template );
+			} else {
+				$module = FLBuilderModel::add_default_module( $parent_id, $type, $position );
+			}
+		}
+
+		if ( ! is_object( $module ) ) {
+			return false;
 		}
 
 		// Maybe render the module's parent for a partial refresh?
@@ -478,38 +489,22 @@ final class FLBuilderAJAXLayout {
 
 			// Get the node to render.
 			if ( ! $parent ) {
-				$row       = FLBuilderModel::get_module_parent( 'row', $module );
-				$render_id = $row->node;
-			} elseif ( 'row' == $parent->type ) {
-				$group     = FLBuilderModel::get_module_parent( 'column-group', $module );
-				$render_id = $group->node;
+				$root      = FLBuilderModel::get_module_parent( 'row', $module );
+				$root      = $root ? $root : $module;
+				$siblings  = FLBuilderModel::get_nodes( 'row' );
+				$render_id = $root->node;
+			} elseif ( 'row' == $parent->type && ! $module->accepts_children() ) {
+				$root      = FLBuilderModel::get_module_parent( 'column-group', $module );
+				$siblings  = FLBuilderModel::get_nodes( null, $root->parent );
+				$render_id = $root->node;
 			} elseif ( 'column-group' == $parent->type ) {
+				$root      = FLBuilderModel::get_module_parent( 'column', $module );
+				$siblings  = FLBuilderModel::get_nodes( 'column', $root->parent );
 				$render_id = $parent->node;
 			} else {
+				$root      = $module;
+				$siblings  = FLBuilderModel::get_nodes( null, $root->parent );
 				$render_id = $module->node;
-			}
-		} else {
-			$render_id = null;
-		}
-
-		// Get node data for redux store
-		if ( $module->partial_refresh ) {
-			if ( ! $parent ) {
-				$scope    = 'new-row';
-				$root     = FLBuilderModel::get_module_parent( 'row', $module );
-				$siblings = FLBuilderModel::get_nodes( 'row' );
-			} elseif ( 'row' == $parent->type ) {
-				$scope    = 'new-column-group';
-				$root     = FLBuilderModel::get_module_parent( 'column-group', $module );
-				$siblings = FLBuilderModel::get_nodes( 'column-group', $root->parent );
-			} elseif ( 'column-group' == $parent->type ) {
-				$scope    = 'new-column';
-				$root     = FLBuilderModel::get_module_parent( 'column', $module );
-				$siblings = FLBuilderModel::get_nodes( 'column', $root->parent );
-			} else {
-				$scope    = 'new-module';
-				$root     = $module;
-				$siblings = FLBuilderModel::get_nodes( 'module', $root->parent );
 			}
 
 			/**
@@ -538,18 +533,26 @@ final class FLBuilderAJAXLayout {
 		} else {
 			$new_nodes     = FLBuilderModel::get_layout_data();
 			$updated_nodes = array();
+			$render_id     = null;
 		}
 
 		return array(
-			'type'         => $module->settings->type,
-			'nodeId'       => $module->node,
-			'parentId'     => $module->parent,
-			'global'       => FLBuilderModel::is_node_global( $module ),
-			'layout'       => self::render( $render_id ),
-			'settings'     => $module->settings,
-			'legacy'       => FLBuilderUISettingsForms::pre_render_legacy_module_settings( $module->settings->type, $module->settings ),
-			'newNodes'     => $new_nodes,
-			'updatedNodes' => $updated_nodes,
+			'type'               => $module->settings->type,
+			'nodeId'             => $module->node,
+			'parentId'           => $module->parent,
+			'dynamic'            => FLBuilderModel::is_node_dynamic( $module ),
+			'global'             => FLBuilderModel::is_node_global( $module ),
+			'template_root_node' => $module->template_root_node ?? false,
+			'template_node_id'   => $module->template_node_id ?? '',
+			'template_id'        => $module->template_id ?? '',
+			'template_title'     => $module->template_title ?? '',
+			'template_url'       => $module->template_url ?? '',
+			'layout'             => self::render( $render_id ),
+			'settings'           => $module->settings,
+			'legacy'             => FLBuilderUISettingsForms::pre_render_legacy_module_settings( $module->settings->type, $module->settings ),
+			'newNodes'           => $new_nodes,
+			'updatedNodes'       => $updated_nodes,
+			'config'             => null === $template_id ? null : FLBuilderUISettingsForms::get_node_js_config(),
 		);
 	}
 
@@ -571,13 +574,25 @@ final class FLBuilderAJAXLayout {
 		 * We need whole nodes for any newly-created nodes.
 		 * Depending on where the module was dropped, $root is the top-most new node.
 		*/
-		$new_nodes = FLBuilderModel::clean_layout_data( array( $module->node => $module ) );
+		$children  = FLBuilderModel::get_nested_nodes( $module->node );
+		$new_nodes = FLBuilderModel::clean_layout_data( array_merge(
+			array( $module->node => $module ),
+			$children
+		) );
+
+		if ( isset( $new_nodes[ $module->node ] ) ) {
+			$new_nodes[ $module->node ]->template_root_node = $module->template_root_node ?? false;
+			$new_nodes[ $module->node ]->template_node_id   = $module->template_node_id ?? '';
+			$new_nodes[ $module->node ]->template_id        = $module->template_id ?? '';
+			$new_nodes[ $module->node ]->template_title     = $module->template_title ?? '';
+			$new_nodes[ $module->node ]->template_url       = $module->template_url ?? '';
+		}
 
 		/**
 		 * Get Siblings who's positions have changed.
 		 * Only need node fragments for this.
 		 */
-		$siblings      = FLBuilderModel::get_nodes( 'module', $module->parent );
+		$siblings      = FLBuilderModel::get_nodes( null, $module->parent );
 		$siblings      = FLBuilderModel::clean_layout_data( $siblings );
 		$updated_nodes = array();
 		foreach ( $siblings as $sibling ) {
@@ -592,6 +607,32 @@ final class FLBuilderAJAXLayout {
 		$affected_nodes = array(
 			'newNodes'     => $new_nodes,
 			'updatedNodes' => $updated_nodes,
+		);
+
+		return array_merge( $response, $affected_nodes );
+	}
+
+	/**
+	 * Unlinks a global node and renders the static node layout.
+	 *
+	 * @param string $node_id The ID of the node to unlink.
+	 * @since 2.10
+	 */
+	static public function unlink_global_node( $node_id ) {
+		$new_node = FLBuilderModel::unlink_global_node( $node_id );
+		$response = self::render( $new_node->node, $node_id );
+
+		/**
+		 * New Nodes
+		 *
+		 * We need whole objects for any newly-created nodes.
+		*/
+		$new_nodes                    = FLBuilderModel::get_nested_nodes( $new_node->node );
+		$new_nodes[ $new_node->node ] = $new_node;
+
+		$affected_nodes = array(
+			'newNodes'     => $new_nodes,
+			'deletedNodes' => [ $node_id ],
 		);
 
 		return array_merge( $response, $affected_nodes );
@@ -623,10 +664,12 @@ final class FLBuilderAJAXLayout {
 
 				// Check a module for partial refresh.
 				if ( $node && 'module' == $node->type ) {
-					$node            = FLBuilderModel::get_module( $node_id );
-					$node_type       = 'module';
-					$module_type     = $node->settings->type;
-					$partial_refresh = $node->partial_refresh;
+					$node = FLBuilderModel::get_module( $node_id );
+					if ( is_object( $node ) ) {
+						$node_type       = 'module';
+						$module_type     = $node->settings->type;
+						$partial_refresh = $node->partial_refresh;
+					}
 				} elseif ( $node ) {
 					$node_type       = $node->type;
 					$partial_refresh = self::node_modules_support_partial_refresh( $node );
@@ -866,7 +909,7 @@ final class FLBuilderAJAXLayout {
 	 */
 	static private function register_scripts() {
 		// Running these isn't necessary and can cause performance issues.
-		remove_action( 'wp_enqueue_scripts', 'FLBuilder::register_layout_styles_scripts' );
+		remove_action( 'wp_enqueue_scripts', 'FLBuilderEnqueue::on_enqueue' );
 		remove_action( 'wp_enqueue_scripts', 'FLBuilder::enqueue_ui_styles_scripts' );
 		remove_action( 'wp_enqueue_scripts', 'FLBuilder::enqueue_all_layouts_styles_scripts' );
 

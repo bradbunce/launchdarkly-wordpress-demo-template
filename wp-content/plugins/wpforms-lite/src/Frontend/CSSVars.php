@@ -2,6 +2,13 @@
 
 namespace WPForms\Frontend;
 
+use WPForms\Frontend\Themes\Schema;
+use WPForms\Frontend\ThemesEditor\Data as ThemesEditorData;
+use WPForms\Integrations\Gutenberg\ThemesData;
+use WPForms\Lite\Integrations\Gutenberg\ThemesData as LiteThemesData;
+use WPForms\Pro\Integrations\Gutenberg\ThemesData as ProThemesData;
+use WPForms\Pro\Integrations\Gutenberg\StockPhotos;
+
 /**
  * CSS variables class.
  *
@@ -16,19 +23,64 @@ class CSSVars {
 	 *
 	 * @var array
 	 */
-	const ROOT_VARS = [
+	public const ROOT_VARS = [
 		'field-border-radius'     => '3px',
-		'field-background-color'  => '#ffffff',
+		'field-border-style'      => 'solid',
+		'field-border-size'       => '1px',
+		'field-background-color'  => self::WHITE,
 		'field-border-color'      => 'rgba( 0, 0, 0, 0.25 )',
 		'field-text-color'        => 'rgba( 0, 0, 0, 0.7 )',
+		'field-menu-color'        => self::WHITE,
 
 		'label-color'             => 'rgba( 0, 0, 0, 0.85 )',
 		'label-sublabel-color'    => 'rgba( 0, 0, 0, 0.55 )',
 		'label-error-color'       => '#d63637',
 
 		'button-border-radius'    => '3px',
+		'button-border-style'     => 'none',
+		'button-border-size'      => '1px',
 		'button-background-color' => '#066aab',
-		'button-text-color'       => '#ffffff',
+		'button-border-color'     => '#066aab',
+		'button-text-color'       => self::WHITE,
+
+		'page-break-color'        => '#066aab',
+
+		'background-image'        => 'none',
+		'background-position'     => 'center center',
+		'background-repeat'       => 'no-repeat',
+		'background-size'         => 'cover',
+		'background-width'        => '100px',
+		'background-height'       => '100px',
+		'background-color'        => 'rgba( 0, 0, 0, 0 )',
+		'background-url'          => 'url()',
+
+		'container-padding'       => '0px',
+		'container-border-style'  => 'none',
+		'container-border-width'  => '1px',
+		'container-border-color'  => '#000000',
+		'container-border-radius' => '3px',
+	];
+
+	/**
+	 * Container shadow vars and values.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var array
+	 */
+	public const CONTAINER_SHADOW_SIZE = [
+		'none'   => [
+			'box-shadow' => 'none',
+		],
+		'small'  => [
+			'box-shadow' => '0px 3px 5px 0px rgba(0, 0, 0, 0.1)',
+		],
+		'medium' => [
+			'box-shadow' => '0px 10px 20px 0px rgba(0, 0, 0, 0.1)',
+		],
+		'large'  => [
+			'box-shadow' => '0px 30px 50px -10px rgba(0, 0, 0, 0.15)',
+		],
 	];
 
 	/**
@@ -38,7 +90,7 @@ class CSSVars {
 	 *
 	 * @var array
 	 */
-	const FIELD_SIZE = [
+	public const FIELD_SIZE = [
 		'small'  => [
 			'input-height'     => '31px',
 			'input-spacing'    => '10px',
@@ -78,7 +130,7 @@ class CSSVars {
 	 *
 	 * @var array
 	 */
-	const LABEL_SIZE = [
+	public const LABEL_SIZE = [
 		'small'  => [
 			'font-size'            => '14px',
 			'line-height'          => '17px',
@@ -106,7 +158,7 @@ class CSSVars {
 	 *
 	 * @var array
 	 */
-	const BUTTON_SIZE = [
+	public const BUTTON_SIZE = [
 		'small'  => [
 			'font-size'  => '14px',
 			'height'     => '37px',
@@ -126,6 +178,33 @@ class CSSVars {
 			'margin-top' => '15px',
 		],
 	];
+
+	/**
+	 * Spare variables.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var array
+	 */
+	private const SPARE_VARS = [ 'field-border-color' ];
+
+	/**
+	 * White color.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @var string
+	 */
+	private const WHITE = '#ffffff';
+
+	/**
+	 * Background gradient settings keys, filled by add_gradient_defaults().
+	 *
+	 * @since 2.0.5
+	 *
+	 * @var array
+	 */
+	public const GRADIENT_KEYS = [ 'backgroundGradientDirection', 'backgroundGradientStart', 'backgroundGradientEnd' ];
 
 	/**
 	 * Render engine.
@@ -159,20 +238,9 @@ class CSSVars {
 	 *
 	 * @since 1.8.1
 	 */
-	public function init() {
+	public function init(): void {
 
 		$this->init_vars();
-		$this->hooks();
-	}
-
-	/**
-	 * Register hooks.
-	 *
-	 * @since 1.8.1
-	 */
-	private function hooks() {
-
-		add_action( 'wp_head', [ $this, 'output_root' ], PHP_INT_MAX );
 	}
 
 	/**
@@ -180,7 +248,7 @@ class CSSVars {
 	 *
 	 * @since 1.8.1
 	 */
-	private function init_vars() {
+	private function init_vars(): void {
 
 		$vars = [];
 
@@ -188,7 +256,8 @@ class CSSVars {
 			self::ROOT_VARS,
 			$this->get_complex_vars( 'field-size', self::FIELD_SIZE['medium'] ),
 			$this->get_complex_vars( 'label-size', self::LABEL_SIZE['medium'] ),
-			$this->get_complex_vars( 'button-size', self::BUTTON_SIZE['medium'] )
+			$this->get_complex_vars( 'button-size', self::BUTTON_SIZE['medium'] ),
+			$this->get_complex_vars( 'container-shadow-size', self::CONTAINER_SHADOW_SIZE['none'] )
 		);
 
 		/**
@@ -197,7 +266,7 @@ class CSSVars {
 		 * @since 1.8.1
 		 *
 		 * @param array $vars CSS variables two-dimensional array.
-		 *                    First level keys is the CSS selector.
+		 *                    The first level keys is the CSS selector.
 		 *                    Second level keys is the variable name without the `--wpforms-` prefix.
 		 */
 		$this->css_vars = apply_filters( 'wpforms_frontend_css_vars_init_vars', $vars );
@@ -211,7 +280,7 @@ class CSSVars {
 	 * @param string $prefix CSS variable prefix.
 	 * @param array  $values Values.
 	 */
-	public function get_complex_vars( $prefix, $values ) {
+	public function get_complex_vars( string $prefix, array $values ): array {
 
 		$vars = [];
 
@@ -231,11 +300,7 @@ class CSSVars {
 	 *
 	 * @return array
 	 */
-	public function get_vars( $selector ) {
-
-		if ( empty( $selector ) ) {
-			$selector = ':root';
-		}
+	public function get_vars( string $selector = ':root' ): array {
 
 		if ( empty( $this->css_vars[ $selector ] ) ) {
 			return [];
@@ -249,10 +314,15 @@ class CSSVars {
 	 *
 	 * @since 1.8.1
 	 * @since 1.8.1.2 Added $force argument.
+	 * @deprecated 1.9.3
 	 *
 	 * @param bool $force Force output root variables.
+	 *
+	 * @noinspection PhpMissingParamTypeInspection
 	 */
-	public function output_root( $force = false ) {
+	public function output_root( $force = false ): void {
+
+		_deprecated_function( __METHOD__, '1.9.3 of the WPForms plugin' );
 
 		if ( ! empty( $this->is_root_vars_displayed ) && empty( $force ) ) {
 			return;
@@ -264,21 +334,35 @@ class CSSVars {
 	}
 
 	/**
+	 * Get root variables CSS.
+	 *
+	 * @since 1.9.3
+	 *
+	 * @return string
+	 */
+	public function get_root_vars_css(): string {
+
+		return $this->get_selector_vars_css( ':root', $this->css_vars[':root'] );
+	}
+
+	/**
 	 * Output selector's CSS variables.
 	 *
 	 * @since 1.8.1
 	 *
-	 * @param string $selector Selector.
-	 * @param array  $vars     Variables data.
-	 * @param string $style_id Style tag Id attribute. Optional. Defaults to empty string.
+	 * @param string     $selector Selector.
+	 * @param array      $vars     Variables data.
+	 * @param string     $style_id Style tag ID attribute. Optional. Default is an empty string.
+	 * @param string|int $form_id  Form ID. Optional. Default is an empty string.
 	 */
-	public function output_selector_vars( $selector, $vars, $style_id = '' ) {
+	public function output_selector_vars( string $selector, array $vars, string $style_id = '', $form_id = '' ): void {
 
-		if ( empty( $this->render_engine ) ) {
-			$this->render_engine = wpforms_get_render_engine();
+		if ( ! $this->is_output_allowed( $form_id ) ) {
+			return;
 		}
 
-		if ( $this->render_engine === 'classic' ) {
+		// If this is not full "Base and Form Theme Styling", skip.
+		if ( (int) wpforms_setting( 'disable-css', '1' ) !== 1 ) {
 			return;
 		}
 
@@ -286,95 +370,758 @@ class CSSVars {
 
 		printf(
 			'<style id="%1$s">
+				%2$s
+			</style>',
+			sanitize_key( $style_id ),
+			$this->get_selector_vars_css( $selector, $vars, $form_id ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		);
+	}
+
+	/**
+	 * Whether the CSS variables and the Custom CSS may print.
+	 *
+	 * The classic render engine ignores the variables, so nothing prints there
+	 * unless an integration bridging them onto its own markup opts in.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param string|int $form_id Form ID. Optional. Default is an empty string.
+	 *
+	 * @return bool
+	 */
+	private function is_output_allowed( $form_id = '' ): bool {
+
+		if ( empty( $this->render_engine ) ) {
+			$this->render_engine = wpforms_get_render_engine();
+		}
+
+		$is_allowed = $this->render_engine !== 'classic';
+
+		/**
+		 * Filter whether the CSS variables and the Custom CSS of a form may print.
+		 *
+		 * False on the classic render engine. An integration rendering forms
+		 * with the classic engine returns true when its own stylesheet reads
+		 * the `--wpforms-*` variables.
+		 *
+		 * @since 2.0.5
+		 *
+		 * @param bool       $is_allowed Whether the output may print.
+		 * @param string|int $form_id    Form ID, an empty string when unknown.
+		 */
+		return (bool) apply_filters( 'wpforms_frontend_css_vars_is_output_allowed', $is_allowed, $form_id );
+	}
+
+	/**
+	 * Output CSS vars for the form added as a shortcode.
+	 *
+	 * @since 1.9.7
+	 * @since 2.0.5 Added the `$selector` and `$style_id` parameters.
+	 *
+	 * @param array  $atts     Shortcode attributes.
+	 * @param string $selector CSS selector, `#wpforms-{id}` when empty.
+	 * @param string $style_id Style ID, `wpforms-css-vars-{id}` when empty.
+	 */
+	public function output_css_vars_for_shortcode( array $atts, string $selector = '', string $style_id = '' ): void {
+
+		if ( empty( $atts['id'] ) ) {
+			return;
+		}
+
+		$form_handler = wpforms()->obj( 'form' );
+
+		if ( ! $form_handler ) {
+			return;
+		}
+
+		$form_id   = (int) $atts['id'];
+		$form_data = $form_handler->get( $form_id, [ 'content_only' => true ] );
+
+		if ( empty( $form_data ) ) {
+			return;
+		}
+
+		$editor  = wpforms()->obj( 'themes_editor' );
+		$context = $editor instanceof ThemesEditor ? $editor->get_context( $form_data ) : '';
+		$schema  = wpforms()->obj( 'themes_schema' );
+
+		// A Form Page answers its own context, so it prints the theme of its slot.
+		$attr = $editor instanceof ThemesEditor
+			? $editor->get_data()->get_stored_theme( $form_data, $context )
+			: (array) ( $form_data['settings']['themes'] ?? [] );
+		$attr = $this->maybe_override_attributes( $attr );
+		$attr = $context !== '' && $schema instanceof Schema ? $schema->apply_pinned( $attr, $context ) : $attr;
+		$attr = ThemesEditorData::add_page_break_color_fallback( $attr, $form_data );
+
+		$vars = $this->get_customized_css_vars( $attr );
+		$vars = $this->add_css_vars_units( $vars );
+
+		$selector = $selector !== '' ? $selector : "#wpforms-{$form_id}";
+		$style_id = $style_id !== '' ? $style_id : "wpforms-css-vars-{$form_id}";
+
+		$this->output_selector_vars( $selector, $vars, $style_id, $form_id );
+		$this->output_custom_css( $attr, $selector, $style_id );
+	}
+
+	/**
+	 * Output custom CSS.
+	 *
+	 * @since 1.9.7
+	 * @since 2.0.5 Added the `data-wpforms-custom-css` attribute and the `$is_rules` parameter.
+	 *
+	 * @param array  $attr     Attributes.
+	 * @param string $selector Selector.
+	 * @param string $style_id Style ID.
+	 * @param bool   $is_rules Whether the Custom CSS is complete rules, printed without the selector around them.
+	 *
+	 * @noinspection PhpMissingParamTypeInspection
+	 */
+	public function output_custom_css( array $attr, string $selector, string $style_id, bool $is_rules = false ): void {
+
+		if ( ! $this->is_output_allowed() ) {
+			return;
+		}
+
+		$custom_css = trim( $attr['customCss'] ?? '' );
+
+		if ( empty( $custom_css ) ) {
+			return;
+		}
+
+		if ( $is_rules ) {
+			printf(
+				'<style id="%1$s-custom-css" data-wpforms-custom-css="%3$s">
+					%2$s
+				</style>',
+				sanitize_key( $style_id ),
+				wp_strip_all_tags( $custom_css ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				esc_attr( $selector )
+			);
+
+			return;
+		}
+
+		printf(
+			'<style id="%1$s-custom-css" data-wpforms-custom-css="%4$s">
 				%2$s {
 					%3$s
 				}
 			</style>',
 			sanitize_key( $style_id ),
 			$selector, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
- 			esc_html( $this->get_vars_css( $vars ) )
+			wp_strip_all_tags( $custom_css ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			esc_attr( $selector )
 		);
+	}
+
+	/**
+	 * Maybe override attributes with themes.json settings.
+	 *
+	 * @since 1.9.7
+	 *
+	 * @param array $attr Attributes.
+	 *
+	 * @return array
+	 */
+	private function maybe_override_attributes( array $attr ): array {
+
+		$theme_slug = (string) ( $attr['wpformsTheme'] ?? '' );
+
+		if ( empty( $theme_slug ) ) {
+			return $attr;
+		}
+
+		$attr = $this->normalize_background_url( $attr );
+
+		$theme_data = $this->get_themes_data_object()->get_theme( $theme_slug );
+		$settings   = $theme_data['settings'] ?? [];
+
+		return array_merge( $attr, $settings );
+	}
+
+	/**
+	 * Normalize background URL.
+	 *
+	 * Check if the background URL is not wrapped in url() and add it if needed.
+	 *
+	 * @since 1.9.7
+	 *
+	 * @param array $attr Attributes.
+	 */
+	private function normalize_background_url( array $attr ): array {
+
+		if ( ! isset( $attr['backgroundUrl'] ) ) {
+			return $attr;
+		}
+
+		if ( strpos( $attr['backgroundUrl'], 'url(' ) === 0 ) {
+			return $attr;
+		}
+
+		$attr['backgroundUrl'] = 'url(' . $attr['backgroundUrl'] . ')';
+
+		return $attr;
+	}
+
+	/**
+	 * Get themes data object.
+	 *
+	 * @since 1.9.7
+	 *
+	 * @return ThemesData
+	 */
+	private function get_themes_data_object(): ThemesData {
+
+		if ( wpforms()->is_pro() ) {
+			return new ProThemesData( new StockPhotos() );
+		}
+
+		return new LiteThemesData();
+	}
+
+	/**
+	 * Add CSS vars units.
+	 *
+	 * Form builder saves values without pixels, we need to add them before outputting as CSS vars.
+	 *
+	 * @since 1.9.7
+	 * @since 2.0.5 Made public.
+	 *
+	 * @param array $css_vars CSS vars.
+	 *
+	 * @return array
+	 */
+	public function add_css_vars_units( array $css_vars ): array {
+
+		$has_pixels = [
+			'field-border-size',
+			'field-border-radius',
+			'button-border-size',
+			'button-border-radius',
+			'container-padding',
+			'container-border-width',
+			'container-border-radius',
+		];
+
+		foreach ( $has_pixels as $key ) {
+			if ( isset( $css_vars[ $key ] ) && is_numeric( $css_vars[ $key ] ) && $css_vars[ $key ] > 0 ) {
+				$css_vars[ $key ] .= 'px';
+			}
+		}
+
+		return $css_vars;
+	}
+
+	/**
+	 * Get selector variables CSS.
+	 *
+	 * @since 1.9.3
+	 *
+	 * @param string     $selector Selector.
+	 * @param array      $vars     Variables data.
+	 * @param string|int $form_id  Form ID. Optional. Default is an empty string.
+	 *
+	 * @return string
+	 */
+	private function get_selector_vars_css( string $selector, array $vars, $form_id = '' ): string {
+
+		return sprintf(
+			'%1$s {
+				%2$s
+			}',
+			$selector, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			wp_strip_all_tags( $this->get_vars_css( $vars, $form_id ) )
+		);
+	}
+
+	/**
+	 * Pre print vars filter.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param array      $vars    Variables data.
+	 * @param string|int $form_id Form ID. Optional. Default is an empty string.
+	 *
+	 * @return array
+	 */
+	private function get_pre_print_vars( array $vars, $form_id = '' ): array {
+
+		// Normalize the `background-url` variable.
+		if ( isset( $vars['background-url'] ) ) {
+			$vars['background-url'] = $vars['background-url'] === 'url()' ? 'none' : $vars['background-url'];
+		}
+
+		/**
+		 * Filter CSS variables right before printing the CSS.
+		 *
+		 * @since 1.8.8
+		 *
+		 * @param array $vars    CSS variables.
+		 * @param int   $form_id Form ID. Optional. Default is an empty string.
+		 */
+		return (array) apply_filters( 'wpforms_frontend_css_vars_pre_print_filter', $vars, $form_id );
 	}
 
 	/**
 	 * Generate CSS code from given vars data.
 	 *
 	 * @since 1.8.1
+	 * @since 2.0.5 Invalid values are skipped.
 	 *
-	 * @param array $vars Variables data.
+	 * @param array      $vars    Variables data.
+	 * @param string|int $form_id Form ID. Optional. Default is an empty string.
 	 */
-	private function get_vars_css( $vars ) {
+	private function get_vars_css( array $vars, $form_id = '' ): string {
 
+		$vars   = $this->get_pre_print_vars( $vars, $form_id );
 		$result = '';
 
 		foreach ( $vars as $name => $value ) {
+			if ( ! is_string( $value ) ) {
+				continue;
+			}
+
+			// A value that is not a single custom property value would close the scoped rule;
+			// skipping it lets the `:root` default apply.
+			if ( ! $this->is_printable_value( $value ) ) {
+				continue;
+			}
+
+			if ( $value === '0' ) {
+				$value = '0px';
+			}
+
 			$result .= "--wpforms-{$name}: {$value};\n";
+
+			if ( in_array( $name, self::SPARE_VARS, true ) ) {
+				$result .= "--wpforms-{$name}-spare: {$value};\n";
+			}
 		}
 
 		return $result;
 	}
 
 	/**
+	 * Whether a value can be printed as a single custom property value inside a scoped rule.
+	 *
+	 * A value from older storage or a filter reaches here unvalidated, so a delimiter, a comment
+	 * or an unclosed function, bracket or string must not let it end the rule.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param string $value Value.
+	 *
+	 * @return bool
+	 */
+	private function is_printable_value( string $value ): bool {
+
+		if ( preg_match( '/[;!{}<>\\\\\x00-\x1F\x7F]|\/\*/', $value ) ) {
+			return false;
+		}
+
+		$closers = [
+			'(' => ')',
+			'[' => ']',
+		];
+		$stack   = [];
+		$quote   = '';
+
+		// Backslashes are rejected above, so a quote always ends at the next matching quote.
+		foreach ( str_split( $value ) as $char ) {
+			if ( $quote !== '' ) {
+				$quote = $char === $quote ? '' : $quote;
+
+				continue;
+			}
+
+			if ( $char === '"' || $char === "'" ) {
+				$quote = $char;
+			} elseif ( isset( $closers[ $char ] ) ) {
+				$stack[] = $closers[ $char ];
+			} elseif ( ( $char === ')' || $char === ']' ) && array_pop( $stack ) !== $char ) {
+				return false;
+			}
+		}
+
+		return $quote === '' && ! $stack;
+	}
+
+	/**
 	 * Get customized CSS vars.
 	 *
 	 * @since 1.8.3
+	 * @since 2.0.5 Added the `$skip_defaults` parameter.
 	 *
-	 * @param array $attr Attributes passed by integration.
+	 * @param array $attr          Attributes passed by integration.
+	 * @param bool  $skip_defaults Whether to leave out variables equal to the root default. Off for an embed override, which must win over a value another printer set.
 	 *
 	 * @return array
 	 */
-	public function get_customized_css_vars( $attr ) {
+	public function get_customized_css_vars( array $attr, bool $skip_defaults = true ): array { // phpcs:ignore Generic.Metrics.CyclomaticComplexity.TooHigh
 
-		$root_css_vars = $this->get_vars( ':root' );
-		$css_vars      = [];
+		$root_css_vars = $this->get_vars();
+		$vars          = [];
 
 		foreach ( $attr as $key => $value ) {
 
 			$var_name = strtolower( preg_replace( '/[A-Z]/', '-$0', $key ) );
 
-			// Skip attribute that is not the CSS var or has the default value.
-			if ( empty( $root_css_vars[ $var_name ] ) || $root_css_vars[ $var_name ] === $value ) {
+			// Skip an attribute that is not the CSS var, or has the default value when defaults are skipped.
+			if ( empty( $root_css_vars[ $var_name ] ) || ( $skip_defaults && $root_css_vars[ $var_name ] === $value ) ) {
 				continue;
 			}
 
-			$css_vars[ $var_name ] = $value;
+			$vars[ $var_name ] = $value;
 		}
 
-		$css_vars = array_merge(
-			$css_vars,
-			$this->get_size_css_vars( $attr, $css_vars )
-		);
+		// Reset border size in case of border style is `none`.
+		$vars = $this->maybe_reset_border( $vars, 'field-border' );
+		$vars = $this->maybe_reset_border( $vars, 'button-border' );
+
+		// Set the button alternative background color and use border color for accent in case of transparent color.
+		$button_bg_color = $vars['button-background-color'] ?? $root_css_vars['button-background-color'];
+		$is_solid_button = ! $this->is_transparent_color( $button_bg_color );
+
+		if ( ! $is_solid_button ) {
+			$vars['button-background-color-alt'] = $button_bg_color;
+
+			$border_color = $vars['button-border-color'] ?? $root_css_vars['button-border-color'];
+
+			$vars['button-background-color'] = $this->is_transparent_color( $border_color ) ? $root_css_vars['button-background-color'] : $border_color;
+			$button_bg_color                 = $vars['button-background-color'];
+		}
+
+		$button_bg_color = strtolower( $button_bg_color );
+
+		// Set the button alternative text color in case if the background and text color are identical.
+		$button_text_color = strtolower( $vars['button-text-color'] ?? $root_css_vars['button-text-color'] );
+
+		if ( $button_bg_color === $button_text_color || $this->is_transparent_color( $button_text_color ) ) {
+			$vars['button-text-color-alt'] = $this->get_contrast_color( $button_bg_color );
+
+			// A ghost button keeps its text; the alt is the contrast of the border it is painted with.
+			if ( $is_solid_button ) {
+				$vars['button-text-color'] = $vars['button-text-color-alt'];
+			}
+		}
+
+		// The full set pins the alternative colors too: the stylesheet reads them before the main ones,
+		// and another printer may have set them for a transparent button this set replaces.
+		if ( ! $skip_defaults ) {
+			$vars['button-background-color-alt'] = $vars['button-background-color-alt'] ?? $button_bg_color;
+			$vars['button-text-color-alt']       = $vars['button-text-color-alt'] ?? $button_text_color;
+		}
+
+		$vars          = $this->apply_background_style( $vars, $attr );
+		$size_css_vars = $this->get_size_css_vars( $attr );
+
+		return array_merge( $vars, $size_css_vars );
+	}
+
+	/**
+	 * Reflect the background style in the CSS vars.
+	 *
+	 * A gradient rides the background-url variable, so every consumer works unchanged.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param array $css_vars CSS vars.
+	 * @param array $attr     Attributes passed by integration.
+	 *
+	 * @return array
+	 */
+	private function apply_background_style( array $css_vars, array $attr ): array {
+
+		$style = $this->resolve_background_settings( $attr )['backgroundImage'];
+
+		if ( $style === 'gradient' ) {
+			$css_vars['background-url'] = $this->build_gradient( $this->add_gradient_defaults( $attr ) );
+
+			// A gradient has no tile, so the stored image placement must not shape it.
+			foreach ( [ 'background-position', 'background-repeat', 'background-size' ] as $key ) {
+				$css_vars[ $key ] = self::ROOT_VARS[ $key ];
+			}
+
+			return $css_vars;
+		}
+
+		// None and Solid keep a stored image URL for switching back, but never show it.
+		if ( isset( $css_vars['background-url'] ) && in_array( $style, [ 'none', 'solid' ], true ) ) {
+			$css_vars['background-url'] = 'none';
+		}
 
 		return $css_vars;
+	}
+
+	/**
+	 * Resolve the settings to their effective background style.
+	 *
+	 * Legacy `none`, and image styles without an image, split into None
+	 * (a transparent background color) and Solid (a plain background color).
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param array $settings         Theme settings.
+	 * @param bool  $none_keeps_color Whether None keeps its color instead of resolving to Solid.
+	 *
+	 * @return array Settings with the resolved style and background color.
+	 */
+	public function resolve_background_settings( array $settings, bool $none_keeps_color = false ): array {
+
+		$style   = $settings['backgroundImage'] ?? 'none';
+		$url     = (string) ( $settings['backgroundUrl'] ?? 'url()' );
+		$has_url = ! in_array( $url, [ '', 'none', 'url()' ], true );
+		$is_none = in_array( $style, [ '', 'none' ], true );
+
+		if ( ! $is_none && ( $has_url || ! in_array( $style, [ 'library', 'stock' ], true ) ) ) {
+			return $settings;
+		}
+
+		if ( $is_none && $none_keeps_color ) {
+			$settings['backgroundImage'] = 'none';
+
+			return $settings;
+		}
+
+		$settings['backgroundImage'] = $this->is_fully_transparent_color( (string) ( $settings['backgroundColor'] ?? '' ) ) ? 'none' : 'solid';
+
+		return $settings;
+	}
+
+	/**
+	 * Fill the background gradient settings with their defaults.
+	 *
+	 * Data saved before gradients gets the stock themes' look:
+	 * white in the center fading to the button color visitors see.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param array $settings Theme settings.
+	 *
+	 * @return array
+	 */
+	public function add_gradient_defaults( array $settings ): array {
+
+		$defaults = [
+			'backgroundGradientDirection' => 'radial',
+			'backgroundGradientStart'     => self::WHITE,
+			'backgroundGradientEnd'       => $this->get_button_accent_color( $settings ),
+		];
+
+		return wp_parse_args( $settings, $defaults );
+	}
+
+	/**
+	 * Get the color a button is painted with.
+	 *
+	 * A see-through button background is replaced by the border color, as in get_customized_css_vars().
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param array $settings Theme settings.
+	 *
+	 * @return string
+	 */
+	private function get_button_accent_color( array $settings ): string {
+
+		$root       = self::ROOT_VARS['button-background-color'];
+		$background = (string) ( $settings['buttonBackgroundColor'] ?? $root );
+
+		if ( ! $this->is_transparent_color( $background ) ) {
+			return $background;
+		}
+
+		$border = (string) ( $settings['buttonBorderColor'] ?? self::ROOT_VARS['button-border-color'] );
+
+		return $this->is_transparent_color( $border ) ? $root : $border;
+	}
+
+	/**
+	 * Build the CSS gradient for the given theme settings.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param array $settings Theme settings with gradient defaults applied.
+	 *
+	 * @return string
+	 */
+	private function build_gradient( array $settings ): string {
+
+		$start  = $settings['backgroundGradientStart'];
+		$end    = $settings['backgroundGradientEnd'];
+		$angles = [
+			'vertical'   => '180deg',
+			'horizontal' => '90deg',
+			'diagonal'   => '135deg',
+		];
+
+		$direction = $settings['backgroundGradientDirection'];
+
+		if ( isset( $angles[ $direction ] ) ) {
+			return "linear-gradient( {$angles[ $direction ]}, {$start} 0%, {$end} 100% )";
+		}
+
+		return "radial-gradient( ellipse at center, {$start} 0%, {$end} 100% )";
+	}
+
+	/**
+	 * Whether a color is fully transparent.
+	 *
+	 * Only a zero alpha counts, as in the panel's `isTransparentColor()`: a faint
+	 * color is still a deliberate Solid background.
+	 *
+	 * @since 2.0.5
+	 *
+	 * @param string $color Color value.
+	 *
+	 * @return bool
+	 */
+	public function is_fully_transparent_color( string $color ): bool {
+
+		return trim( $color ) === '' || (float) ( $this->get_color_as_rgb_array( $color )[3] ?? 1 ) === 0.0;
+	}
+
+	/**
+	 * Reset border size in case of border style is `none`.
+	 *
+	 * @since 1.9.7
+	 *
+	 * @param array  $css_vars CSS vars.
+	 * @param string $key      Key.
+	 *
+	 * @return array
+	 */
+	private function maybe_reset_border( array $css_vars, string $key ): array {
+
+		$style_key = $key . '-style';
+		$size_key  = $key . '-size';
+
+		if ( isset( $css_vars[ $style_key ] ) && $css_vars[ $style_key ] === 'none' ) {
+			$css_vars[ $size_key ] = '0px';
+		}
+
+		return $css_vars;
+	}
+
+	/**
+	 * Checks if the provided color has transparency.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param string $color The color to check.
+	 *
+	 * @return bool
+	 */
+	private function is_transparent_color( string $color ): bool {
+
+		$rgba = $this->get_color_as_rgb_array( $color );
+
+		$opacity_threshold = 0.33;
+		$opacity           = $rgba[3] ?? 1;
+
+		return $opacity < $opacity_threshold;
+	}
+
+	/**
+	 * Get contrast color relative to a given color.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param string|array $color The color.
+	 *
+	 * @return string
+	 */
+	private function get_contrast_color( $color ): string {
+
+		$rgba = is_array( $color ) ? $color : $this->get_color_as_rgb_array( $color );
+		$avg  = (int) ( ( ( array_sum( $rgba ) ) / 3 ) * ( $rgba[3] ?? 1 ) );
+
+		return $avg < 128 ? '#ffffff' : '#000000';
 	}
 
 	/**
 	 * Get size CSS vars.
 	 *
 	 * @since 1.8.3
+	 * @since 1.8.8 Removed $css_vars argument.
 	 *
-	 * @param array $attr     Attributes passed by integration.
-	 * @param array $css_vars Current CSS vars.
+	 * @param array $attr Attributes passed by integration.
 	 *
 	 * @return array
 	 */
-	private function get_size_css_vars( $attr, $css_vars ) {
+	private function get_size_css_vars( array $attr ): array {
 
-		$size_items = [ 'field', 'label', 'button' ];
+		$size_items    = [ 'field', 'label', 'button', 'container-shadow' ];
+		$size_css_vars = [];
 
 		foreach ( $size_items as $item ) {
 
-			$item_attr     = $item . 'Size';
+			$item_attr = preg_replace_callback(
+				'/-(\w)/',
+				static function ( $matches ) {
+
+					return strtoupper( $matches[1] );
+				},
+				$item
+			);
+
+			$item_attr .= 'Size';
+
 			$item_key      = $item . '-size';
-			$item_constant = 'self::' . strtoupper( $item ) . '_SIZE';
+			$item_constant = 'self::' . str_replace( '-', '_', strtoupper( $item ) ) . '_SIZE';
 
 			if ( empty( $attr[ $item_attr ] ) ) {
 				continue;
 			}
 
-			$css_vars += $this->get_complex_vars( $item_key, constant( $item_constant )[ $attr[ $item_attr ] ] );
+			$size_css_vars[] = $this->get_complex_vars( $item_key, constant( $item_constant )[ $attr[ $item_attr ] ] );
 		}
 
-		return $css_vars;
+		return empty( $size_css_vars ) ? [] : array_merge( ...$size_css_vars );
+	}
+
+	/**
+	 * Get color as an array of RGB(A) values.
+	 *
+	 * @since 1.8.8
+	 *
+	 * @param string $color Color.
+	 *
+	 * @return array|bool Color as an array of RGBA values. False on error.
+	 */
+	private function get_color_as_rgb_array( string $color ) {
+
+		// Remove # from the beginning of the string and remove whitespaces.
+		$color = preg_replace( '/^#/', '', strtolower( trim( $color ) ) );
+		$color = str_replace( ' ', '', (string) $color );
+
+		if ( $color === 'transparent' ) {
+			$color = 'rgba(0,0,0,0)';
+		}
+
+		$rgba      = $color;
+		$rgb_array = [];
+
+		// Check if color is in HEX(A) format.
+		$is_hex = preg_match( '/[0-9a-f]{6,8}$/', $rgba );
+
+		if ( $is_hex ) {
+			// Search and split HEX(A) color into an array of char couples.
+			preg_match_all( '/\w\w/', $rgba, $rgb_array );
+
+			$rgb_array    = array_map(
+				static function ( $value ) {
+
+					return hexdec( '0x' . $value );
+				},
+				$rgb_array[0] ?? []
+			);
+			$rgb_array[3] = ( $rgb_array[3] ?? 255 ) / 255;
+		} else {
+			$rgba      = preg_replace( '/[^\d,.]/', '', $rgba );
+			$rgb_array = explode( ',', $rgba );
+		}
+
+		return $rgb_array;
 	}
 }

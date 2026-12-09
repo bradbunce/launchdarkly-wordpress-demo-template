@@ -20,11 +20,9 @@ if ( ! class_exists( 'WP_REST_Controller' ) ) {
  * @since 4.1.0
  */
 class Astra_API_Init extends WP_REST_Controller {
-
 	/**
 	 * Instance
 	 *
-	 * @access private
 	 * @var null $instance
 	 * @since 4.0.0
 	 */
@@ -60,7 +58,6 @@ class Astra_API_Init extends WP_REST_Controller {
 	/**
 	 * Option name
 	 *
-	 * @access private
 	 * @var string $option_name DB option name.
 	 * @since 4.0.0
 	 */
@@ -69,7 +66,6 @@ class Astra_API_Init extends WP_REST_Controller {
 	/**
 	 * Admin settings dataset
 	 *
-	 * @access private
 	 * @var array $astra_admin_settings Settings array.
 	 * @since 4.0.0
 	 */
@@ -85,41 +81,6 @@ class Astra_API_Init extends WP_REST_Controller {
 
 		// REST API extensions init.
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
-
-		add_action( 'astra_get_knowledge_base_data', array( $this, 'astra_kb_data_scheduler' ) );
-		add_action( 'init', array( $this, 'astra_run_scheduled_docs_job' ) );
-	}
-
-	/**
-	 * Astra's REST knowledge base data.
-	 *
-	 * @since 4.0.0
-	 * @return mixed
-	 */
-	public static function astra_get_knowledge_base_data() {
-		return json_decode( wp_remote_retrieve_body( wp_remote_get( 'https://wpastra.com/wp-json/powerful-docs/v1/get-docs' ) ) );
-	}
-
-	/**
-	 * Perform scheduler for Astra knowledge base data retriever for processing further in admin dashboard.
-	 *
-	 * @since 4.0.0
-	 * @return void
-	 */
-	public function astra_kb_data_scheduler() {
-		update_option( 'astra_docs_data', self::astra_get_knowledge_base_data() );
-	}
-
-	/**
-	 * Run scheduled job for Astra knowledge base data.
-	 *
-	 * @since 4.0.0
-	 * @return void
-	 */
-	public function astra_run_scheduled_docs_job() {
-		if ( ! wp_next_scheduled( 'astra_get_knowledge_base_data' ) && ! wp_installing() ) {
-			wp_schedule_event( time(), 'weekly', 'astra_get_knowledge_base_data' ); // phpcs:ignore WPThemeReview.PluginTerritory.ForbiddenFunctions.cron_functionality_wp_schedule_event -- Needed for optimizing performance by avoiding data fetch for every reload.
-		}
 	}
 
 	/**
@@ -139,6 +100,49 @@ class Astra_API_Init extends WP_REST_Controller {
 					'args'                => array(),
 				),
 				'schema' => array( $this, 'get_public_item_schema' ),
+			)
+		);
+
+		// Register learn chapters route.
+		register_rest_route(
+			$this->namespace,
+			'get-learn-chapters',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_learn_chapters' ),
+					'permission_callback' => array( $this, 'get_permissions_check' ),
+					'args'                => array(),
+				),
+			)
+		);
+
+		// Register save learn progress route.
+		register_rest_route(
+			$this->namespace,
+			'update-learn-progress',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'save_learn_progress' ),
+					'permission_callback' => array( $this, 'get_permissions_check' ),
+					'args'                => array(
+						'chapterId' => array(
+							'required'          => true,
+							'type'              => 'string',
+							'sanitize_callback' => 'sanitize_text_field',
+						),
+						'stepId'    => array(
+							'required'          => true,
+							'type'              => 'string',
+							'sanitize_callback' => 'sanitize_text_field',
+						),
+						'completed' => array(
+							'required' => true,
+							'type'     => 'boolean',
+						),
+					),
+				),
 			)
 		);
 	}
@@ -161,24 +165,94 @@ class Astra_API_Init extends WP_REST_Controller {
 				'preload_local_fonts'   => self::get_admin_settings_option( 'preload_local_fonts', false ),
 				'use_old_header_footer' => astra_get_option( 'is-header-footer-builder', false ),
 				'use_upgrade_notices'   => astra_showcase_upgrade_notices(),
+				'analytics_enabled'     => get_option( 'astra_usage_optin', 'no' ) === 'yes',
+				'show_learn_tab'        => self::get_admin_settings_option( 'show_learn_tab', true ),
+				'show_ai_assistant'     => self::get_admin_settings_option( 'show_ai_assistant', true ),
+				'enable_abilities'      => self::get_admin_settings_option( 'enable_abilities', false ),
+				'enable_edit_abilities' => self::get_admin_settings_option( 'enable_edit_abilities', true ),
+				'enable_mcp_server'     => self::get_admin_settings_option( 'enable_mcp_server', false ),
 			)
 		);
 
-		$updated_option = wp_parse_args( $db_option, $defaults );
-		return $updated_option;
+		return wp_parse_args( $db_option, $defaults );
+	}
+
+	/**
+	 * Get learn chapters data.
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return array Learn chapters data.
+	 *
+	 * @since 4.8.7
+	 */
+	public function get_learn_chapters( $request ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+		if ( ! is_callable( 'Astra_Learn::get_learn_chapters' ) ) {
+			return array();
+		}
+
+		// Use Astra_Learn helper to get chapters with progress.
+		return Astra_Learn::get_learn_chapters();
+	}
+
+	/**
+	 * Save learn progress.
+	 *
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
+	 *
+	 * @since 4.8.7
+	 */
+	public function save_learn_progress( $request ) {
+		$chapter_id = $request->get_param( 'chapterId' );
+		$step_id    = $request->get_param( 'stepId' );
+		$completed  = $request->get_param( 'completed' );
+
+		// Get current progress.
+		$user_id        = get_current_user_id();
+		$saved_progress = get_user_meta( $user_id, 'astra_learn_progress', true );
+		if ( ! is_array( $saved_progress ) ) {
+			$saved_progress = array();
+		}
+
+		// Initialize chapter array if it doesn't exist.
+		if ( ! isset( $saved_progress[ $chapter_id ] ) || ! is_array( $saved_progress[ $chapter_id ] ) ) {
+			$saved_progress[ $chapter_id ] = array();
+		}
+
+		// Update progress for this step in nested format.
+		$saved_progress[ $chapter_id ][ $step_id ] = (bool) $completed;
+
+		// Save to user meta.
+		update_user_meta( $user_id, 'astra_learn_progress', $saved_progress );
+
+		/**
+		 * Fires after learn progress is saved.
+		 *
+		 * @param array $saved_progress Full progress data for the user.
+		 * @since 4.12.7
+		 */
+		do_action( 'astra_learn_progress_saved', $saved_progress );
+
+		return new WP_REST_Response(
+			array(
+				'success' => true,
+				'message' => __( 'Progress saved successfully.', 'astra' ),
+			),
+			200
+		);
 	}
 
 	/**
 	 * Check whether a given request has permission to read notes.
 	 *
 	 * @param  WP_REST_Request $request Full details about the request.
-	 * @return WP_Error|boolean
+	 * @return WP_Error|bool
 	 * @since 4.0.0
 	 */
 	public function get_permissions_check( $request ) {
 
 		if ( ! current_user_can( 'edit_theme_options' ) ) {
-			return new WP_Error( 'astra_rest_cannot_view', __( 'Sorry, you cannot list resources.', 'astra' ), array( 'status' => rest_authorization_required_code() ) );
+			return new WP_Error( 'astra_rest_cannot_view', esc_html__( 'Sorry, you cannot list resources.', 'astra' ), array( 'status' => rest_authorization_required_code() ) );
 		}
 
 		return true;
@@ -194,8 +268,7 @@ class Astra_API_Init extends WP_REST_Controller {
 	 * @since 4.0.0
 	 */
 	public static function get_admin_settings_option( $key, $default = false ) {
-		$value = isset( self::$astra_admin_settings[ $key ] ) ? self::$astra_admin_settings[ $key ] : $default;
-		return $value;
+		return isset( self::$astra_admin_settings[ $key ] ) ? self::$astra_admin_settings[ $key ] : $default;
 	}
 
 	/**
@@ -211,6 +284,7 @@ class Astra_API_Init extends WP_REST_Controller {
 		$astra_admin_updated_settings         = get_option( self::$option_name, array() );
 		$astra_admin_updated_settings[ $key ] = $value;
 		update_option( self::$option_name, $astra_admin_updated_settings );
+		self::$astra_admin_settings[ $key ] = $value;
 	}
 }
 

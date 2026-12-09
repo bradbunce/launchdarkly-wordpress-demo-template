@@ -274,6 +274,7 @@
 		 */
 		setContent: function(content)
 		{
+			this.empty();
 			this._node.find('.fl-lightbox-content').html(content);
 			this._resize();
 			if( $( '.fl-builder-content-panel-button', window.parent.document ).length == 0 ) {
@@ -290,6 +291,7 @@
 		 */
 		empty: function()
 		{
+			this._node.find('.fl-lightbox-content *').off();
 			this._node.find('.fl-lightbox-content').empty();
 		},
 
@@ -341,6 +343,8 @@
 		 */
 		destroy: function()
 		{
+			this.empty();
+			this._node.find('*').off();
 			this._node.empty();
 			this._node.remove();
 
@@ -421,7 +425,10 @@
 			var body	  = $( 'body', window.parent.document ),
 				mask      = this._node.find( '.fl-lightbox-mask' ),
 				lightbox  = this._node.find( '.fl-lightbox' ),
-				resizable = $( '.fl-lightbox-resizable', window.parent.document ).eq( 0 );
+				resizable = $( '.fl-lightbox-resizable', window.parent.document ).eq( 0 ),
+				rootEl    = getComputedStyle(document.documentElement),
+				minWidth  = parseInt( rootEl.getPropertyValue('--fl-builder-panel-min-width') ),
+				minHeight = parseInt( rootEl.getPropertyValue('--fl-builder-panel-min-height') );
 
 			if ( this._defaults.resizable ) {
 
@@ -435,8 +442,8 @@
 					iframeFix	: true
 				} ).resizable( {
 					handles		: 'all',
-					minHeight	: 500,
-					minWidth	: 380,
+					minHeight	: minHeight,
+					minWidth	: minWidth,
 					start		: this._resizeStart.bind( this ),
 					stop		: this._resizeStop.bind( this )
 				} );
@@ -500,7 +507,7 @@
 			}
 			else {
 
-				if ( boxWidth < 600 ) {
+				if ( boxWidth <= 600 ) {
 					lightbox.addClass( 'fl-lightbox-width-slim' );
 				} else {
 					lightbox.removeClass( 'fl-lightbox-width-slim' );

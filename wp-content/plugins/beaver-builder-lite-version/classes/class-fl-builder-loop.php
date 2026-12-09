@@ -82,6 +82,18 @@ final class FLBuilderLoop {
 		add_filter( 'redirect_canonical', __CLASS__ . '::override_canonical', 1, 2 );
 		add_filter( 'pre_handle_404', __CLASS__ . '::pre_404_pagination', 1, 2 );
 		add_filter( 'paginate_links', __CLASS__ . '::filter_paginate_links', 1 );
+		// add_filter( 'rewrite_rules_array', __CLASS__ . '::rewrite_rules_array' );
+
+		/**
+		 * Add Sort By Price to sort options if Woo is active.
+		 * @since 2.9
+		 */
+		add_filter( 'fl_builder_render_settings_field', function ( $field, $name, $settings ) {
+			if ( 'order_by' === $name && class_exists( 'woocommerce' ) ) {
+				$field['options']['woo_price'] = __( 'Sort By Price (Woo)', 'fl-builder' );
+			}
+			return $field;
+		}, 10, 3 );
 	}
 
 	/**
@@ -121,6 +133,8 @@ final class FLBuilderLoop {
 
 		if ( isset( $settings->data_source ) && 'main_query' == $settings->data_source ) {
 			$query = self::main_query();
+		} elseif ( isset( $settings->data_source ) && 'taxonomy_query' == $settings->data_source ) {
+			$query = self::terms_query( $settings );
 		} else {
 			$query = self::custom_query( $settings );
 		}
@@ -184,7 +198,8 @@ final class FLBuilderLoop {
 		$users          = empty( $settings->users ) ? '' : $settings->users;
 		$fields         = empty( $settings->fields ) ? '' : $settings->fields;
 		$exclude_self   = '';
-		if ( $post && isset( $settings->exclude_self ) && 'yes' == $settings->exclude_self ) {
+
+		if ( ! is_archive() && $post && isset( $settings->exclude_self ) && 'yes' == $settings->exclude_self ) {
 			$exclude_self = $post->ID;
 		}
 
@@ -218,6 +233,10 @@ final class FLBuilderLoop {
 			'settings'            => $settings,
 		);
 
+		if ( 'woo_price' === $args['orderby'] ) {
+			$args['orderby']  = 'meta_value_num';
+			$args['meta_key'] = '_price';
+		}
 		// Set query keywords if specified in the settings.
 		if ( isset( $settings->keyword ) && ! empty( $settings->keyword ) ) {
 			$args['s'] = $settings->keyword;
@@ -294,6 +313,17 @@ final class FLBuilderLoop {
 			}
 
 			$args[ $arg ] = $users;
+		}
+		// handle current/logged in user
+		if ( isset( $settings->users_matching ) && 'loggedin' === $settings->users_matching ) {
+			unset( $args['author__in'] );
+			unset( $args['author__not_in'] );
+			$args['author'] = get_current_user_id();
+		}
+		if ( isset( $settings->users_matching ) && 'author' === $settings->users_matching ) {
+			unset( $args['author__in'] );
+			unset( $args['author__not_in'] );
+			$args['author'] = get_the_author_meta( 'ID' );
 		}
 		foreach ( (array) $post_type as $type ) {
 			// Build the taxonomy query.
@@ -413,6 +443,53 @@ final class FLBuilderLoop {
 	}
 
 	/**
+	 * Returns a new instance of WP_Query based on
+	 * the provided module settings.
+	 *
+	 * @param object $settings Module settings to use for the query.
+	 * @return object A WP_Query instance.
+	 */
+	static public function terms_query( $settings ) {
+
+		// Build the query.
+		$order_by     = isset( $settings->term_order_by ) ? $settings->term_order_by : 'name';
+		$select_terms = isset( $settings->select_terms ) ? $settings->select_terms : 'all';
+
+		$args = array(
+			'taxonomy'   => $settings->terms_taxonomy,
+			'order'      => isset( $settings->term_order ) ? $settings->term_order : 'ASC',
+			'orderby'    => $order_by,
+			'hide_empty' => isset( $settings->term_hide_empty ) ? $settings->term_hide_empty : false,
+			'settings'   => $settings,
+		);
+
+		if ( 0 != $settings->term_parent && 'child' == $select_terms ) {
+			$args['parent'] = $settings->term_parent;
+		}
+
+		if ( 'top' == $select_terms ) {
+			$args['parent'] = 0;
+		}
+
+		// Order by meta value arg.
+		if ( strstr( $order_by, 'meta_value' ) ) {
+			$args['meta_key'] = $settings->term_order_by_meta_key;
+		}
+
+		/**
+		 * Filter all the args passed to WP_Query.
+		 * @see fl_builder_loop_terms_args
+		 */
+		$args = apply_filters( 'fl_builder_loop_terms_args', $args );
+
+		// The Term Query
+		$query = new FLBuilderLoopTermQuery( $args );
+
+		// Return the query.
+		return $query;
+	}
+
+	/**
 	 * Called by the found_posts filter to adjust the number of posts
 	 * found based on the user defined offset.
 	 *
@@ -479,6 +556,9 @@ final class FLBuilderLoop {
 		// Generic Rule for Homepage / Search
 		$flpaged_rules[ $paged_regex . '/?([0-9]{1,})/?$' ] = 'index.php?&flpaged=$matches[1]';
 
+		/**
+		 * Array of custom rewrite rules added for loop pagination.
+		 */
 		$flpaged_rules = apply_filters( 'fl_builder_loop_rewrite_rules', $flpaged_rules );
 
 		foreach ( $flpaged_rules as $regex => $redirect ) {
@@ -544,6 +624,11 @@ final class FLBuilderLoop {
 			return;
 		}
 
+		// Fix CPT and page conflict with the same slug
+		if ( ! $args->has_archive ) {
+			add_rewrite_rule( "{$post_type}/{$wp_rewrite->pagination_base}/([0-9]{1,})/?$", "index.php?pagename=$post_type" . '&paged=$matches[1]', 'top' );
+		}
+
 		// Get our custom pagination if sets.
 		$custom_paged = self::get_custom_paged();
 
@@ -554,8 +639,14 @@ final class FLBuilderLoop {
 		$has_archive = is_string( $args->has_archive ) ? $args->has_archive : false;
 		$is_single   = false;
 
+		// Build the full page path for multi-segment archive slug comparison
+		$full_page_path = $custom_paged['current_page'];
+		if ( ! empty( $custom_paged['parent_page'] ) ) {
+			$full_page_path = $custom_paged['parent_page'] . '/' . $custom_paged['current_page'];
+		}
+
 		// Check if it's a CPT archive or CPT single.
-		if ( $custom_paged['current_page'] != $post_type && $has_archive != $custom_paged['current_page'] ) {
+		if ( $custom_paged['current_page'] != $post_type && $has_archive != $custom_paged['current_page'] && $has_archive != $full_page_path ) {
 
 			// Is a child post of the current post type?
 			$post_object = get_page_by_path( $custom_paged['current_page'], OBJECT, $post_type );
@@ -569,7 +660,7 @@ final class FLBuilderLoop {
 
 		$slug = $args->rewrite['slug'];
 
-		if ( is_string( $args->has_archive ) ) {
+		if ( is_string( $args->has_archive ) && ! $is_single ) {
 			$slug = $args->has_archive;
 		}
 
@@ -742,12 +833,17 @@ final class FLBuilderLoop {
 	 * @return bool|string
 	 */
 	static public function override_canonical( $redirect_url, $requested_url ) {
-		global $wp_the_query;
+		global $wp_the_query, $post;
 
 		if ( is_array( $wp_the_query->query ) ) {
 			foreach ( $wp_the_query->query as $key => $value ) {
-				if ( strpos( $key, 'flpaged' ) === 0 && is_page() && get_option( 'page_on_front' ) ) {
-					return false;
+				if ( strpos( $key, 'flpaged' ) === 0 ) {
+					if ( is_page() && get_option( 'page_on_front' ) ) {
+						return false;
+					}
+					if ( is_post_type_archive() || is_archive() || is_home() ) {
+						return false;
+					}
 				}
 			}
 
@@ -764,8 +860,56 @@ final class FLBuilderLoop {
 
 			if ( FLBuilderModel::is_builder_enabled() && ! empty( $modules ) ) {
 				foreach ( $modules as $module ) {
-					if ( 'post-grid' == $module->slug ) {
+					if ( 'post-grid' == $module->slug || 'loop' == $module->slug ) {
 						return false;
+					}
+				}
+			}
+
+			// check for any global templates.
+			$layout = FLBuilderModel::get_layout_data( 'published', $post->ID );
+
+			// check for any global template shortcodes.
+			if ( false !== $wp_the_query->is_singular && ! FLBuilderModel::is_builder_enabled() ) {
+				if ( has_shortcode( $post->post_content, 'fl_builder_insert_layout' ) ) {
+					preg_match_all( '/' . get_shortcode_regex() . '/s', $post->post_content, $matches, PREG_SET_ORDER );
+
+					if ( ! empty( $matches ) ) {
+						foreach ( $matches as $shortcode ) {
+							if ( 'fl_builder_insert_layout' === $shortcode[2] ) {
+								$atts = shortcode_parse_atts( $shortcode[3] );
+
+								if ( isset( $atts['id'] ) ) {
+									$layout = array_merge( $layout, FLBuilderModel::get_layout_data( 'published', $atts['id'] ) );
+								}
+							}
+						}
+					}
+				}
+			}
+
+			if ( ! empty( $layout ) ) {
+				foreach ( $layout as $module ) {
+					if ( isset( $module->slug ) && 'module' == $module->type && ( 'post-grid' == $module->slug || 'loop' == $module->slug ) ) {
+						return false;
+					}
+
+					if ( ! empty( $module->global ) ) {
+						$global_layout = FLBuilderModel::get_layout_data( 'published', $module->global );
+
+						if ( ! empty( $global_layout ) ) {
+							foreach ( $global_layout as $global_module ) {
+								if ( 'module' == $global_module->type ) {
+									if ( ! empty( $global_module->slug ) && ( 'post-grid' == $global_module->slug || 'loop' == $global_module->slug ) ) {
+										return false;
+									}
+
+									if ( ! empty( $global_module->settings->type ) && ( 'post-grid' == $global_module->settings->type || 'loop' == $global_module->settings->type ) ) {
+										return false;
+									}
+								}
+							}
+						}
 					}
 				}
 			}
@@ -935,6 +1079,50 @@ final class FLBuilderLoop {
 		}
 
 		return $link;
+	}
+
+	/**
+	 * Rewrite rule fixes
+	 *
+	 * @since 2.7.3
+	 */
+	static public function rewrite_rules_array( $rules ) {
+		$ordered_rules = array();
+		$output_rules  = array();
+		$post_types    = get_post_types(
+			array(
+				'public'      => true,
+				'_builtin'    => false,
+				'has_archive' => false,
+			), 'objects'
+		);
+
+		foreach ( $post_types as $type ) {
+			$has_page = get_page_by_path( '/' . $type->name . '/', OBJECT, 'page' );
+			if ( ! $has_page ) {
+				continue;
+			}
+
+			foreach ( $rules as $pattern => $rewrite ) {
+				if ( strpos( $pattern, "{$type->name}/" ) === 0 ) {
+					$ordered_rules[ $pattern ] = $rewrite;
+					unset( $rules[ $pattern ] );
+				}
+			}
+		}
+
+		if ( ! empty( $ordered_rules ) ) {
+			foreach ( $rules as $pattern => $rewrite ) {
+				$output_rules[ $pattern ] = $rewrite;
+				if ( '(.?.+?)/page/?([0-9]{1,})/?$' === $pattern ) {
+					foreach ( $ordered_rules as $ordered_key => $ordered_rule ) {
+						$output_rules[ $ordered_key ] = $ordered_rule;
+					}
+				}
+			}
+		}
+
+		return ! empty( $output_rules ) ? $output_rules : $rules;
 	}
 
 	/**
@@ -1171,6 +1359,74 @@ final class FLBuilderLoop {
 		 * @see fl_builder_loop_taxonomies
 		 */
 		return apply_filters( 'fl_builder_loop_taxonomies', $data, $taxonomies, $post_type );
+	}
+
+	/**
+	 * @since 2.9
+	 * @return array
+	 */
+	static public function get_taxonomy_options() {
+		$taxonomies = get_taxonomies( array(
+			'public'  => true,
+			'show_ui' => true,
+		), 'objects' );
+		$result     = array();
+
+		foreach ( $taxonomies as $slug => $data ) {
+
+			if ( stristr( $slug, 'fl-builder' ) ) {
+				continue;
+			}
+
+			$result[ $slug ] = $data->label;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @since 2.9
+	 * @return array
+	 */
+	static public function get_term_options( $taxonomy = '' ) {
+
+		$result = array( 0 => __( 'None', 'fl-builder' ) );
+
+		if ( ! $taxonomy ) {
+			$post_data = FLBuilderModel::get_post_data();
+
+			if ( ! isset( $post_data['taxonomy'] ) ) {
+				return $result;
+			}
+			$taxonomy = $post_data['taxonomy'];
+		}
+
+		$terms = get_terms( array(
+			'taxonomy'   => $taxonomy,
+			'hide_empty' => false,
+			'parent'     => 0,
+		) );
+
+		foreach ( $terms as $slug => $data ) {
+
+			$child_terms = get_terms( array(
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => true,
+				'parent'     => $data->term_id,
+				'fields'     => 'ids',
+			) );
+
+			if ( ! empty( $child_terms ) ) {
+				$result[ $data->term_id ] = $data->name;
+			}
+		}
+
+		if ( isset( $post_data['action'] ) ) {
+			echo json_encode( $result );
+			die();
+		}
+
+		return $result;
 	}
 
 	/**

@@ -1,311 +1,3 @@
-<script type="text/html" id="tmpl-fl-row-overlay">
-	<div class="fl-row-overlay fl-block-overlay<# if ( data.global ) { #> fl-block-overlay-global<# } #>">
-		<div class="fl-block-overlay-header">
-			<div class="fl-block-overlay-actions">
-				<# if ( data.global && ! FLBuilderConfig.userCanEditGlobalTemplates ) { #>
-				<i class="fas fa-lock fl-tip" title="<?php _e( 'Locked', 'fl-builder' ); ?>"></i>
-				<# } else { #>
-				<?php if ( ! FLBuilderModel::is_post_user_template( 'row' ) && ! $simple_ui ) : ?>
-				<i class="fl-block-move fas fa-arrows-alt fl-tip" title="<?php _e( 'Move', 'fl-builder' ); ?>"></i>
-				<?php endif; ?>
-				<span class="fl-builder-has-submenu fl-builder-submenu-hover">
-					<i class="fl-block-settings fas fa-wrench fl-tip" title="<?php _e( 'Row Settings', 'fl-builder' ); ?><# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>{{FLBuilderConfig.node_labels_separator}}{{data.nodeLabel}}<# } #>"></i>
-
-					<ul class="fl-builder-submenu">
-						<li><a class="fl-block-settings" href="javascript:void(0);"><?php _e( 'Row Settings', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-row-quick-copy" href="javascript:void(0);"><?php _e( 'Copy Row Settings', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-row-quick-paste <# if ( 'row' === FLBuilderSettingsCopyPaste._getClipboardType() ) { #>fl-quick-paste-active<# } #>" href="javascript:void(0);"><?php _e( 'Paste Row Settings', 'fl-builder' ); ?></a></li>
-					</ul>
-				</span>
-				<?php if ( ! FLBuilderModel::is_post_user_template( 'row' ) && ! $simple_ui ) : ?>
-				<i class="fl-block-copy far fa-clone fl-tip" title="<?php _e( 'Duplicate', 'fl-builder' ); ?>"></i>
-				<?php endif; ?>
-				<?php if ( ! $simple_ui ) : ?>
-				<# if ( ! data.global || ( data.global && 'row' == FLBuilderConfig.userTemplateType ) ) { #>
-				<span class="fl-builder-has-submenu">
-					<i class="fl-block-col-settings fas fa-bars fl-tip" title="<?php _e( 'Row Actions', 'fl-builder' ); ?>"></i>
-					<ul class="fl-builder-submenu fl-block-col-submenu">
-						<li><a class="fl-block-col-reset" href="javascript:void(0);"><?php _e( 'Reset Column Widths', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-block-row-reset" href="javascript:void(0);"><?php _e( 'Reset Row Width', 'fl-builder' ); ?></a></li>
-					</ul>
-				</span>
-				<# } #>
-				<?php endif; ?>
-				<?php if ( ! FLBuilderModel::is_post_user_template( 'row' ) && ! $simple_ui ) : ?>
-				<i class="fl-block-remove fas fa-times fl-tip" title="<?php _e( 'Remove', 'fl-builder' ); ?>"></i>
-				<?php endif; ?>
-				<# } #>
-			</div>
-			<div class="fl-clear"></div>
-		</div>
-
-		<# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>
-			<span class="fl-block-label<# if ( data.hasRules ) { #> fl-block-label-has-rules<# } #>">{{data.nodeLabel}}</span>
-		<# } #>
-
-		<# if ( data.hasRules ) { #>
-		<i class="fas fa-eye fl-tip fl-block-has-rules {{data.rulesTypeRow}}" title="<?php _e( 'This row has visibility rules', 'fl-builder' ); ?>: {{data.rulesTextRow}}"></i>
-		<# } #>
-	</div>
-</script>
-<!-- #tmpl-fl-row-overlay -->
-
-<script type="text/html" id="tmpl-fl-col-overlay">
-	<div class="fl-col-overlay fl-block-overlay<# if ( data.global ) { #> fl-block-overlay-global<# } #>">
-		<div class="fl-block-overlay-header">
-			<div class="fl-block-overlay-actions">
-				<# if ( data.global && ! FLBuilderConfig.userCanEditGlobalTemplates ) { #>
-				<i class="fas fa-lock fl-tip" title="<?php _e( 'Locked', 'fl-builder' ); ?>"></i>
-				<# } else { #>
-				<?php if ( ! $simple_ui ) : ?>
-				<# if ( ! data.isRootCol ) { #>
-					<i class="fl-block-move fas fa-arrows-alt fl-tip" title="<?php _e( 'Move', 'fl-builder' ); ?>"></i>
-					<# if ( ( ! data.hasParentCol && data.numCols < 12 ) || ( data.hasParentCol && data.numCols < 4 ) ) { #>
-					<i class="fl-block-copy fl-block-col-copy far fa-clone fl-tip" title="<?php _e( 'Duplicate', 'fl-builder' ); ?>"></i>
-					<# } #>
-				<# } #>
-				<?php endif; ?>
-
-				<span class="fl-builder-has-submenu fl-builder-submenu-hover">
-					<i class="fl-block-settings fas fa-columns fl-tip" title="<?php _e( 'Edit Column', 'fl-builder' ); ?><# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>{{FLBuilderConfig.node_labels_separator}}{{data.nodeLabel}}<# } #>"></i>
-					<?php if ( ! $simple_ui ) : ?>
-					<# if ( ! data.global || ( data.global && FLBuilderConfig.userTemplateType ) ) { #>
-					<ul class="fl-builder-submenu fl-block-col-submenu">
-						<li><a class="fl-block-col-edit" href="javascript:void(0);"><?php _e( 'Column Settings', 'fl-builder' ); ?></a></li>
-						<# if ( data.numCols > 1 || ( data.hasParentCol && data.numParentCols > 1 ) ) { #>
-						<li><a class="fl-block-col-reset" href="javascript:void(0);"><?php _e( 'Reset Column Widths', 'fl-builder' ); ?></a></li>
-						<# } #>
-						<# if ( data.rowIsFixedWidth ) { #>
-						<li><a class="fl-block-row-reset" href="javascript:void(0);"><?php _e( 'Reset Row Width', 'fl-builder' ); ?></a></li>
-						<# } #>
-						<li><a class="fl-col-quick-copy" href="javascript:void(0);"><?php _e( 'Copy Column Settings', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-col-quick-paste <# if ( 'column' === FLBuilderSettingsCopyPaste._getClipboardType() ) { #>fl-quick-paste-active<# } #>" href="javascript:void(0);"><?php _e( 'Paste Column Settings', 'fl-builder' ); ?></a></li>
-						<# if ( data.hasParentCol ) { #>
-						<li class="fl-builder-submenu-sep"><div></div></li>
-						<# if ( 'column' != FLBuilderConfig.userTemplateType ) { #>
-						<li><a class="fl-block-col-move-parent" href="javascript:void(0);"><?php _e( 'Move Parent', 'fl-builder' ); ?><i class="fas fa-arrows-alt"></i></a></li>
-						<# } #>
-						<li><a class="fl-block-col-edit-parent" href="javascript:void(0);"><?php _e( 'Parent Settings', 'fl-builder' ); ?></a></li>
-						<# } #>
-					</ul>
-					<# } #>
-					<?php endif; ?>
-				</span>
-				<?php if ( ! $simple_ui ) : ?>
-				<# if ( ! data.isRootCol ) { #>
-				<i class="fl-block-remove fas fa-times fl-tip" title="<?php _e( 'Remove', 'fl-builder' ); ?>"></i>
-				<# } #>
-				<?php endif; ?>
-				<# } #>
-			</div>
-			<div class="fl-clear"></div>
-		</div>
-
-		<# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>
-			<span class="fl-block-label<# if ( data.hasRules ) { #> fl-block-label-has-rules<# } #>">{{data.nodeLabel}}</span>
-		<# } #>
-
-		<# if ( data.hasRules ) { #>
-		<i class="fas fa-eye fl-tip fl-block-has-rules" title="<?php _e( 'This column has visibility rules.', 'fl-builder' ); ?>"></i>
-		<# } #>
-		<?php if ( ! $simple_ui ) : ?>
-		<# if ( ! data.groupLoading ) { #>
-			<# if ( ! data.first || ( data.hasParentCol && data.first && ! data.parentFirst ) ) { #>
-			<div class="fl-block-col-resize fl-block-col-resize-w<# if ( data.hasParentCol && data.first && ! data.parentFirst ) { #> fl-block-col-resize-parent<# } #>">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-			<# if ( ! data.last || ( data.hasParentCol && data.last && ! data.parentLast ) ) { #>
-			<div class="fl-block-col-resize fl-block-col-resize-e<# if ( data.hasParentCol && data.last && ! data.parentLast ) { #> fl-block-col-resize-parent<# } #>">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-		<# } #>
-		<# if ( data.userCanResizeRows ) { #>
-			<# if ( ( ( data.first && ! data.hasParentCol ) || ( data.first && data.parentFirst ) ) && data.rowIsFixedWidth ) { #>
-			<div class="fl-block-row-resize fl-block-col-resize fl-block-col-resize-w">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-			<# if ( ( ( data.last && ! data.hasParentCol ) || ( data.last && data.parentLast ) ) && data.rowIsFixedWidth ) { #>
-			<div class=" fl-block-row-resize fl-block-col-resize fl-block-col-resize-e">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-		<# } #>
-		<?php endif; ?>
-	</div>
-</script>
-<!-- #tmpl-fl-col-overlay -->
-
-<script type="text/html" id="tmpl-fl-module-overlay">
-	<div class="fl-module-overlay fl-block-overlay<# if ( data.global ) { #> fl-block-overlay-global<# } #>">
-		<div class="fl-block-overlay-header">
-			<div class="fl-block-overlay-actions">
-				<# if ( data.global && ! FLBuilderConfig.userCanEditGlobalTemplates ) { #>
-				<i class="fas fa-lock fl-tip" title="<?php _e( 'Locked', 'fl-builder' ); ?>"></i>
-				<# } else { #>
-				<?php if ( ! FLBuilderModel::is_post_user_template( 'module' ) && ! $simple_ui ) : ?>
-				<i class="fl-block-move fas fa-arrows-alt fl-tip" title="<?php _e( 'Move', 'fl-builder' ); ?>"></i>
-				<?php endif; ?>
-				<span class="fl-builder-has-submenu fl-builder-submenu-hover">
-					<?php /* translators: %s: module name */ ?>
-					<i class="fl-block-settings fas fa-wrench fl-tip" title="<?php printf( __( '%s Settings', 'fl-builder' ), '{{data.moduleName}}' ); ?><# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>{{FLBuilderConfig.node_labels_separator}}{{data.nodeLabel}}<# } #>"></i>
-					<ul class="fl-builder-submenu">
-						<?php /* translators: %s: module name */ ?>
-						<li><a class="fl-block-settings" href="javascript:void(0);"><?php printf( __( '%s Settings', 'fl-builder' ), '{{data.moduleName}}' ); ?></a></li>
-						<?php /* translators: %s: module name */ ?>
-						<li><a class="fl-module-quick-copy" href="javascript:void(0);"><?php printf( __( 'Copy %s Settings', 'fl-builder' ), '{{data.moduleName}}' ); ?></a></li>
-						<?php /* translators: %s: module name */ ?>
-						<li><a class="fl-module-quick-paste <# if ( data.moduleType === FLBuilderSettingsCopyPaste._getClipboardType() ) { #>fl-quick-paste-active<# } #>" href="javascript:void(0);"><?php printf( __( 'Paste %s Settings', 'fl-builder' ), '{{data.moduleName}}' ); ?></a></li>
-					</ul>
-				</span>
-				<?php if ( ! FLBuilderModel::is_post_user_template( 'module' ) && ! $simple_ui ) : ?>
-				<i class="fl-block-copy far fa-clone fl-tip" title="<?php _e( 'Duplicate', 'fl-builder' ); ?>"></i>
-				<span class="fl-builder-has-submenu fl-builder-submenu-hover">
-					<i class="fl-block-col-settings fas fa-columns fl-tip" title="<?php _e( 'Edit Column', 'fl-builder' ); ?><# if ( data.colNodeLabel ) { #> - {{data.colNodeLabel}}<# } #>"></i>
-					<# if ( ! data.isRootCol ) { #>
-					<ul class="fl-builder-submenu fl-block-col-submenu">
-						<li><a class="fl-block-col-edit" href="javascript:void(0);"><?php _e( 'Column Settings', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-block-col-move" href="javascript:void(0);"><?php _e( 'Move Column', 'fl-builder' ); ?><i class="fas fa-arrows-alt"></i></a></li>
-						<# if ( ( ! data.hasParentCol && data.numCols < 12 ) || ( data.hasParentCol && data.numCols < 4 ) ) { #>
-						<li><a class="fl-block-col-copy" href="javascript:void(0);"><?php _e( 'Duplicate Column', 'fl-builder' ); ?></a></li>
-						<# } #>
-						<li><a class="fl-block-col-delete" href="javascript:void(0);"><?php _e( 'Delete Column', 'fl-builder' ); ?></a></li>
-						<# if ( data.numCols > 1 || ( data.hasParentCol && data.numParentCols > 1 ) ) { #>
-						<li><a class="fl-block-col-reset" href="javascript:void(0);"><?php _e( 'Reset Column Widths', 'fl-builder' ); ?></a></li>
-						<# } #>
-						<# if ( data.rowIsFixedWidth ) { #>
-						<li><a class="fl-block-row-reset" href="javascript:void(0);"><?php _e( 'Reset Row Width', 'fl-builder' ); ?></a></li>
-						<# } #>
-						<li><a class="fl-col-quick-copy" href="javascript:void(0);"><?php _e( 'Copy Column Settings', 'fl-builder' ); ?></a></li>
-						<li><a class="fl-col-quick-paste <# if ( 'column' === FLBuilderSettingsCopyPaste._getClipboardType() ) { #>fl-quick-paste-active<# } #>" href="javascript:void(0);"><?php _e( 'Paste Column Settings', 'fl-builder' ); ?></a></li>
-						<# if ( data.hasParentCol ) { #>
-						<li class="fl-builder-submenu-sep"><div></div></li>
-						<# if ( 'column' != FLBuilderConfig.userTemplateType ) { #>
-						<li><a class="fl-block-col-move-parent" href="javascript:void(0);"><?php _e( 'Move Parent', 'fl-builder' ); ?><i class="fas fa-arrows-alt"></i></a></li>
-						<# } #>
-						<li><a class="fl-block-col-edit-parent" href="javascript:void(0);"><?php _e( 'Parent Settings', 'fl-builder' ); ?></a></li>
-						<# } #>
-					</ul>
-					<# } #>
-				</span>
-				<i class="fl-block-remove fas fa-times fl-tip" title="<?php _e( 'Remove', 'fl-builder' ); ?>"></i>
-				<?php endif; ?>
-				<# } #>
-			</div>
-			<div class="fl-clear"></div>
-		</div>
-
-		<# if ( data.nodeLabel && ! FLBuilderConfig.node_labels_disabled ) { #>
-			<span class="fl-block-label<# if ( data.hasRules ) { #> fl-block-label-has-rules<# } #>">{{data.nodeLabel}}</span>
-		<# } #>
-
-		<# if ( data.colHasRules ) { #>
-		<i class="fas fa-eye fl-tip fl-block-has-rules {{data.rulesTypeCol}}" title="<?php _e( 'This column has visibility rules', 'fl-builder' ); ?>: {{data.rulesTextCol}}"></i>
-		<# } else if ( data.hasRules ) { #>
-		<i class="fas fa-eye fl-tip fl-block-has-rules {{data.rulesTypeModule}}" title="<?php _e( 'This module has visibility rules', 'fl-builder' ); ?>: {{data.rulesTextModule}}"></i>
-		<# } #>
-
-		<?php if ( ! FLBuilderModel::is_post_user_template( 'module' ) && ! $simple_ui ) : ?>
-		<# if ( ! data.groupLoading && ! data.isRootCol ) { #>
-			<# if ( ! data.colFirst || ( data.hasParentCol && data.colFirst && ! data.parentFirst ) ) { #>
-			<div class="fl-block-col-resize fl-block-col-resize-w<# if ( data.hasParentCol && data.colFirst && ! data.parentFirst ) { #> fl-block-col-resize-parent<# } #>">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-			<# if ( ! data.colLast || ( data.hasParentCol && data.colLast && ! data.parentLast ) ) { #>
-			<div class="fl-block-col-resize fl-block-col-resize-e<# if ( data.hasParentCol && data.colLast && ! data.parentLast ) { #> fl-block-col-resize-parent<# } #>">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-		<# } #>
-		<# if ( data.userCanResizeRows ) { #>
-			<# if ( ( ( data.colFirst && ! data.hasParentCol ) || ( data.colFirst && data.parentFirst ) ) && data.rowIsFixedWidth ) { #>
-			<div class="fl-block-row-resize fl-block-col-resize fl-block-col-resize-w">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-			<# if ( ( ( data.colLast && ! data.hasParentCol ) || ( data.colLast && data.parentLast ) ) && data.rowIsFixedWidth ) { #>
-			<div class="fl-block-row-resize fl-block-col-resize fl-block-col-resize-e">
-				<div class="fl-block-col-resize-handle-wrap">
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-left"></div>
-					<div class="fl-block-col-resize-handle"></div>
-					<div class="fl-block-col-resize-feedback fl-block-col-resize-feedback-right"></div>
-				</div>
-			</div>
-			<# } #>
-		<# } #>
-		<?php endif; ?>
-	</div>
-</script>
-<!-- #tmpl-fl-module-overlay -->
-
-<script type="text/html" id="tmpl-fl-overlay-overflow-menu">
-	<span class="fl-builder-has-submenu">
-		<i class="fl-block-overflow-menu fas fa-bars fl-tip" title="<?php _e( 'More', 'fl-builder' ); ?>"></i>
-		<ul class="fl-builder-submenu">
-			<# for( var i = 0; i < data.length; i++ ) { #>
-				<# if ( 'submenu' == data[ i ].type ) { #>
-				<li class="fl-builder-has-submenu"><a href="javascript:void(0);">{{data[ i ].label}}<i class="fas fa-caret-right"></i></a>
-					{{{data[ i ].submenu}}}
-				</li>
-				<# } else { #>
-				<li><a class="{{data[ i ].className}}" href="javascript:void(0);">{{data[ i ].label}}<# if ( data[ i ].className.indexOf( 'fl-block-move' ) > -1 ) { #><i class="fas fa-arrows-alt"></i><# } #></a>
-				<# } #>
-			<# } #>
-		</ul>
-	</span>
-</script>
-<!-- #tmpl-fl-overlay-overflow-menu -->
-
-<script type="text/html" id="tmpl-fl-actions-lightbox">
-	<div class="fl-builder-actions {{data.className}}">
-		<span class="fl-builder-actions-title">{{data.title}}</span>
-		<# for( var i in data.buttons ) { #>
-		<span class="fl-builder-{{data.buttons[ i ].key}}-button fl-builder-button fl-builder-button-large">{{data.buttons[ i ].label}}</span>
-		<# } #>
-		<span class="fl-builder-cancel-button fl-builder-button fl-builder-button-primary fl-builder-button-large"><?php _e( 'Cancel', 'fl-builder' ); ?></span>
-	</div>
-</script>
-<!-- #tmpl-fl-actions-lightbox -->
-
-<script type="text/html" id="tmpl-fl-alert-lightbox">
-	<div class="fl-lightbox-message">{{{data.message}}}</div>
-	<div class="fl-lightbox-footer">
-		<span class="fl-builder-alert-close fl-builder-button fl-builder-button-large fl-builder-button-primary" href="javascript:void(0);"><?php _e( 'OK', 'fl-builder' ); ?></span>
-	</div>
-</script>
-<!-- #tmpl-fl-alert-lightbox -->
-
 <script type="text/html" id="tmpl-fl-pro-lightbox">
 	<span class="dashicons dashicons-no" onclick="FLLightbox.closeParent( this )"></span>
 	<div class="fl-pro-message-badge">
@@ -332,15 +24,6 @@
 	</div>
 </script>
 <!-- #tmpl-fl-crash-lightbox -->
-
-<script type="text/html" id="tmpl-fl-confirm-lightbox">
-	<div class="fl-lightbox-message">{{{data.message}}}</div>
-	<div class="fl-lightbox-footer">
-		<span class="fl-builder-confirm-cancel fl-builder-alert-close fl-builder-button fl-builder-button-large" href="javascript:void(0);">{{data.strings.cancel}}</span>
-		<span class="fl-builder-confirm-ok fl-builder-alert-close fl-builder-button fl-builder-button-large fl-builder-button-primary" href="javascript:void(0);">{{data.strings.ok}}</span>
-	</div>
-</script>
-<!-- #tmpl-fl-confirm-lightbox -->
 
 <script type="text/html" id="tmpl-fl-tour-lightbox">
 	<div class="fl-builder-actions fl-builder-tour-actions">
@@ -491,6 +174,10 @@
 						extra = '&bull;';
 					}
 				}
+				if ( 'event' === item.type && 'showNotifications' === item.eventName ) {
+					extra = '&rarr;';
+				}
+
 				switch(item.type) {
 					case "separator":
 						#><hr><#
@@ -502,7 +189,7 @@
 						break;
 					case "link":
 						#>
-						<a class="fl-builder--menu-item" href="{{{item.url}}}" data-type="link" target="_blank">{{{item.label}}} <span class="fl-builder--menu-item-accessory"><i class="fas fa-external-link-alt"></i></span></a>
+						<a class="fl-builder-submenu-link fl-builder--menu-item" href="{{{item.url}}}" data-type="link" target="_blank">{{{item.label}}} <span class="fl-builder--menu-item-accessory"><i class="fas fa-external-link-alt"></i></span></a>
 						<#
 						break;
 					case "view":
@@ -527,32 +214,17 @@
 <!-- #tmpl-fl-main-menu-panel-view -->
 
 <script type="text/html" id="tmpl-fl-toolbar">
-<?php include FL_BUILDER_DIR . 'includes/ui-bar.php'; ?>
+<?php require FL_BUILDER_DIR . 'includes/ui-bar.php'; ?>
 </script>
 <!-- #tmpl-fl-toolbar -->
 
 <script type="text/html" id="tmpl-fl-content-panel-base">
 	<div class="fl-builder--content-library-panel fl-builder-panel">
-		<div class="fl-builder--panel-arrow">
-			<svg width="29px" height="15px" viewBox="0 0 29 15" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-				<g transform="translate(-260.000000, -14.000000)">
-					<polygon transform="translate(274.142136, 28.142136) rotate(-315.000000) translate(-274.142136, -28.142136) " points="264.142136 18.1421356 284.142136 18.1421356 264.142136 38.1421356"></polygon>
-				</g>
-			</svg>
-		</div>
+		<div class="fl-builder--panel-arrow"></div>
 		<div class="fl-builder--panel-header">
 			<div class="fl-builder-panel-drag-handle">
-				<svg viewBox="0 0 6 30" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-					<g fill-rule="nonzero" >
-						<polygon points="0 2 6 2 6 0 0 0"></polygon>
-						<polygon points="0 6 6 6 6 4 0 4"></polygon>
-						<polygon points="0 10 6 10 6 8 0 8"></polygon>
-						<polygon points="0 14 6 14 6 12 0 12"></polygon>
-						<polygon points="0 18 6 18 6 16 0 16"></polygon>
-						<polygon points="0 22 6 22 6 20 0 20"></polygon>
-						<polygon points="0 26 6 26 6 24 0 24"></polygon>
-						<polygon points="0 30 6 30 6 28 0 28"></polygon>
-					</g>
+				<svg width="4" height="20">
+					<use href="#fl-v-panel-drag-handle" />
 				</svg>
 			</div>
 			<div class="fl-builder--tabs">
@@ -688,8 +360,8 @@
 					<button data-view="{{view.handle}}" {{{parent}}} {{{display}}} class="fl-builder--menu-item{{insetClass}}{{hasChildrenClass}}{{hasChildrenOpenClass}}">
 						{{{view.name}}}
 						<# if ( view.hasChildren ) { #>
-						<svg class="fl-symbol">
-							<use xlink:href="#fl-down-caret" />
+						<svg width="20" height="20">
+							<use href="#fl-builder-forms-down-caret" />
 						</svg>
 						<# } #>
 					</button>
@@ -718,10 +390,17 @@
 					slug = title.replace(/\s+/g, '-').toLowerCase();
 
 					if ( _.isUndefined(modules) ) { continue; }
+
+					var isBoxSection = modules.some(module => module.slug === 'box')
 				#>
 				<div id="fl-builder-blocks-{{slug}}" class="fl-builder-blocks-section">
 					<div class="fl-builder-blocks-section-header">
 						<span class="fl-builder-blocks-section-title">{{title}}</span>
+						<# if ( isBoxSection && 'module' !== FLBuilderConfig.userTemplateType && ( 'disabled' !== FLBuilderConfig.enabledTemplates && 'user' !== FLBuilderConfig.enabledTemplates ) && ! FLBuilderConfig.isOverrideModuleCategories ) { #>
+						<a href="#" class="fl-builder-blocks-more-layouts-link">
+							<?php _e( 'More Layouts', 'fl-builder' ); ?>
+						</a>
+						<# } #>
 					</div>
 					<div class="fl-builder-blocks-section-content fl-builder-modules">
 						<# for( var k in modules) {
@@ -997,18 +676,17 @@
 </script>
 <!-- #tmpl-fl-content-panel-templates-view -->
 
-<script type="text/html" id="tmpl-fl-content-panel-row-templates-view">
+<script type="text/html" id="tmpl-fl-content-panel-node-templates-view">
 	<#
-	var categories;
+	var categories = {};
 	if (!_.isUndefined(data.queryResults)) {
 		categories = data.queryResults.library.template.categorized;
 	}
+	if ( ! data.isSubItem && Object.keys( categories ).length > 1 ) {
 	#>
-	<div>
-		<#
-		if (!_.isUndefined(categories)) {
+		<div class="fl-builder-node-template-categories">
+			<#
 			for( var catHandle in categories) {
-				var templates = categories[catHandle];
 				var categoryName;
 				if (!_.isUndefined(FLBuilderStrings.categoryMeta[catHandle])) {
 					categoryName = FLBuilderStrings.categoryMeta[catHandle].name;
@@ -1016,13 +694,36 @@
 					categoryName = catHandle;
 				}
 				#>
-				<div class="fl-builder-blocks-section">
-					<# if (catHandle !== 'uncategorized' && catHandle !== FLBuilderStrings.undefined && Object.keys(categories).length > 1) { #>
+				<div class="fl-builder-blocks-section" data-category="{{catHandle}}">
+					<# if (catHandle !== 'uncategorized' && catHandle !== FLBuilderStrings.undefined) { #>
 					<div class="fl-builder-blocks-section-header">
 						<span class="fl-builder-blocks-section-title">{{categoryName}}</span>
+						<svg width="20" height="20">
+							<use href="#fl-builder-forms-down-caret"></use>
+						</svg>
 					</div>
 					<# } #>
-					<div class="fl-builder-blocks-section-content fl-builder-row-templates">
+				</div>
+				<#
+			}
+			#>
+		</div>
+	<# } else { #>
+		<div class="fl-builder-node-template-items">
+			<# if ( data.isSubItem ) { #>
+			<button class="fl-builder-node-templates-back fl-builder-button">
+				<svg width="20" height="20">
+					<use href="#fl-builder-forms-down-caret"></use>
+				</svg>
+				<?php // translators: %s: parent name ?>
+				<span><?php echo sprintf( __( 'Back to %s', 'fl-builder' ), '{{ data.parentName }}' ); ?></span>
+			</button>
+			<# } #>
+			<# for( var catHandle in categories) {
+				var templates = categories[catHandle];
+				#>
+				<div class="fl-builder-blocks-section">
+					<div class="fl-builder-blocks-section-content fl-builder-{{data.query.content}}-templates">
 						<#
 						for( var i in templates) {
 							var template = templates[i],
@@ -1033,7 +734,7 @@
 								isPremium = FLBuilderConfig.lite && template.premium,
 								disabledClass = isPremium ? 'fl-builder-block-disabled' : '';
 						#>
-						<span onclick="FLBuilder._showProMessage('{{template.name}}')" class="fl-builder-block fl-builder-block-template fl-builder-block-row-template {{hasImageClass}} {{disabledClass}}" data-id="{{id}}" data-type="{{template.type}}">
+						<span onclick="FLBuilder._showProMessage('{{template.name}}')" class="fl-builder-block fl-builder-block-template fl-builder-block-{{data.query.content}}-template {{hasImageClass}} {{disabledClass}}" data-id="{{id}}" data-type="{{template.type}}">
 							<span class="fl-builder-block-content">
 								<# if (hasImage) { #>
 								<div class="fl-builder-block-thumbnail" style="background-image:url({{image}})"></div>
@@ -1048,64 +749,11 @@
 					</div>
 				</div>
 				<#
-			}
-		}
-		#>
-	</div>
+			} #>
+		</div>
+	<# } #>
 </script>
-<!-- #tmpl-fl-content-panel-row-templates-view -->
-
-<script type="text/html" id="tmpl-fl-content-panel-module-templates-view">
-	<#
-	var categories;
-	if (!_.isUndefined(data.queryResults)) {
-		categories = data.queryResults.library.template.categorized;
-	}
-	#>
-	<div class="fl-builder-module-templates-view">
-		<#
-		if (!_.isUndefined(categories)) {
-			for( var catHandle in categories) {
-				var templates = categories[catHandle],
-					categoryName;
-				if (!_.isUndefined(FLBuilderStrings.categoryMeta[catHandle])) {
-					categoryName = FLBuilderStrings.categoryMeta[catHandle].name;
-				} else {
-					categoryName = catHandle;
-				}
-				#>
-				<div class="fl-builder-blocks-section">
-					<# if (catHandle !== 'uncategorized' && catHandle !== FLBuilderStrings.undefined && Object.keys(categories).length > 1) { #>
-					<div class="fl-builder-blocks-section-header">
-						<span class="fl-builder-blocks-section-title">{{categoryName}}</span>
-					</div>
-					<# } #>
-					<div class="fl-builder-blocks-section-content fl-builder-module-templates">
-						<#
-						for( var i in templates) {
-							var template = templates[i],
-								image = template.image,
-								id = _.isNumber( template.postId ) ? template.postId : template.id,
-								hasImage = image && !image.endsWith('blank.jpg'),
-								hasImageClass = hasImage ? 'fl-builder-block-has-thumbnail' : '';
-						#>
-						<span class="fl-builder-block fl-builder-block-template fl-builder-block-module-template {{hasImageClass}}" data-id="{{id}}" data-type="{{template.type}}">
-							<span class="fl-builder-block-content">
-								<# if ( hasImage ) { #>
-								<img class="fl-builder-block-template-image" src="{{image}}" />
-								<# } #>
-								<span class="fl-builder-block-title">{{template.name}}</span>
-							</span>
-						</span>
-						<# } #>
-					</div>
-				</div><#
-			}
-		}
-		#>
-	</div>
-</script>
-<!-- #tmpl-fl-content-panel-module-templates-view -->
+<!-- #tmpl-fl-content-panel-node-templates-view -->
 
 <script type="text/html" id="tmpl-fl-content-panel-no-view">
 	<div class="fl-builder--panel-message">
@@ -1124,7 +772,7 @@
 <script type="text/html" id="tmpl-fl-content-lite-templates-upgrade-view">
 	<div class="fl-builder--panel-message">
 		<p><?php _ex( 'Save and reuse your layouts or kick-start your creativity with dozens of professionally designed templates.', 'Upgrade message that displays in the templates tab in lite installs.', 'fl-builder' ); ?></p>
-		<a class="fl-builder-upgrade-button fl-builder-button" href="{{FLBuilderConfig.upgradeUrl}}" target="_blank"><?php _ex( 'Learn More', 'Link to learn more about premium Beaver Builder', 'fl-builder' ); ?> <i class="fas fa-external-link-alt"></i></a>
+		<a class="fl-builder-submenu-link fl-builder-upgrade-button fl-builder-button" href="{{FLBuilderConfig.upgradeUrl}}" target="_blank"><?php _ex( 'Learn More', 'Link to learn more about premium Beaver Builder', 'fl-builder' ); ?> <i class="fas fa-external-link-alt"></i></a>
 	</div>
 </script>
 <!-- #tmpl-fl-content-lite-templates-upgrade-view -->

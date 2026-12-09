@@ -1,5 +1,8 @@
 <?php // @codingStandardsIgnoreFile
 
+/**
+ * Array of CSS classes added to the row background video wrapper element.
+ */
 $bg_video_wrapper_classes = implode( ' ', apply_filters( 'fl_row_bg_video_wrapper_class', array( 'fl-bg-video' ), $row ) );
 
 if ( 'wordpress' == $row->settings->bg_video_source ) :
@@ -52,6 +55,11 @@ if ( 'wordpress' == $row->settings->bg_video_source ) :
 		if ( !empty ($bg_video_data_mp4) || !empty($bg_video_data_webm) ):
 			?>
 			<div class="<?php echo $bg_video_wrapper_classes; ?>" <?php echo "$data_mobile_attr $data_width_attr $data_height_attr $data_fallback_attr $data_mp4_attr $data_mp4_type_attr $data_webm_attr $data_webm_type_attr"; ?> >
+				<?php if ( $row->settings->bg_video_play_pause ) : ?>
+					<div class="fl-bg-video-play-pause">
+						<span><i class="fas fa-play fl-bg-video-play-pause-control"></i></span>
+					</div>
+				<?php endif; ?>
 			</div>
 			<?php
 		endif;
@@ -70,7 +78,13 @@ data-mp4-type="video/mp4"
 <?php if ( isset( $row->settings->bg_video_url_webm ) ) : ?>
 data-webm="<?php echo $row->settings->bg_video_url_webm; ?>"
 data-webm-type="video/webm"
-<?php endif; ?>></div>
+<?php endif; ?>>
+<?php if ( $row->settings->bg_video_play_pause ) : ?>
+	<div class="fl-bg-video-play-pause">
+		<span><i class="fas fa-play fl-bg-video-play-pause-control"></i></span>
+	</div>
+<?php endif; ?>
+</div>
 <?php } ?>
 
 <?php if ( 'video_service' == $row->settings->bg_video_source ) {
@@ -80,6 +94,7 @@ data-fallback="<?php if ( isset( $row->settings->bg_video_fallback_src ) ) { ech
 <?php if ( isset( $row->settings->bg_video_service_url ) && isset( $video_data['type'] ) ) : ?>
 data-<?php echo $video_data['type']; ?>="<?php echo do_shortcode( $row->settings->bg_video_service_url );  ?>"
 data-video-id="<?php echo $video_data['video_id']; ?>"
+data-video-hash="<?php echo empty( $video_data['video_hash'] ) ? '' : $video_data['video_hash']; ?>"
 data-enable-audio="<?php echo $row->settings->bg_video_audio; ?>"
 data-video-mobile="<?php if ( isset( $row->settings->bg_video_mobile ) ) { echo $row->settings->bg_video_mobile;} ?>"
 <?php if ( isset( $video_data['params'] ) ) : ?>
@@ -89,6 +104,11 @@ data-video-mobile="<?php if ( isset( $row->settings->bg_video_mobile ) ) { echo 
 <?php endif; ?>
 <?php endif; ?>>
 <div class="fl-bg-video-player"></div>
+<?php if ( $row->settings->bg_video_play_pause ) : ?>
+	<div class="fl-bg-video-play-pause">
+		<span><i class="fas fa-play fl-bg-video-play-pause-control"></i></span>
+	</div>
+<?php endif; ?>
 <?php if ( $row->settings->bg_video_audio ) : ?>
 <div class="fl-bg-video-audio"><span>
 	<i class="fas fl-audio-control fa-volume-off"></i>

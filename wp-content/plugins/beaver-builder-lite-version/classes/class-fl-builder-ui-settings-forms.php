@@ -46,11 +46,26 @@ class FLBuilderUISettingsForms {
 	static public function init() {
 		add_action( 'init', __CLASS__ . '::init_style_fields' );
 		add_action( 'wp', __CLASS__ . '::render_settings_config' );
+		add_action( 'wp', __CLASS__ . '::hook_settings_config' );
+		add_filter( 'fl_builder_ui_js_config', __CLASS__ . '::layout_css_js' );
+		add_filter( 'image_size_names_choose', __CLASS__ . '::inject_all_possible_image_size', 10, 1 );
+	}
+
+	/**
+	 * Hooks the necessary settings config and templates
+	 * if the builder is active.
+	 *
+	 * @since 2.9
+	 * @return void
+	 */
+	static public function hook_settings_config() {
+		if ( ! FLBuilderModel::is_builder_active() ) {
+			return;
+		}
+
 		add_action( 'wp_enqueue_scripts', __CLASS__ . '::enqueue_settings_config', 11 );
 		add_action( 'wp_footer', __CLASS__ . '::init_js_config', 1 );
 		add_action( 'wp_footer', __CLASS__ . '::render_js_templates', 11 );
-		add_filter( 'fl_builder_ui_js_config', __CLASS__ . '::layout_css_js' );
-		add_filter( 'image_size_names_choose', __CLASS__ . '::inject_all_possible_image_size', 10, 1 );
 	}
 
 	/**
@@ -60,6 +75,9 @@ class FLBuilderUISettingsForms {
 	 * @return void
 	 */
 	static public function init_style_fields() {
+		/**
+		 * Array of style field definitions registered for use in module settings forms.
+		 */
 		self::$style_fields = apply_filters( 'fl_builder_style_fields', self::$style_fields );
 	}
 
@@ -72,26 +90,38 @@ class FLBuilderUISettingsForms {
 	 */
 	static public function enqueue_settings_config() {
 		global $wp_the_query;
+		global $post;
 
-		if ( FLBuilderModel::is_builder_active() ) {
-
-			$script_url  = add_query_arg( array(
-				'fl_builder_load_settings_config' => true,
-				'ver'                             => rand(),
-			), FLBuilderModel::get_edit_url( $wp_the_query->post->ID ) );
-			$modules_url = add_query_arg( array(
-				'fl_builder_load_settings_config' => 'modules',
-				'ver'                             => rand(),
-			), FLBuilderModel::get_edit_url( $wp_the_query->post->ID ) );
-			$script      = 'var s = document.createElement("script");s.type = "text/javascript";s.src = "%s";document.head.appendChild(s);';
-			$config      = sprintf( $script, $script_url );
-			$modules     = sprintf( $script, $modules_url );
-
-			wp_add_inline_script( 'fl-builder', $config );
-			wp_add_inline_script( 'fl-builder-min', $config );
-			wp_add_inline_script( 'fl-builder', $modules );
-			wp_add_inline_script( 'fl-builder-min', $modules );
+		if ( ! FLBuilderModel::is_builder_active() && ! FLBuilderModuleBlocks::is_block_editor() ) {
+			return;
 		}
+
+		$post_id = $wp_the_query->post ? $wp_the_query->post->ID : ( $post ? $post->ID : 0 );
+
+		if ( ! $post_id ) {
+			return;
+		}
+
+		$block_editor = FLBuilderModuleBlocks::is_block_editor();
+
+		$script_url = add_query_arg( array(
+			'fl_builder_load_settings_config'      => true,
+			'fl_builder_load_settings_editor_type' => $block_editor ? 'block' : 'builder',
+			'ver'                                  => rand(),
+		), FLBuilderModel::get_edit_url( $post_id ) );
+
+		$modules_url = add_query_arg( array(
+			'fl_builder_load_settings_config'      => 'modules',
+			'fl_builder_load_settings_editor_type' => $block_editor ? 'block' : 'builder',
+			'ver'                                  => rand(),
+		), FLBuilderModel::get_edit_url( $post_id ) );
+
+		$deps = [
+			'fl-builder' . ( $block_editor || FLBuilder::is_debug() ? '' : '-min' ),
+		];
+
+		wp_enqueue_script( 'fl-builder-settings-config', $script_url, $deps, uniqid() );
+		wp_enqueue_script( 'fl-builder-modules-config', $modules_url, $deps, uniqid() );
 	}
 
 	/**
@@ -102,7 +132,15 @@ class FLBuilderUISettingsForms {
 	 * @return void
 	 */
 	static public function render_settings_config() {
-		if ( FLBuilderModel::is_builder_active() && isset( $_GET['fl_builder_load_settings_config'] ) ) {
+		global $wp_the_query;
+
+		if ( ! $wp_the_query->post || ! isset( $_GET['fl_builder_load_settings_config'] ) ) {
+			return;
+		}
+
+		// Check user access instead of builder active so the settings can be loaded
+		// even if the builder isn't being used (e.g. in the block editor).
+		if ( current_user_can( 'edit_post', $wp_the_query->post->ID ) ) {
 
 			// Increase available memory.
 			if ( function_exists( 'wp_raise_memory_limit' ) ) {
@@ -170,10 +208,13 @@ class FLBuilderUISettingsForms {
 			'editables'   => self::prep_editables_for_js_config(),
 			'nodes'       => self::prep_node_settings_for_js_config(),
 			'attachments' => self::prep_attachments_for_js_config(),
-			'settings'    => array(
+			/**
+			 * Settings array passed to the builder JS config containing global and layout settings objects.
+			 */
+			'settings'    => apply_filters( 'fl_builder_js_config_settings_forms', FLBuilderLayoutPostSettings::inject_settings( array(
 				'global' => FLBuilderModel::get_global_settings(),
 				'layout' => FLBuilderModel::get_layout_settings(),
-			),
+			) ) ),
 			'defaults'    => array(
 				'row'     => FLBuilderModel::get_row_defaults(),
 				'column'  => FLBuilderModel::get_col_defaults(),
@@ -202,9 +243,11 @@ class FLBuilderUISettingsForms {
 	 * @return array
 	 */
 	static public function get_node_js_config() {
+		$layout_data = FLBuilderModel::get_layout_data();
+
 		return array(
-			'nodes'       => self::prep_node_settings_for_js_config(),
-			'attachments' => self::prep_attachments_for_js_config(),
+			'nodes'       => self::prep_node_settings_for_js_config( $layout_data ),
+			'attachments' => self::prep_attachments_for_js_config( $layout_data ),
 		);
 	}
 
@@ -340,10 +383,10 @@ class FLBuilderUISettingsForms {
 			$css = '';
 			$js  = '';
 
-			$css_file_path = apply_filters( "fl_builder_module_settings_css_file_path_{$module->slug}", "{$module->dir}css/settings.css", $module );
-			$css_file_uri  = apply_filters( "fl_builder_module_settings_css_file_uri_{$module->slug}", "{$module->url}css/settings.css", $module );
-			$js_file_path  = apply_filters( "fl_builder_module_settings_js_file_path_{$module->slug}", "{$module->dir}js/settings.js", $module );
-			$js_file_uri   = apply_filters( "fl_builder_module_settings_js_file_uri_{$module->slug}", "{$module->url}js/settings.js", $module );
+			$css_file_path = apply_filters( "fl_builder_module_settings_css_file_path_{$module->slug}", $module->path( 'css/settings.css' ), $module );
+			$css_file_uri  = apply_filters( "fl_builder_module_settings_css_file_uri_{$module->slug}", $module->url( 'css/settings.css' ), $module );
+			$js_file_path  = apply_filters( "fl_builder_module_settings_js_file_path_{$module->slug}", $module->path( 'js/settings.js' ), $module );
+			$js_file_uri   = apply_filters( "fl_builder_module_settings_js_file_uri_{$module->slug}", $module->url( 'js/settings.js' ), $module );
 
 			if ( file_exists( $css_file_path ) ) {
 				$css .= '<link class="fl-builder-settings-css" rel="stylesheet" href="' . $css_file_uri . '" />';
@@ -353,13 +396,18 @@ class FLBuilderUISettingsForms {
 			}
 
 			$module_forms[ $module->slug ] = array(
-				'title'  => $module->name,
-				'tabs'   => $module->form,
-				'assets' => array(
+				'title'   => $module->name,
+				'tabs'    => $module->form,
+				'assets'  => array(
 					'css'   => $css,
+					'cssurl' => $css_file_uri,
 					'js'    => $js,
 					'jsurl' => $js_file_uri,
 				),
+				'version' => FLBuilderModuleDeprecations::get_module_version( $module->slug ),
+				// Cast: the value comes from a module's registration array, so a
+				// third-party module can pass anything truthy here.
+				'ownsInstanceEditor' => (bool) $module->owns_instance_editor,
 			);
 		}
 
@@ -424,14 +472,17 @@ class FLBuilderUISettingsForms {
 	 * @since 2.0
 	 * @return array
 	 */
-	static public function prep_node_settings_for_js_config() {
-		$layout_data   = FLBuilderModel::get_layout_data();
+	static public function prep_node_settings_for_js_config( $layout_data = null ) {
+		if ( null === $layout_data ) {
+			$layout_data = FLBuilderModel::get_layout_data();
+		}
 		$node_settings = array();
 
 		foreach ( $layout_data as $node_id => $node ) {
 			if ( ! is_object( $node ) || ! isset( $node->settings ) || ! is_object( $node->settings ) ) {
 				continue;
 			}
+
 			$node_settings[ $node_id ] = FLBuilderModel::get_node_settings( $node, false );
 		}
 
@@ -444,9 +495,11 @@ class FLBuilderUISettingsForms {
 	 * @since 2.0
 	 * @return array
 	 */
-	static private function prep_attachments_for_js_config() {
+	static private function prep_attachments_for_js_config( $layout_data = null ) {
 
-		$layout_data = FLBuilderModel::get_layout_data();
+		if ( null === $layout_data ) {
+			$layout_data = FLBuilderModel::get_layout_data();
+		}
 		$attachments = array();
 
 		foreach ( $layout_data as $node ) {
@@ -465,47 +518,116 @@ class FLBuilderUISettingsForms {
 				continue;
 			}
 
-			foreach ( $node->settings as $key => $value ) {
+			if ( ! empty( $node->dynamic ) ) {
+				$dynamic_child_nodes = FLBuilderDynamicGlobal::get_dynamic_child_nodes( $node );
+				foreach ( $dynamic_child_nodes as $child_node_id => $child_node ) {
+					$child_node_attachments = self::get_node_attachments( $child_node );
+					$attachments            = array_merge( $attachments, $child_node_attachments );
+				}
 
-				// Look for image attachments.
-				if ( strstr( $key, '_src' ) ) {
+				// Also prep attachments from component instance overrides
+				// stored in dynamic_node_settings (e.g. video fields).
+				$dynamic_overrides = isset( $node->settings->dynamic_node_settings )
+					? $node->settings->dynamic_node_settings
+					: null;
 
-					$base = str_replace( '_src', '', $key );
-
-					if ( isset( $node->settings->$base ) ) {
-
-						if ( is_numeric( $node->settings->$base ) ) {
-							$id   = $node->settings->$base;
-							$data = self::prep_attachment_for_js_config( $id );
-							if ( $data ) {
-								$attachments[ $id ] = $data;
-							}
-						} elseif ( is_array( $node->settings->$base ) ) {
-							foreach ( $node->settings->$base as $id ) {
-								$data = self::prep_attachment_for_js_config( $id );
+				if ( $dynamic_overrides ) {
+					$override_groups = array();
+					if ( isset( $dynamic_overrides->root ) ) {
+						foreach ( (array) $dynamic_overrides->root as $node_overrides ) {
+							$override_groups[] = (array) $node_overrides;
+						}
+					}
+					if ( isset( $dynamic_overrides->child ) ) {
+						foreach ( (array) $dynamic_overrides->child as $node_overrides ) {
+							$override_groups[] = (array) $node_overrides;
+						}
+					}
+					foreach ( $override_groups as $overrides ) {
+						foreach ( $overrides as $value ) {
+							if ( is_numeric( $value ) && (int) $value > 0 ) {
+								$data = self::prep_attachment_for_js_config( (int) $value );
 								if ( $data ) {
-									$attachments[ $id ] = $data;
+									$attachments[ (int) $value ] = $data;
 								}
 							}
 						}
 					}
 				}
+			}
 
-				// Look for video attachments.
-				if ( isset( $fields[ $key ] ) && 'video' === $fields[ $key ]['type'] ) {
+			$node_attachments = self::get_node_attachments( $node );
+			$attachments      = array_merge( $attachments, $node_attachments );
 
-					if ( is_numeric( $value ) ) {
-						$id   = $value;
+		}
+
+		return $attachments;
+	}
+
+	/**
+	 * Gathers and prepares attachments for a specific node.
+	 *
+	 * @since 2.10
+	 * @param object $node
+	 * @return array
+	 */
+	static private function get_node_attachments( $node ) {
+		$attachments = [];
+
+		if ( empty( $node ) || empty( $node->settings ) ) {
+			return $attachments;
+		}
+
+		// Get field definitions for this node type to identify video fields.
+		$fields = [];
+		if ( 'row' === $node->type && isset( FLBuilderModel::$settings_forms['row'] ) ) {
+			$fields = FLBuilderModel::get_settings_form_fields( FLBuilderModel::$settings_forms['row']['tabs'] );
+		} elseif ( 'column' === $node->type && isset( FLBuilderModel::$settings_forms['col'] ) ) {
+			$fields = FLBuilderModel::get_settings_form_fields( FLBuilderModel::$settings_forms['col']['tabs'] );
+		} elseif ( 'module' === $node->type && isset( $node->settings->type, FLBuilderModel::$modules[ $node->settings->type ] ) ) {
+			$fields = FLBuilderModel::get_settings_form_fields( FLBuilderModel::$modules[ $node->settings->type ]->form );
+		}
+
+		foreach ( $node->settings as $key => $value ) {
+
+			// Look for image attachments.
+			if ( strstr( $key, '_src' ) ) {
+
+				$base = str_replace( '_src', '', $key );
+
+				if ( isset( $node->settings->$base ) ) {
+
+					if ( is_numeric( $node->settings->$base ) ) {
+						$id   = $node->settings->$base;
 						$data = self::prep_attachment_for_js_config( $id );
 						if ( $data ) {
 							$attachments[ $id ] = $data;
 						}
-					} elseif ( is_array( $value ) ) {
-						foreach ( $value as $id ) {
+					} elseif ( is_array( $node->settings->$base ) ) {
+						foreach ( $node->settings->$base as $id ) {
 							$data = self::prep_attachment_for_js_config( $id );
 							if ( $data ) {
 								$attachments[ $id ] = $data;
 							}
+						}
+					}
+				}
+			}
+
+			// Look for video attachments.
+			if ( isset( $fields[ $key ] ) && 'video' === $fields[ $key ]['type'] ) {
+
+				if ( is_numeric( $value ) ) {
+					$id   = $value;
+					$data = self::prep_attachment_for_js_config( $id );
+					if ( $data ) {
+						$attachments[ $id ] = $data;
+					}
+				} elseif ( is_array( $value ) ) {
+					foreach ( $value as $id ) {
+						$data = self::prep_attachment_for_js_config( $id );
+						if ( $data ) {
+							$attachments[ $id ] = $data;
 						}
 					}
 				}
@@ -522,7 +644,7 @@ class FLBuilderUISettingsForms {
 	 * @param int $id
 	 * @return array|bool
 	 */
-	static private function prep_attachment_for_js_config( $id ) {
+	static public function prep_attachment_for_js_config( $id ) {
 
 		$url = wp_get_attachment_url( $id );
 
@@ -570,6 +692,9 @@ class FLBuilderUISettingsForms {
 			'url'      => $url,
 			'filename' => $filename,
 			'caption'  => $post->post_excerpt,
+			/**
+			 * Array of available image sizes returned for a photo attachment in the builder.
+			 */
 			'sizes'    => apply_filters( 'fl_builder_photo_sizes_select', $sizes ),
 		);
 	}
@@ -581,15 +706,15 @@ class FLBuilderUISettingsForms {
 	 * @return void
 	 */
 	static public function render_js_templates() {
-		if ( ! FLBuilderModel::is_builder_active() ) {
-			return;
-		}
-
 		include FL_BUILDER_DIR . 'includes/ui-settings-form.php';
 		include FL_BUILDER_DIR . 'includes/ui-settings-form-row.php';
+		include FL_BUILDER_DIR . 'includes/ui-settings-form-field-group-row.php';
 		include FL_BUILDER_DIR . 'includes/ui-field.php';
 
 		$fields = glob( FL_BUILDER_DIR . 'includes/ui-field-*.php' );
+		/**
+		 * Map of custom field type slugs to their template file paths for rendering in the builder UI.
+		 */
 		$custom = apply_filters( 'fl_builder_custom_fields', array() );
 
 		foreach ( $fields as $path ) {
@@ -624,13 +749,16 @@ class FLBuilderUISettingsForms {
 	 * @return array
 	 */
 	static public function pre_render_legacy_module_settings( $type, $settings ) {
-		$data   = array(
+		$data = array(
 			'tabs'     => array(),
 			'sections' => array(),
 			'fields'   => array(),
 			'settings' => $settings,
 			'node_id'  => null,
 		);
+		/**
+		 * Map of custom field type slugs to their template file paths for use in legacy settings rendering.
+		 */
 		$custom = apply_filters( 'fl_builder_custom_fields', array() );
 
 		foreach ( FLBuilderModel::$modules[ $type ]->form as $tab_id => $tab ) {
@@ -693,6 +821,11 @@ class FLBuilderUISettingsForms {
 			$tabs = FLBuilderModel::$settings_forms[ $form ]['tabs'];
 		} elseif ( 'module' === $group ) {
 			$tabs = FLBuilderModel::$modules[ $form ]->form;
+		} elseif ( 'dynamic' === $group && $data['node_id'] ) {
+			$dn_tabs = FLBuilderDynamicGlobal::get_dynamic_node_tabs( $data['node_id'], $group );
+			$tabs    = $dn_tabs['tabs'];
+		} else {
+			$tabs = [];
 		}
 
 		if ( empty( $tabs ) ) {
@@ -737,23 +870,35 @@ class FLBuilderUISettingsForms {
 				$after  = array();
 				foreach ( $value as $repeater_item_value ) {
 					ob_start();
+					/**
+					 * Fires before a settings control is rendered for each repeater item value.
+					 */
 					do_action( 'fl_builder_before_control', $name, $repeater_item_value, $field, $settings );
 					do_action( 'fl_builder_before_control_' . $field['type'], $name, $value, $field, $settings );
 					$before[] = ob_get_clean();
 
 					ob_start();
 					do_action( 'fl_builder_after_control_' . $field['type'], $name, $value, $field, $settings );
+					/**
+					 * Fires after a settings control is rendered for each repeater item value.
+					 */
 					do_action( 'fl_builder_after_control', $name, $repeater_item_value, $field, $settings );
 					$after[] = ob_get_clean();
 				}
 			} else {
 				ob_start();
+				/**
+				 * Fires before a settings control is rendered (single-value path).
+				 */
 				do_action( 'fl_builder_before_control', $name, $value, $field, $settings );
 				do_action( 'fl_builder_before_control_' . $field['type'], $name, $value, $field, $settings );
 				$before = ob_get_clean();
 
 				ob_start();
 				do_action( 'fl_builder_after_control_' . $field['type'], $name, $value, $field, $settings );
+				/**
+				 * Fires after a settings control is rendered (single-value path).
+				 */
 				do_action( 'fl_builder_after_control', $name, $value, $field, $settings );
 				$after = ob_get_clean();
 			}
@@ -890,9 +1035,14 @@ class FLBuilderUISettingsForms {
 	 * @param string $name The field name.
 	 * @param array $field An array of setup data for the field.
 	 * @param object $settings Form settings data object.
+	 * @param array  $data Dynamic Node fields data.
 	 * @return void
 	 */
-	static public function render_settings_field( $name, $field, $settings = null ) {
+	static public function render_settings_field( $name, $field, $settings = null, $data = null ) {
+
+		// Normalize $settings to an object before the filter so third-party callbacks
+		// using property_exists()/->prop don't fatal on PHP 8+ when $settings is null.
+		$settings = ! $settings ? new stdClass() : $settings;
 
 		/**
 		 * Use this filter to modify the config array for a field before it is rendered.
@@ -909,7 +1059,6 @@ class FLBuilderUISettingsForms {
 		$i                 = null;
 		$is_multiple       = isset( $field['multiple'] ) && true === (bool) $field['multiple'];
 		$supports_multiple = 'editor' != $field['type'] && 'service' != $field['type'];
-		$settings          = ! $settings ? new stdClass() : $settings;
 		$preview           = isset( $field['preview'] ) ? json_encode( $field['preview'] ) : json_encode( array(
 			'type' => 'refresh',
 		) );
@@ -1048,6 +1197,31 @@ class FLBuilderUISettingsForms {
 		}
 
 		return array_merge( $sizes, $intermediate_sizes );
+	}
+
+	static public function get_node_categories() {
+
+		$categories = array();
+		$terms      = get_terms( array(
+			'post_type'  => 'fl-builder-template',
+			'taxonomy'   => 'fl-builder-template-category',
+			'hide_empty' => false,
+		) );
+
+		foreach ( (array) $terms as $term ) {
+			if ( ! is_wp_error( $term ) && is_object( $term ) ) {
+				$categories[] = array(
+					'id'   => $term->term_id,
+					'name' => $term->name,
+				);
+			}
+		}
+		// Add new
+		$categories[] = array(
+			'id'   => 'add_new',
+			'name' => sprintf( '-- %s --', __( 'Add New Category', 'fl-builder' ) ),
+		);
+		return $categories;
 	}
 }
 

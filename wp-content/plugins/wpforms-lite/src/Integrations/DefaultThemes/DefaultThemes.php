@@ -26,6 +26,13 @@ class DefaultThemes implements IntegrationInterface {
 	const TT1 = 'twentytwentyone';
 
 	/**
+	 * OceanWP theme name.
+	 *
+	 * @since 1.9.1
+	 */
+	const OCEANWP = 'oceanwp';
+
+	/**
 	 * Current theme name.
 	 *
 	 * @since 1.6.6
@@ -41,15 +48,12 @@ class DefaultThemes implements IntegrationInterface {
 	 *
 	 * @return string
 	 */
-	private function get_current_default_theme() {
+	private function get_current_default_theme(): string {
 
-		$allowed_themes = [ self::TT, self::TT1 ];
-		$theme          = wp_get_theme();
-		$theme_name     = $theme->get_template();
-		$theme_parent   = $theme->parent();
-		$default_themes = array_intersect( array_filter( [ $theme_name, $theme_parent ] ), $allowed_themes );
+		$allow_themes = [ self::TT, self::TT1, self::OCEANWP ];
+		$theme_name   = get_template();
 
-		return ! empty( $default_themes[0] ) ? $default_themes[0] : '';
+		return in_array( $theme_name, $allow_themes, true ) ? $theme_name : '';
 	}
 
 	/**
@@ -84,6 +88,10 @@ class DefaultThemes implements IntegrationInterface {
 
 			return;
 		}
+
+		if ( $this->current_theme === self::OCEANWP ) {
+			$this->ocean_hooks();
+		}
 	}
 
 	/**
@@ -91,19 +99,19 @@ class DefaultThemes implements IntegrationInterface {
 	 *
 	 * @since 1.6.6
 	 */
-	private function tt_hooks() { // phpcs:disable WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	private function tt_hooks() { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		add_action( 'wp_enqueue_scripts', [ $this, 'tt_iframe_fix' ], 11 );
 
 		add_action( 'wpforms_frontend_css', [ $this, 'tt_dropdown_fix' ] );
-	} // phpcs:enable WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	}
 
 	/**
 	 * Hooks for the Twenty Twenty-One theme.
 	 *
 	 * @since 1.6.6
 	 */
-	private function tt1_hooks() { // phpcs:disable WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	private function tt1_hooks() { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
 
 		if ( wpforms_get_render_engine() === 'modern' ) {
 			return;
@@ -119,7 +127,106 @@ class DefaultThemes implements IntegrationInterface {
 		if ( $form_styling === '2' ) {
 			add_action( 'wp_enqueue_scripts', [ $this, 'tt1_base_style_fix' ], 11 );
 		}
-	} // phpcs:enable WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+	}
+
+	/**
+	 * Hooks for the OceanWP theme.
+	 *
+	 * @since 1.9.1
+	 */
+	private function ocean_hooks() { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks
+
+		add_action( 'wp_enqueue_scripts', [ $this, 'ocean_button_hover' ], 100 );
+		add_action( 'wp_enqueue_scripts', [ $this, 'ocean_modern_borders' ], 100 );
+	}
+
+	/**
+	 * Restore the field and button borders that the OceanWP style settings override on the modern markup.
+	 *
+	 * OceanWP prints `body div.wpforms-container-full .wpforms-form …` rules carrying its customizer's
+	 * border style and radius for the fields, and border style, width and padding for the buttons. They
+	 * outrank the modern stylesheet, so the theme variables behind the Border controls never paint.
+	 * A repeated class wins on specificity alone, so a form's own Custom CSS, printed under its id,
+	 * still beats this. The field padding stays with OceanWP: it prints one only when the customizer
+	 * sets it, and the modern stylesheet pads the phone, select and textarea fields each in its own way.
+	 *
+	 * @since 2.0.5
+	 */
+	public function ocean_modern_borders(): void {
+
+		// Only full styles of the modern markup read the variables.
+		if ( wpforms_get_render_engine() !== 'modern' || (int) wpforms_setting( 'disable-css', 1 ) !== 1 ) {
+			return;
+		}
+
+		// The range input is left out: the Number Slider draws it without a border.
+		$form   = 'body div.wpforms-container-full.wpforms-container-full .wpforms-form';
+		$fields = 'input[type=date], input[type=datetime], input[type=datetime-local], input[type=email], input[type=month], input[type=number], input[type=password], input[type=search], input[type=tel], input[type=text], input[type=time], input[type=url], input[type=week], select, textarea';
+
+		// `:is()` keeps the list in one place; every browser that reads the custom properties supports it.
+		$styles =
+			/** @lang CSS */
+			"{$form} :is( {$fields} ) {
+				border-radius: var( --wpforms-field-border-radius );
+				border-width: var( --wpforms-field-border-size );
+				border-style: var( --wpforms-field-border-style );
+			}
+			{$form} :is( {$fields} ):focus {
+				border-style: solid;
+			}
+			{$form} :is( input[type=submit], button[type=submit], .wpforms-page-button ) {
+				padding: 0 var( --wpforms-button-size-padding-h );
+				border-radius: var( --wpforms-button-border-radius );
+				border-width: var( --wpforms-button-border-size );
+				border-style: var( --wpforms-button-border-style );
+			}";
+
+		wp_add_inline_style( 'oceanwp-style', $styles );
+	}
+
+	/**
+	 * Apply button hover fix for OceanWP theme.
+	 *
+	 * @since 1.9.1
+	 */
+	public function ocean_button_hover() {
+
+		// Only full styles are supported.
+		if ( (int) wpforms_setting( 'disable-css', 1 ) !== 1 ) {
+			return;
+		}
+
+		$styles = wpforms_get_render_engine() === 'modern' ?
+			/** @lang CSS */
+			'body div.wpforms-container-full .wpforms-form input[type=submit]:hover,
+			body div.wpforms-container-full .wpforms-form input[type=submit]:active,
+			body div.wpforms-container-full .wpforms-form button[type=submit]:hover,
+			body div.wpforms-container-full .wpforms-form button[type=submit]:active,
+			body div.wpforms-container-full .wpforms-form .wpforms-page-button:hover,
+			body div.wpforms-container-full .wpforms-form .wpforms-page-button:active,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form input[type=submit]:hover,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form input[type=submit]:active,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form button[type=submit]:hover,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form button[type=submit]:active,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form .wpforms-page-button:hover,
+			body .wp-core-ui div.wpforms-container-full .wpforms-form .wpforms-page-button:active {
+					background: linear-gradient(0deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2)), var(--wpforms-button-background-color-alt, var(--wpforms-button-background-color)) !important;
+			}' :
+			/** @lang CSS */
+			'div.wpforms-container-full .wpforms-form input[type=submit]:hover,
+			div.wpforms-container-full .wpforms-form input[type=submit]:focus,
+			div.wpforms-container-full .wpforms-form input[type=submit]:active,
+			div.wpforms-container-full .wpforms-form button[type=submit]:hover,
+			div.wpforms-container-full .wpforms-form button[type=submit]:focus,
+			div.wpforms-container-full .wpforms-form button[type=submit]:active,
+			div.wpforms-container-full .wpforms-form .wpforms-page-button:hover,
+			div.wpforms-container-full .wpforms-form .wpforms-page-button:active,
+			div.wpforms-container-full .wpforms-form .wpforms-page-button:focus {
+				border: none;
+			}';
+
+		wp_add_inline_style( 'oceanwp-style', $styles );
+	}
 
 	/**
 	 * Apply fix for Checkboxes and Radio fields in the Twenty Twenty-One theme.
@@ -245,4 +352,5 @@ class DefaultThemes implements IntegrationInterface {
 
 		$fixed = true;
 	}
+
 }

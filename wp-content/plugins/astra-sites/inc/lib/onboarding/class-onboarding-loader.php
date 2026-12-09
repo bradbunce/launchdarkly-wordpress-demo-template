@@ -16,26 +16,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Intelligent_Starter_Templates_Loader {
 
 	/**
-	 * Member Variable
+	 * Instance
 	 *
-	 * @var instance
+	 * @since 3.0.0
+	 * @access private
+	 * @var object Class object.
 	 */
-	private static $instance;
+    private static $instance = null;
 
-	/**
-	 * Initiator
-	 *
-	 * @since 3.0.0-beta.1
-	 */
-	public static function get_instance() {
-		if ( ! isset( self::$instance ) ) {
-			self::$instance = new self();
-		}
-		return self::$instance;
-	}
+    /**
+     * Initiator
+     *
+     * @since 3.0.0
+	 * @return mixed 
+     */
+    public static function get_instance() {
+        if ( null === self::$instance ) {
+            self::$instance = new self();
+        }
+        return self::$instance;
+    }
 
 	/**
 	 * List of hosting providers.
+	 * 
+	 * @var array<int, string> Hosting Provider.
 	 */
 	private $hosting_providers = array(
 		'unaux',
@@ -52,39 +57,123 @@ class Intelligent_Starter_Templates_Loader {
 		// Starter Content.
 		require_once INTELLIGENT_TEMPLATES_DIR . 'classes/class-astra-sites-onboarding-setup.php';
 		require_once INTELLIGENT_TEMPLATES_DIR . 'classes/class-astra-sites-reporting.php';
+		require_once INTELLIGENT_TEMPLATES_DIR . 'classes/class-astra-sites-zipwp-helper.php';
+		require_once INTELLIGENT_TEMPLATES_DIR . 'classes/class-astra-sites-zipwp-integration.php';
+		require_once INTELLIGENT_TEMPLATES_DIR . 'classes/class-astra-sites-zipwp-api.php';
 
 		// Admin Menu.
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
-		add_action( 'admin_body_class', array( $this, 'admin_body_class' ) );
+		add_action( 'admin_menu', array( $this, 'add_astra_submenu' ), 20 );
+		add_filter( 'admin_body_class', array( $this, 'admin_body_class' ) );
 
 		// Assets loading.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
 
-		add_filter( 'admin_init' , array( $this, 'st_brizy_flag_field' )  );
+		add_action( 'admin_init' , array( $this, 'page_builder_field' )  );
+
+	}
+
+	/**
+	 * Checks if legacy Beaver Builder support is enabled.
+	 *
+	 * This method applies a filter to allow enabling support for Beaver Builder, which is being gradually deprecated.
+	 *
+	 * @since 4.4.16
+	 * @return bool Returns `true` if legacy Beaver Builder support is enabled, `false` otherwise.
+	 */
+	public static function is_legacy_beaver_builder_enabled() {
+		/**
+		 * Filter to enable legacy Beaver Builder support.
+		 *
+		 * @param bool $enabled Default value indicating if Beaver Builder support is enabled. Default to `false`.
+		 *
+		 * @since 4.4.16
+		 * @return bool Returns `true` if Beaver Builder support is enabled, `false` otherwise.
+		 *
+		 * Note: this filter is also added in Ai Builder library at ai-builder/ai-builder-plugin-loader.php file.
+		 */
+		return boolval( apply_filters( 'astra_sites_enable_legacy_beaver_builder_support', false ) );
+	}
+
+	/**
+	 * Get the menu page title, respecting white-label overrides.
+	 *
+	 * @since 4.7.0
+	 * @return string
+	 */
+	public static function get_menu_page_title() {
+		/**
+		 * Filter the Starter Templates admin menu page title.
+		 *
+		 * @since 4.7.0
+		 * @param string $title Default menu page title.
+		 */
+		return apply_filters( 'astra_sites_menu_page_title', esc_html__( 'Starter Templates', 'astra-sites' ) );
 	}
 
 	/**
 	 * Add main menu
 	 *
 	 * @since 3.0.0-beta.1
+	 *
+	 * @return void
 	 */
 	public function admin_menu() {
-		$page_title = apply_filters( 'astra_sites_menu_page_title', esc_html__( 'Starter Templates', 'astra-sites' ) );
+		$page_title = self::get_menu_page_title();
 
 		add_theme_page( $page_title, $page_title, 'manage_options', 'starter-templates', array( $this, 'menu_callback' ) );
+	}
+
+	/**
+	 * Add Starter Templates submenu under the Astra theme menu.
+	 *
+	 * Runs at priority 20 so Astra's top-level menu is already registered.
+	 *
+	 * @since 4.7.0
+	 * @return void
+	 */
+	public function add_astra_submenu() {
+		// No need to register the Astra submenu when already on the Starter Templates page.
+		if ( isset( $_GET['page'] ) && 'starter-templates' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+
+		if ( ! ( 'astra' === get_template() && class_exists( 'Astra_Menu' ) ) ) {
+			return;
+		}
+
+		$page_title  = self::get_menu_page_title();
+		$parent_slug = Astra_Menu::get_theme_page_slug();
+
+		add_submenu_page( // phpcs:ignore WPThemeReview.PluginTerritory.NoAddAdminPages.add_menu_pages_add_submenu_page
+			$parent_slug,
+			$page_title,
+			$page_title,
+			'manage_options',
+			'themes.php?page=starter-templates'
+		);
+
+		// Move to 2nd last position; our entry is always last since add_submenu_page appends.
+		global $submenu; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		if ( empty( $submenu[ $parent_slug ] ) ) {
+			return;
+		}
+
+		$items   = array_values( $submenu[ $parent_slug ] );
+		$st_item = array_pop( $items );
+		array_splice( $items, -1, 0, array( $st_item ) );
+
+		$submenu[ $parent_slug ] = $items; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	/**
 	 * Menu callback
 	 *
 	 * @since 3.0.0-beta.1
+	 * 
+	 * @return void
 	 */
 	public function menu_callback() {
-		$current_slug = isset( $_GET['action'] ) ? esc_attr( $_GET['action'] ) : 'general'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Fetching a $_GET value, no nonce available to validate.
-		$active_tab   = str_replace( '_', '-', $current_slug );
-		if ( 'site-import' === $current_slug ) {
-			Astra_Sites_Page::get_instance()->init_nav_menu( $active_tab );
-		} else {
 		?>
 		<div class="astra-sites-menu-page-wrapper">
 			<div id="astra-sites-menu-page">
@@ -92,7 +181,6 @@ class Intelligent_Starter_Templates_Loader {
 			</div>
 		</div>
 		<?php
-		}
 	}
 
 	/**
@@ -100,6 +188,8 @@ class Intelligent_Starter_Templates_Loader {
 	 *
 	 * @since 3.0.0-beta.1
 	 * @param string $classes Space separated class string.
+	 * 
+	 * @return string
 	 */
 	public function admin_body_class( $classes = '' ) {
 		$onboarding_class = isset( $_GET['page'] ) && 'starter-templates' === $_GET['page'] ? 'intelligent-starter-templates-onboarding' : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Fetching a $_GET value, no nonce available to validate.
@@ -134,9 +224,12 @@ class Intelligent_Starter_Templates_Loader {
 
 		$data = Astra_Sites::get_instance()->get_local_vars();
 
-		wp_localize_script( 'jquery', 'astraSitesVars', $data );
+		// Not wp_localize_script(): the payload includes the whole template catalog and a
+		// single multi-megabyte line trips mod_substitute's SubstituteMaxLineLength on
+		// Apache/LiteSpeed hosts, which then serve a 404 for this page.
+		astra_sites_localize_script_multiline( 'jquery', 'astraSitesVars', $data );
 
-		$file = INTELLIGENT_TEMPLATES_DIR . 'assets/dist/main.asset.php';
+		$file = INTELLIGENT_TEMPLATES_DIR . 'assets/dist/onboarding/main.asset.php';
 		if ( ! file_exists( $file ) ) {
 			return;
 		}
@@ -149,16 +242,27 @@ class Intelligent_Starter_Templates_Loader {
 
 		wp_register_script(
 			'starter-templates-onboarding',
-			INTELLIGENT_TEMPLATES_URI . 'assets/dist/main.js',
-			array_merge( $asset['dependencies'] ),
+			INTELLIGENT_TEMPLATES_URI . 'assets/dist/onboarding/main.js',
+			array_merge( $asset['dependencies'], array('updates') ),
 			$asset['version'],
 			true
 		);
+
+		$partner_id = apply_filters( 'zipwp_partner_url_param', '' );
+		$zipwp_auth = array(
+			'screen_url'   => ZIPWP_APP,
+			'redirect_url' => admin_url( 'themes.php?page=ai-builder' ),
+		);
+
+		if( !empty( $partner_id ) ) {
+			$zipwp_auth[ 'partner_id' ] = $partner_id;
+		}
 
 		wp_localize_script(
 			'starter-templates-onboarding', 'wpApiSettings', array(
 				'root' => esc_url_raw( get_rest_url() ),
 				'nonce' => ( wp_installing() && ! is_multisite() ) ? '' : wp_create_nonce( 'wp_rest' ),
+				'zipwp_auth' => $zipwp_auth,
 			)
 		);
 
@@ -166,8 +270,10 @@ class Intelligent_Starter_Templates_Loader {
 
 		wp_enqueue_media();
 		wp_enqueue_script( 'starter-templates-onboarding' );
-
-		wp_enqueue_style( 'starter-templates-onboarding', INTELLIGENT_TEMPLATES_URI . 'assets/dist/style-main.css', array(), $asset['version'] );
+		// Set the script translations.
+		wp_set_script_translations( 'starter-templates-onboarding', 'astra-sites', ASTRA_SITES_DIR . 'languages' );
+		
+		wp_enqueue_style( 'starter-templates-onboarding', INTELLIGENT_TEMPLATES_URI . 'assets/dist/onboarding/style-main.css', array(), $asset['version'] );
 		wp_style_add_data( 'starter-templates-onboarding', 'rtl', 'replace' );
 
 		// Load fonts from Google.
@@ -177,7 +283,7 @@ class Intelligent_Starter_Templates_Loader {
 	/**
 	 * Get localized array for starter templates.
 	 *
-	 * @return array
+	 * @return array<string, mixed>
 	 */
 	private function get_starter_templates_onboarding_localized_array() {
 		$current_user = wp_get_current_user();
@@ -198,6 +304,7 @@ class Intelligent_Starter_Templates_Loader {
 
 		$data = array(
 			'imageDir' => INTELLIGENT_TEMPLATES_URI . 'assets/images/',
+			'logoUrl' => apply_filters( 'st_ai_onboarding_logo' , INTELLIGENT_TEMPLATES_URI . 'assets/images/build-with-ai/st-logo-dark.svg' ),
 			'URI' => INTELLIGENT_TEMPLATES_URI,
 			'buildDir' => INTELLIGENT_TEMPLATES_URI . 'assets/dist/',
 			'previewUrl' => $site_url,
@@ -214,10 +321,29 @@ class Intelligent_Starter_Templates_Loader {
 			'searchData' => Astra_Sites::get_instance()->get_api_domain() . 'wp-json/starter-templates/v1/ist-data',
 			'firstImportStatus' => get_option( 'astra_sites_import_complete', false ),
 			'supportLink' => 'https://wpastra.com/starter-templates-support/?ip=' . Astra_Sites_Helper::get_client_ip(),
-			'isBrizyEnabled'=> get_option( 'st-brizy-builder-flag'),
-			'analytics' => get_site_option( 'bsf_analytics_optin', false ),
+			'isElementorDisabled'=> get_option( 'st-elementor-builder-flag' ),
+			'isBeaverBuilderDisabled'=> get_option( 'st-beaver-builder-flag' ) || ! self::is_legacy_beaver_builder_enabled(),
+			'analytics' => get_site_option( 'astra_sites_usage_optin', false ),
 			'phpVersion' => PHP_VERSION,
+			'wpVersion' => get_bloginfo( 'version' ),
 			'reportError' => $this->should_report_error(),
+			'bsfUsageTracking' => get_site_option( 'astra_sites_usage_optin', 'no' ) === 'yes',
+			'showOtherBuilders' => get_option( 'st-elementor-builder-flag', false ) || ( self::is_legacy_beaver_builder_enabled() && get_option( 'st-beaver-builder-flag', false ) ),
+			'isMultisite' => is_multisite(),
+			'canInstallPlugins' => current_user_can( 'install_plugins' ),
+			'canActivatePlugins' => current_user_can( 'activate_plugins' ),
+			/**
+			 * Filter to lock the onboarding flow to a deep linked template.
+			 *
+			 * When enabled, the `template_id` URL parameter persists across reloads and the
+			 * back / change template controls stay hidden until the features step, locking
+			 * the user to the deep linked template.
+			 *
+			 * @since 4.7.6
+			 * @param bool $lock_deep_linked_template Whether to lock the flow to the deep linked template. Default false.
+			 */
+			'lockDeepLinkedTemplate' => (bool) apply_filters( 'starter_templates_lock_deep_linked_template', false ),
+			'isWPFreshSite' => Astra_Sites::get_instance()->is_wp_fresh_site(),
 		);
 
 		return apply_filters( 'starter_templates_onboarding_localize_vars', $data );
@@ -226,6 +352,8 @@ class Intelligent_Starter_Templates_Loader {
 	/**
 	 * Check if we should report error or not.
 	 * Skipping error reporting for a few hosting providers.
+	 * 
+	 * @return bool
 	 */
 	public function should_report_error() {
 
@@ -251,6 +379,7 @@ class Intelligent_Starter_Templates_Loader {
 		$fonts_url = '';
 		$font_families = array(
 			'Inter:400,500,600',
+			'Figtree:400,500,600,700'
 		);
 
 		$query_args = array(
@@ -264,32 +393,46 @@ class Intelligent_Starter_Templates_Loader {
 	}
 
 	/**
-	 * Register Enable Brizy templates flag.
+	 * Register page builder templates flag.
 	 *
 	 * @return void
 	 */
-	public function st_brizy_flag_field() {
-		register_setting( 'general', 'st-brizy-builder-flag', 'esc_attr' );
-		add_settings_field('st-brizy-builder-flag', '<label for="st-brizy-builder-flag">'. 'Starter Templates' . '</label>' , array($this, 'st_brizy_flag') , 'general' );
+	public function page_builder_field() {
+		register_setting( 'general', 'st-elementor-builder-flag', array( 'sanitize_callback' => 'esc_attr' ) );
+		register_setting( 'general', 'st-beaver-builder-flag', array( 'sanitize_callback' => 'esc_attr' ) );
+		add_settings_field('' , '<label>'. 'Starter Templates' . '</label>' , array($this, 'page_builders_enable_disable_option') , 'general' );
 	}
 
 	/**
-	 * Enable Brizy templates flag markup.
+	 * Enable page builder templates flag markup.
 	 *
 	 * @return void
 	 */
-	public function st_brizy_flag() {
-		$value = get_option( 'st-brizy-builder-flag');
+	// page_builders_enable_disable_option
+	public function page_builders_enable_disable_option() {
+		$elementor_value = get_option( 'st-elementor-builder-flag');
+		$beaver_builder_value = get_option( 'st-beaver-builder-flag');
 		ob_start();
 		?>
-			<label>
-				<input id='st-brizy-builder-flag' type='checkbox' name='st-brizy-builder-flag' value='1' <?php checked(1, $value, true); ?>>
-				<?php _e('Enable Brizy Page Builder Templates in Starter Templates','astra-sites'); ?>
-			</label>
+			<div style="display:flex;flex-direction:column;gap:15px;">
+				<label>
+					<input id='st-elementor-builder-flag' type='checkbox' name='st-elementor-builder-flag' value='1' <?php checked(1, $elementor_value, true); ?>>
+					<?php _e('Disable Elementor Page Builder Templates in Starter Templates','astra-sites'); ?>
+				</label>
+				<?php
+				if ( self::is_legacy_beaver_builder_enabled() ) {
+					?>
+					<label>
+						<input id='st-beaver-builder-flag' type='checkbox' name='st-beaver-builder-flag' value='1' <?php checked(1, $beaver_builder_value, true); ?>>
+						<?php _e('Disable Beaver Builder Page Builder Templates in Starter Templates','astra-sites'); ?>
+					</label>
+					<?php
+				}
+				?>
+			</div>	
 		<?php
 		echo ob_get_clean();
 	}
-
 }
 
 new Intelligent_Starter_Templates_Loader();

@@ -3,11 +3,11 @@
  * Icons for Astra theme.
  *
  * @package     Astra
- * @author      Brainstorm Force
- * @copyright   Copyright (c) 2020, Brainstorm Force
  * @link        https://www.brainstormforce.com
  * @since       Astra 3.3.0
  */
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Icons Initial Setup
@@ -31,13 +31,151 @@ class Astra_Icons {
 	 *
 	 * @since 3.3.0
 	 *
-	 * @return boolean should be svg or font.
+	 * @return bool should be svg or font.
 	 */
 	public static function is_svg_icons() {
-		$astra_settings = get_option( ASTRA_THEME_SETTINGS, array() );
-		$astra_icons    = isset( $astra_settings['can-update-astra-icons-svg'] ) ? $astra_settings['can-update-astra-icons-svg'] : true;
-		$astra_icons    = apply_filters( 'astra_is_svg_icons', $astra_icons );
-		return $astra_icons;
+		$astra_settings = astra_get_options();
+		return apply_filters( 'astra_is_svg_icons', isset( $astra_settings['can-update-astra-icons-svg'] ) ? $astra_settings['can-update-astra-icons-svg'] : true );
+	}
+
+	/**
+	 * Mark inline SVG markup as decorative for assistive technology.
+	 *
+	 * Adds `aria-hidden="true"` and `focusable="false"` to every `<svg>` tag
+	 * that does not already declare `aria-hidden`, so decorative icons are
+	 * skipped by screen readers and not reported as images missing alt text.
+	 *
+	 * @since 4.14.4
+	 *
+	 * @param string $svg Markup that may contain one or more `<svg>` tags.
+	 * @return string Markup with decorative attributes applied.
+	 */
+	public static function mark_decorative( $svg ) {
+		if ( false === stripos( $svg, '<svg' ) ) {
+			return $svg;
+		}
+
+		// Attributes may contain quoted ">" characters; a trailing "/" keeps self-closing tags intact.
+		$marked = preg_replace_callback(
+			'/<svg\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)\s*(\/?)>/i',
+			static function ( $matches ) {
+				$attrs = $matches[1];
+				if ( preg_match( '/[\s]aria-hidden\s*=/i', $attrs ) ) {
+					return $matches[0];
+				}
+				if ( ! preg_match( '/[\s]focusable\s*=/i', $attrs ) ) {
+					$attrs .= ' focusable="false"';
+				}
+				return '<svg aria-hidden="true"' . $attrs . $matches[2] . '>';
+			},
+			$svg
+		);
+
+		return null === $marked ? $svg : $marked;
+	}
+
+	/**
+	 * Returns an array of allowed SVG arguments.
+	 *
+	 * @return array An array of allowed SVG arguments.
+	 * @since 4.10.0
+	 */
+	public static function allowed_svg_args() {
+		return array(
+			'span'     => array( 'class' => array() ),
+			'svg'      => array(
+				'xmlns:xlink'       => array(),
+				'version'           => array(),
+				'id'                => array(),
+				'x'                 => array(),
+				'y'                 => array(),
+				'enable-background' => array(),
+				'xml:space'         => array(),
+				'class'             => array(),
+				'aria-hidden'       => array(),
+				'focusable'         => array(),
+				'aria-labelledby'   => array(),
+				'role'              => array(),
+				'xmlns'             => array(),
+				'width'             => array(),
+				'height'            => array(),
+				'viewbox'           => array(),
+				'fill'              => array(),
+				'stroke'            => array(),
+				'stroke-width'      => array(),
+				'stroke-linecap'    => array(),
+				'stroke-linejoin'   => array(),
+			),
+			'title'    => array( 'title' => array() ),
+			'g'        => array(
+				'fill'      => array(),
+				'stroke'    => array(),
+				'transform' => array(),
+			),
+			'path'     => array(
+				'd'            => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+				'fill-rule'    => array(),
+			),
+			'circle'   => array(
+				'cx'           => array(),
+				'cy'           => array(),
+				'r'            => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'rect'     => array(
+				'x'            => array(),
+				'y'            => array(),
+				'width'        => array(),
+				'height'       => array(),
+				'rx'           => array(),
+				'ry'           => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'line'     => array(
+				'x1'           => array(),
+				'y1'           => array(),
+				'x2'           => array(),
+				'y2'           => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'polygon'  => array(
+				'points'       => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'polyline' => array(
+				'points'       => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'ellipse'  => array(
+				'cx'           => array(),
+				'cy'           => array(),
+				'rx'           => array(),
+				'ry'           => array(),
+				'fill'         => array(),
+				'stroke'       => array(),
+				'stroke-width' => array(),
+			),
+			'defs'     => array(),
+			'clipPath' => array(
+				'id' => array(),
+			),
+			'use'      => array(
+				'xlink:href' => array(),
+				'href'       => array(), // modern SVG2.
+			),
+		);
 	}
 
 	/**
@@ -46,10 +184,10 @@ class Astra_Icons {
 	 *
 	 * @since 3.3.0
 	 *
-	 * @param string  $icon Key for the SVG you want to load.
-	 * @param boolean $is_echo whether to echo the output or return.
-	 * @param boolean $replace load close markup for SVG.
-	 * @param string  $menu_location Creates dynamic filter for passed parameter.
+	 * @param string $icon Key for the SVG you want to load.
+	 * @param bool   $is_echo whether to echo the output or return.
+	 * @param bool   $replace load close markup for SVG.
+	 * @param string $menu_location Creates dynamic filter for passed parameter.
 	 *
 	 * @return string SVG for passed key.
 	 */
@@ -70,9 +208,9 @@ class Astra_Icons {
 					break;
 
 				case 'search':
-					$output = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" x="0px" y="0px" viewBox="-888 480 142 142" enable-background="new -888 480 142 142" xml:space="preserve">
-				<path d="M-787.4,568.7h-6.3l-2.4-2.4c7.9-8.7,12.6-20.5,12.6-33.1c0-28.4-22.9-51.3-51.3-51.3  c-28.4,0-51.3,22.9-51.3,51.3c0,28.4,22.9,51.3,51.3,51.3c12.6,0,24.4-4.7,33.1-12.6l2.4,2.4v6.3l39.4,39.4l11.8-11.8L-787.4,568.7  L-787.4,568.7z M-834.7,568.7c-19.7,0-35.5-15.8-35.5-35.5c0-19.7,15.8-35.5,35.5-35.5c19.7,0,35.5,15.8,35.5,35.5  C-799.3,553-815,568.7-834.7,568.7L-834.7,568.7z"/>
-				</svg>';
+					$output = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" x="0px" y="0px" viewBox="-893 477 142 142" enable-background="new -888 480 142 142" xml:space="preserve">
+						  <path d="M-787.4,568.7h-6.3l-2.4-2.4c7.9-8.7,12.6-20.5,12.6-33.1c0-28.4-22.9-51.3-51.3-51.3  c-28.4,0-51.3,22.9-51.3,51.3c0,28.4,22.9,51.3,51.3,51.3c12.6,0,24.4-4.7,33.1-12.6l2.4,2.4v6.3l39.4,39.4l11.8-11.8L-787.4,568.7  L-787.4,568.7z M-834.7,568.7c-19.7,0-35.5-15.8-35.5-35.5c0-19.7,15.8-35.5,35.5-35.5c19.7,0,35.5,15.8,35.5,35.5  C-799.3,553-815,568.7-834.7,568.7L-834.7,568.7z"/>
+						  </svg>';
 					break;
 
 				case 'arrow':
@@ -114,24 +252,28 @@ class Astra_Icons {
 			}
 		}
 
-		$output = apply_filters( 'astra_svg_icon_element', $output, $icon );
+		$output = self::mark_decorative( apply_filters( 'astra_svg_icon_element', $output, $icon ) );
 
 		$classes = array(
 			'ast-icon',
 			'icon-' . $icon,
 		);
 
-		$output = sprintf(
-			'<span class="%1$s">%2$s</span>',
-			implode( ' ', $classes ),
-			$output
+		$output = apply_filters(
+			'astra_svg_icon', // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			sprintf(
+				'<span class="%1$s">%2$s</span>',
+				implode( ' ', $classes ),
+				$output
+			),
+			$icon
 		);
 
-		if ( ! $is_echo ) {
-			return apply_filters( 'astra_svg_icon', $output, $icon );
+		if ( $is_echo !== true ) {
+			return wp_kses( $output, self::allowed_svg_args() );
 		}
 
-		echo apply_filters( 'astra_svg_icon', $output, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo wp_kses( $output, self::allowed_svg_args() );
 	}
 }
 new Astra_Icons();

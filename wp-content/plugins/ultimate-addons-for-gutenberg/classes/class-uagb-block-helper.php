@@ -46,10 +46,10 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			$border_css_tablet = self::uag_generate_border_css( $attr, 'btn', 'tablet' );
 			$border_css_mobile = self::uag_generate_border_css( $attr, 'btn', 'mobile' );
 
-			$top_padding    = isset( $attr['topPadding'] ) ? $attr['topPadding'] : $attr['vPadding'];
-			$bottom_padding = isset( $attr['bottomPadding'] ) ? $attr['bottomPadding'] : $attr['vPadding'];
-			$left_padding   = isset( $attr['leftPadding'] ) ? $attr['leftPadding'] : $attr['hPadding'];
-			$right_padding  = isset( $attr['rightPadding'] ) ? $attr['rightPadding'] : $attr['hPadding'];
+			$top_padding    = isset( $attr['topPadding'] ) ? $attr['topPadding'] : '';
+			$bottom_padding = isset( $attr['bottomPadding'] ) ? $attr['bottomPadding'] : '';
+			$left_padding   = isset( $attr['leftPadding'] ) ? $attr['leftPadding'] : '';
+			$right_padding  = isset( $attr['rightPadding'] ) ? $attr['rightPadding'] : '';
 
 			$attr['sizeType']       = isset( $attr['sizeType'] ) ? $attr['sizeType'] : 'px';
 			$attr['lineHeightType'] = isset( $attr['lineHeightType'] ) ? $attr['lineHeightType'] : 'em';
@@ -98,8 +98,36 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 						'selectGradient'    => $attr['selectGradient'],
 					);
 
-					$btn_bg_css                           = self::uag_get_background_obj( $bg_obj );
-					$selectors[' .wp-block-button__link'] = $btn_bg_css;
+					$bg_obj_tablet = array(
+						'backgroundType'    => 'gradient',
+						'gradientValue'     => $attr['gradientValue'],
+						'gradientColor1'    => $attr['gradientColor1'],
+						'gradientColor2'    => $attr['gradientColor2'],
+						'gradientType'      => $attr['gradientType'],
+						'gradientLocation1' => is_numeric( $attr['gradientLocationTablet1'] ) ? $attr['gradientLocationTablet1'] : $bg_obj['gradientLocation1'],
+						'gradientLocation2' => is_numeric( $attr['gradientLocationTablet2'] ) ? $attr['gradientLocationTablet2'] : $bg_obj['gradientLocation2'],
+						'gradientAngle'     => is_numeric( $attr['gradientAngleTablet'] ) ? $attr['gradientAngleTablet'] : $bg_obj['gradientAngle'],
+						'selectGradient'    => $attr['selectGradient'],
+					);
+
+					$bg_obj_mobile = array(
+						'backgroundType'    => 'gradient',
+						'gradientValue'     => $attr['gradientValue'],
+						'gradientColor1'    => $attr['gradientColor1'],
+						'gradientColor2'    => $attr['gradientColor2'],
+						'gradientType'      => $attr['gradientType'],
+						'gradientLocation1' => is_numeric( $attr['gradientLocationMobile1'] ) ? $attr['gradientLocationMobile1'] : $bg_obj_tablet['gradientLocation1'],
+						'gradientLocation2' => is_numeric( $attr['gradientLocationMobile2'] ) ? $attr['gradientLocationMobile2'] : $bg_obj_tablet['gradientLocation2'],
+						'gradientAngle'     => is_numeric( $attr['gradientAngleMobile'] ) ? $attr['gradientAngleMobile'] : $bg_obj_tablet['gradientAngle'],
+						'selectGradient'    => $attr['selectGradient'],
+					);
+
+					$btn_bg_css                             = self::uag_get_background_obj( $bg_obj );
+					$btn_bg_tablet_css                      = self::uag_get_background_obj( $bg_obj_tablet );
+					$btn_bg_mobile_css                      = self::uag_get_background_obj( $bg_obj_mobile );
+					$selectors[' .wp-block-button__link']   = $btn_bg_css;
+					$t_selectors[' .wp-block-button__link'] = $btn_bg_tablet_css;
+					$m_selectors[' .wp-block-button__link'] = $btn_bg_mobile_css;
 				}
 
 				// Hover background color types.
@@ -134,9 +162,39 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 						'selectGradient'    => $attr['hoverselectGradient'],
 					);
 
-					$btn_hover_bg_css                           = self::uag_get_background_obj( $bg_hover_obj );
-					$selectors[' .wp-block-button__link:hover'] = $btn_hover_bg_css;
-					$selectors[' .wp-block-button__link:focus'] = $btn_hover_bg_css;
+					$bg_hover_obj_tablet = array(
+						'backgroundType'    => 'gradient',
+						'gradientValue'     => $attr['hovergradientValue'],
+						'gradientColor1'    => $attr['hovergradientColor1'],
+						'gradientColor2'    => $attr['hovergradientColor2'],
+						'gradientType'      => $attr['hovergradientType'],
+						'gradientLocation1' => is_numeric( $attr['hovergradientLocationTablet1'] ) ? $attr['hovergradientLocationTablet1'] : $bg_hover_obj['gradientLocation1'],
+						'gradientLocation2' => is_numeric( $attr['hovergradientLocationTablet2'] ) ? $attr['hovergradientLocationTablet2'] : $bg_hover_obj['gradientLocation2'],
+						'gradientAngle'     => is_numeric( $attr['hovergradientAngleTablet'] ) ? $attr['hovergradientAngleTablet'] : $bg_hover_obj['gradientAngle'],
+						'selectGradient'    => $attr['hoverselectGradient'],
+					);
+
+					$bg_hover_obj_mobile = array(
+						'backgroundType'    => 'gradient',
+						'gradientValue'     => $attr['hovergradientValue'],
+						'gradientColor1'    => $attr['hovergradientColor1'],
+						'gradientColor2'    => $attr['hovergradientColor2'],
+						'gradientType'      => $attr['hovergradientType'],
+						'gradientLocation1' => is_numeric( $attr['hovergradientLocationMobile1'] ) ? $attr['hovergradientLocationMobile1'] : $bg_hover_obj_tablet['gradientLocation1'],
+						'gradientLocation2' => is_numeric( $attr['hovergradientLocationMobile2'] ) ? $attr['hovergradientLocationMobile2'] : $bg_hover_obj_tablet['gradientLocation2'],
+						'gradientAngle'     => is_numeric( $attr['hovergradientAngleMobile'] ) ? $attr['hovergradientAngleMobile'] : $bg_hover_obj_tablet['gradientAngle'],
+						'selectGradient'    => $attr['hoverselectGradient'],
+					);
+
+					$btn_hover_bg_css                             = self::uag_get_background_obj( $bg_hover_obj );
+					$btn_hover_bg_css_tablet                      = self::uag_get_background_obj( $bg_hover_obj_tablet );
+					$btn_hover_bg_css_mobile                      = self::uag_get_background_obj( $bg_hover_obj_mobile );
+					$selectors[' .wp-block-button__link:hover']   = $btn_hover_bg_css;
+					$selectors[' .wp-block-button__link:focus']   = $btn_hover_bg_css;
+					$t_selectors[' .wp-block-button__link:hover'] = $btn_hover_bg_css_tablet;
+					$t_selectors[' .wp-block-button__link:focus'] = $btn_hover_bg_css_tablet;
+					$m_selectors[' .wp-block-button__link:hover'] = $btn_hover_bg_css_mobile;
+					$m_selectors[' .wp-block-button__link:focus'] = $btn_hover_bg_css_mobile;
 				}
 
 				$selectors[' .uagb-button__wrapper .uagb-buttons-repeater']                   = array(
@@ -176,8 +234,6 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 
 				};
 				$selectors[ $wrapper . '.wp-block-button__link' ]       = $border_css;
-				$m_selectors[ $wrapper . '.wp-block-button__link' ]     = $border_css_mobile;
-				$t_selectors[ $wrapper . '.wp-block-button__link' ]     = $border_css_tablet;
 				$selectors[ $wrapper . '.wp-block-button__link:hover' ] = array(
 					'border-color' => ! empty( $attr['btnBorderHColor'] ) ? $attr['btnBorderHColor'] : $attr['borderHColor'],
 				);
@@ -215,30 +271,43 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'font-size'   => UAGB_Helper::get_css_value( $attr['sizeTablet'], $attr['sizeType'] ),
 					'line-height' => UAGB_Helper::get_css_value( $attr['lineHeightTablet'], $attr['lineHeightType'] ),
 				);
-				$m_selectors[ $wrapper . '.wp-block-button__link' ]  = array(
-					'padding-top'    => UAGB_Helper::get_css_value( $attr['topMobilePadding'], $attr['mobilePaddingUnit'] ),
-					'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomMobilePadding'], $attr['mobilePaddingUnit'] ),
-					'padding-left'   => UAGB_Helper::get_css_value( $attr['leftMobilePadding'], $attr['mobilePaddingUnit'] ),
-					'padding-right'  => UAGB_Helper::get_css_value( $attr['rightMobilePadding'], $attr['mobilePaddingUnit'] ),
-					'margin-top'     => UAGB_Helper::get_css_value( $attr['topMarginMobile'], $attr['marginType'] ),
-					'margin-bottom'  => UAGB_Helper::get_css_value( $attr['bottomMarginMobile'], $attr['marginType'] ),
-					'margin-left'    => UAGB_Helper::get_css_value( $attr['leftMarginMobile'], $attr['marginType'] ),
-					'margin-right'   => UAGB_Helper::get_css_value( $attr['rightMarginMobile'], $attr['marginType'] ),
-
+				$m_selectors[ $wrapper . '.wp-block-button__link' ]  = array_merge(
+					array(
+						'padding-top'    => UAGB_Helper::get_css_value( $attr['topMobilePadding'], $attr['mobilePaddingUnit'] ),
+						'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomMobilePadding'], $attr['mobilePaddingUnit'] ),
+						'padding-left'   => UAGB_Helper::get_css_value( $attr['leftMobilePadding'], $attr['mobilePaddingUnit'] ),
+						'padding-right'  => UAGB_Helper::get_css_value( $attr['rightMobilePadding'], $attr['mobilePaddingUnit'] ),
+						'margin-top'     => UAGB_Helper::get_css_value( $attr['topMarginMobile'], $attr['marginType'] ),
+						'margin-bottom'  => UAGB_Helper::get_css_value( $attr['bottomMarginMobile'], $attr['marginType'] ),
+						'margin-left'    => UAGB_Helper::get_css_value( $attr['leftMarginMobile'], $attr['marginType'] ),
+						'margin-right'   => UAGB_Helper::get_css_value( $attr['rightMarginMobile'], $attr['marginType'] ),
+					),
+					$border_css_mobile
 				);
 
-				$t_selectors[ $wrapper . '.wp-block-button__link' ] = array(
-					'padding-top'    => UAGB_Helper::get_css_value( $attr['topTabletPadding'], $attr['tabletPaddingUnit'] ),
-					'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomTabletPadding'], $attr['tabletPaddingUnit'] ),
-					'padding-left'   => UAGB_Helper::get_css_value( $attr['leftTabletPadding'], $attr['tabletPaddingUnit'] ),
-					'padding-right'  => UAGB_Helper::get_css_value( $attr['rightTabletPadding'], $attr['tabletPaddingUnit'] ),
-					'margin-top'     => UAGB_Helper::get_css_value( $attr['topMarginTablet'], $attr['marginType'] ),
-					'margin-bottom'  => UAGB_Helper::get_css_value( $attr['bottomMarginTablet'], $attr['marginType'] ),
-					'margin-left'    => UAGB_Helper::get_css_value( $attr['leftMarginTablet'], $attr['marginType'] ),
-					'margin-right'   => UAGB_Helper::get_css_value( $attr['rightMarginTablet'], $attr['marginType'] ),
+				$t_selectors[ $wrapper . '.wp-block-button__link' ] = array_merge(
+					array(
+						'padding-top'    => UAGB_Helper::get_css_value( $attr['topTabletPadding'], $attr['tabletPaddingUnit'] ),
+						'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomTabletPadding'], $attr['tabletPaddingUnit'] ),
+						'padding-left'   => UAGB_Helper::get_css_value( $attr['leftTabletPadding'], $attr['tabletPaddingUnit'] ),
+						'padding-right'  => UAGB_Helper::get_css_value( $attr['rightTabletPadding'], $attr['tabletPaddingUnit'] ),
+						'margin-top'     => UAGB_Helper::get_css_value( $attr['topMarginTablet'], $attr['marginType'] ),
+						'margin-bottom'  => UAGB_Helper::get_css_value( $attr['bottomMarginTablet'], $attr['marginType'] ),
+						'margin-left'    => UAGB_Helper::get_css_value( $attr['leftMarginTablet'], $attr['marginType'] ),
+						'margin-right'   => UAGB_Helper::get_css_value( $attr['rightMarginTablet'], $attr['marginType'] ),
 
+					),
+					$border_css_tablet
 				);
 			}
+			$selectors[ ' .uagb-button__wrapper ' . $wrapper . '.wp-block-button__link' ] = array(
+				'margin-top'    => UAGB_Helper::get_css_value( $attr['topMargin'], $attr['marginType'] ),
+				'margin-bottom' => UAGB_Helper::get_css_value( $attr['bottomMargin'], $attr['marginType'] ),
+				'margin-left'   => UAGB_Helper::get_css_value( $attr['leftMargin'], $attr['marginType'] ),
+				'margin-right'  => UAGB_Helper::get_css_value( $attr['rightMargin'], $attr['marginType'] ),
+				'box-shadow'    => $box_shadow_css,
+			);
+			
 			$m_selectors[ ' .uagb-button__wrapper ' . $wrapper . '.wp-block-button__link' ] = array(
 				'margin-top'    => UAGB_Helper::get_css_value( $attr['topMarginMobile'], $attr['marginType'] ),
 				'margin-bottom' => UAGB_Helper::get_css_value( $attr['bottomMarginMobile'], $attr['marginType'] ),
@@ -322,7 +391,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 		 * @since 1.14.9
 		 * @param array  $attr The block attributes.
 		 * @param string $id The key for the Icon List Item.
-		 * @param string $childMigrate The child migration flag.
+		 * @param mixed  $childMigrate The child migration flag.
 		 * @return array The Widget List.
 		 */
 		public static function get_social_share_child_selectors( $attr, $id, $childMigrate ) {
@@ -541,6 +610,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			$meta_bottom_space_fallback    = self::get_fallback_number( $attr['metaBottomSpace'], 'metaBottomSpace', $attr['blockName'] );
 			$excerpt_bottom_space_fallback = self::get_fallback_number( $attr['excerptBottomSpace'], 'excerptBottomSpace', $attr['blockName'] );
 			$cta_bottom_space_fallback     = self::get_fallback_number( $attr['ctaBottomSpace'], 'ctaBottomSpace', $attr['blockName'] );
+			$isLeftRight                   = isset( $attr['isLeftToRightLayout'] ) ? $attr['isLeftToRightLayout'] : false;
 
 			$border_css = self::uag_generate_border_css( $attr, 'btn' );
 			$border_css = self::uag_generate_deprecated_border_css(
@@ -598,11 +668,11 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					),
 					$overall_border_css
 				),
-				'.is-grid .uagb-post__inner-wrap .uagb-post__image:first-child' => array(
+				'.is-grid .uagb-post__inner-wrap .uagb-post__image:first-child' => ! $isLeftRight ? array(
 					'margin-left'  => UAGB_Helper::get_css_value( ( - (int) $paddingLeft ), $attr['contentPaddingUnit'] ),
 					'margin-right' => UAGB_Helper::get_css_value( ( - (int) $paddingRight ), $attr['contentPaddingUnit'] ),
 					'margin-top'   => UAGB_Helper::get_css_value( ( - (int) $paddingTop ), $attr['contentPaddingUnit'] ),
-				),
+				) : array(),
 				':not(.is-grid) .uagb-post__inner-wrap > .uagb-post__text:last-child' => array(
 					'margin-bottom' => UAGB_Helper::get_css_value( $paddingBottom, $attr['contentPaddingUnit'] ),
 				),
@@ -682,35 +752,46 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				'color' => $attr['metaColor'],
 			);
 			$selectors[' .uagb-post__text.uagb-post__excerpt']['color']                          = $attr['excerptColor'];
-			$selectors['.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link '] = array_merge(
-				array(
-					'color'      => $attr['ctaColor'],
-					'background' => ( 'color' === $attr['ctaBgType'] ) ? $attr['ctaBgColor'] : 'transparent',
-				),
-				$border_css
-			);
-			$selectors['.uagb-post-grid .uagb-post__inner-wrap .wp-block-button.uagb-post__text.uagb-post__cta a']               = array(
-				'color'          => $attr['ctaColor'],
-				'padding-top'    => UAGB_Helper::get_css_value( $paddingBtnTop, $attr['paddingBtnUnit'] ),
-				'padding-bottom' => UAGB_Helper::get_css_value( $paddingBtnBottom, $attr['paddingBtnUnit'] ),
-				'padding-left'   => UAGB_Helper::get_css_value( $paddingBtnLeft, $attr['paddingBtnUnit'] ),
-				'padding-right'  => UAGB_Helper::get_css_value( $paddingBtnRight, $attr['paddingBtnUnit'] ),
 
-			);
-			$selectors['.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta:hover .uagb-text-link.wp-block-button__link'] = array(
-				'border-color' => $attr['btnBorderHColor'],
-			);
-			$selectors[' .uagb-post__text.uagb-post__cta:hover a.uagb-text-link'] = array(
-				'color'        => $attr['ctaHColor'],
-				'background'   => ( 'color' === $attr['ctaBgHType'] ) ? $attr['ctaBgHColor'] : 'transparent',
-				'border-color' => $attr['btnBorderHColor'],
-			);
-			$selectors[' .uagb-post__text.uagb-post__cta a.uagb-text-link:focus'] = array(
-				'color'        => $attr['ctaHColor'],
-				'background'   => ( 'color' === $attr['ctaBgHType'] ) ? $attr['ctaBgHColor'] : 'transparent',
-				'border-color' => $attr['btnBorderHColor'],
-			);
-
+			if ( ! $attr['inheritFromThemeBtn'] ) {
+				$selectors = array_merge(
+					$selectors,
+					array(
+						'.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link ' => array_merge(
+							array(
+								'color'      => $attr['ctaColor'],
+								'background' => ( 'color' === $attr['ctaBgType'] ) ? $attr['ctaBgColor'] : 'transparent',
+								$border_css,
+							),
+							$border_css
+						),
+						'.uagb-post-grid .uagb-post__inner-wrap .wp-block-button.uagb-post__text.uagb-post__cta a'               => array_merge(
+							array(
+								'color'          => $attr['ctaColor'],
+								'padding-top'    => UAGB_Helper::get_css_value( $paddingBtnTop, $attr['paddingBtnUnit'] ),
+								'padding-bottom' => UAGB_Helper::get_css_value( $paddingBtnBottom, $attr['paddingBtnUnit'] ),
+								'padding-left'   => UAGB_Helper::get_css_value( $paddingBtnLeft, $attr['paddingBtnUnit'] ),
+								'padding-right'  => UAGB_Helper::get_css_value( $paddingBtnRight, $attr['paddingBtnUnit'] ),
+							)
+						),
+						'.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta:hover .uagb-text-link.wp-block-button__link' => array(
+							'border-color' => $attr['btnBorderHColor'],
+							'color'        => $attr['ctaHColor'],
+							'background'   => ( 'color' === $attr['ctaBgHType'] ) ? $attr['ctaBgHColor'] : 'transparent',
+						),
+						' .uagb-post__text.uagb-post__cta:hover a.uagb-text-link' => array(
+							'color'        => $attr['ctaHColor'],
+							'border-color' => $attr['btnBorderHColor'],
+						),
+						' .uagb-post__text.uagb-post__cta a.uagb-text-link:focus' => array(
+							'color'        => $attr['ctaHColor'],
+							'background'   => ( 'color' === $attr['ctaBgHType'] ) ? $attr['ctaBgHColor'] : 'transparent',
+							'border-color' => $attr['btnBorderHColor'],
+						),
+					)
+				);
+			}
+			
 			return $selectors;
 
 		}
@@ -776,15 +857,6 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					),
 					$overall_border_css_mobile
 				),
-				' .uagb-post__cta a'                      => array_merge(
-					array(
-						'padding-top'    => UAGB_Helper::get_css_value( $paddingBtnTopMobile, $attr['mobilePaddingBtnUnit'] ),
-						'padding-bottom' => UAGB_Helper::get_css_value( $paddingBtnBottomMobile, $attr['mobilePaddingBtnUnit'] ),
-						'padding-left'   => UAGB_Helper::get_css_value( $paddingBtnLeftMobile, $attr['mobilePaddingBtnUnit'] ),
-						'padding-right'  => UAGB_Helper::get_css_value( $paddingBtnRightMobile, $attr['mobilePaddingBtnUnit'] ),
-					),
-					$border_css_mobile
-				),
 				'.is-grid.uagb-post__items'               => array(
 					'row-gap'    => UAGB_Helper::get_css_value( $rowGapMobile, $attr['rowGapUnit'] ),
 					'column-gap' => UAGB_Helper::get_css_value( $columnGapMobile, $attr['columnGapUnit'] ),
@@ -823,8 +895,15 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'margin-left' => UAGB_Helper::get_css_value( $paddingLeftMobile, $attr['mobilePaddingUnit'] ),
 				),
 			);
-			$m_selector['.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link '] = $border_css_mobile;
 
+			if ( ! $attr['inheritFromThemeBtn'] ) {
+				$m_selector = array_merge(
+					$m_selector,
+					array(
+						'.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link ' => $border_css_mobile,
+					)
+				);
+			}
 			return $m_selector;
 		}
 
@@ -860,6 +939,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			$titleBottomSpaceTablet   = isset( $attr['titleBottomSpaceTablet'] ) ? $attr['titleBottomSpaceTablet'] : '';
 			$metaBottomSpaceTablet    = isset( $attr['metaBottomSpaceTablet'] ) ? $attr['metaBottomSpaceTablet'] : '';
 			$excerptBottomSpaceTablet = isset( $attr['excerptBottomSpaceTablet'] ) ? $attr['excerptBottomSpaceTablet'] : '';
+			$isLeftRight              = isset( $attr['isLeftToRightLayout'] ) ? $attr['isLeftToRightLayout'] : false;
 
 			$t_selector = array(
 				'.wp-block-uagb-post-grid.is-grid'        => array(
@@ -889,15 +969,6 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					),
 					$overall_border_css_tablet
 				),
-				' .uagb-post__cta a'                      => array_merge(
-					array(
-						'padding-top'    => UAGB_Helper::get_css_value( $paddingBtnTopTablet, $attr['tabletPaddingBtnUnit'] ),
-						'padding-bottom' => UAGB_Helper::get_css_value( $paddingBtnBottomTablet, $attr['tabletPaddingBtnUnit'] ),
-						'padding-left'   => UAGB_Helper::get_css_value( $paddingBtnLeftTablet, $attr['tabletPaddingBtnUnit'] ),
-						'padding-right'  => UAGB_Helper::get_css_value( $paddingBtnRightTablet, $attr['tabletPaddingBtnUnit'] ),
-					),
-					$border_css_tablet
-				),
 				'.is-grid.uagb-post__items'               => array(
 					'row-gap'    => UAGB_Helper::get_css_value( $rowGapTablet, $attr['rowGapUnit'] ),
 					'column-gap' => UAGB_Helper::get_css_value( $columnGapTablet, $attr['columnGapUnit'] ),
@@ -911,11 +982,11 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'margin-right' => UAGB_Helper::get_css_value( ( - (int) $rowGapTablet / 2 ), $attr['rowGapUnit'] ),
 					'margin-left'  => UAGB_Helper::get_css_value( ( - (int) $rowGapTablet / 2 ), $attr['rowGapUnit'] ),
 				),
-				'.is-grid .uagb-post__inner-wrap .uagb-post__image:first-child' => array(
+				'.is-grid .uagb-post__inner-wrap .uagb-post__image:first-child' => ! $isLeftRight ? array(
 					'margin-left'  => UAGB_Helper::get_css_value( - (int) ( $paddingLeftTablet ), $attr['tabletPaddingUnit'] ),
 					'margin-right' => UAGB_Helper::get_css_value( - (int) ( $paddingRightTablet ), $attr['tabletPaddingUnit'] ),
 					'margin-top'   => UAGB_Helper::get_css_value( - (int) ( $paddingTopTablet ), $attr['tabletPaddingUnit'] ),
-				),
+				) : array(),
 				':not(.is-grid) .uagb-post__inner-wrap .uagb-post__text:last-child' => array(
 					'margin-bottom' => UAGB_Helper::get_css_value( $paddingBottomTablet, $attr['tabletPaddingUnit'] ),
 				),
@@ -936,8 +1007,53 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'margin-left' => UAGB_Helper::get_css_value( $paddingLeftTablet, $attr['tabletPaddingUnit'] ),
 				),
 			);
-			$t_selector['.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link '] = $border_css_tablet;
+			if ( ! $attr['inheritFromThemeBtn'] ) {
+				$t_selector = array_merge(
+					$t_selector,
+					array(
+						'.uagb-post-grid .wp-block-button.uagb-post__text.uagb-post__cta .uagb-text-link.wp-block-button__link ' => $border_css_tablet,
+						' .uagb-post__cta a' => array_merge(
+							array(
+								'padding-top'    => UAGB_Helper::get_css_value( $paddingBtnTopTablet, $attr['tabletPaddingBtnUnit'] ),
+								'padding-bottom' => UAGB_Helper::get_css_value( $paddingBtnBottomTablet, $attr['tabletPaddingBtnUnit'] ),
+								'padding-left'   => UAGB_Helper::get_css_value( $paddingBtnLeftTablet, $attr['tabletPaddingBtnUnit'] ),
+								'padding-right'  => UAGB_Helper::get_css_value( $paddingBtnRightTablet, $attr['tabletPaddingBtnUnit'] ),
+							),
+							$border_css_tablet
+						),
+					)
+				);
+			}
 			return $t_selector;
+		}
+
+		/**
+		 * Flip physical `left`/`right` text-align values under RTL locales.
+		 *
+		 * Used by Post Timeline so user-selected Text Alignment mirrors the
+		 * reading direction (left→right, right→left). Empty and `center`
+		 * pass through unchanged.
+		 *
+		 * Uses an explicit `is_rtl()` swap (rather than CSS logical
+		 * `start`/`end`) so the mapping stays consistent between the frontend
+		 * and the Gutenberg editor canvas, where the iframe does not reliably
+		 * inherit `direction: rtl`.
+		 *
+		 * @param string $value Attribute value.
+		 * @return string
+		 * @since 2.19.26
+		 */
+		public static function get_logical_text_align( $value ) {
+			if ( ! is_rtl() ) {
+				return $value;
+			}
+			if ( 'left' === $value ) {
+				return 'right';
+			}
+			if ( 'right' === $value ) {
+				return 'left';
+			}
+			return $value;
 		}
 
 		/**
@@ -965,19 +1081,21 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			$date_bottom_space_fallback = self::get_fallback_number( $attr['dateBottomspace'], 'dateBottomspace', $attr['blockName'] );
 			$head_top_spacing_fallback  = 'post-timeline' === $attr['blockName'] ? self::get_fallback_number( $attr['headTopSpacing'], 'headTopSpacing', $attr['blockName'] ) : $attr['contentPadding'];
 
-			$connector_size = UAGB_Helper::get_css_value( $connector_bg_size_fallback, 'px' );
-
-			$selectors = array(
+			$connector_size      = UAGB_Helper::get_css_value( $connector_bg_size_fallback, 'px' );
+			$date_font_size      = '' !== $attr['dateFontSize'] ? $attr['dateFontSize'] : $attr['dateFontsize'];
+			$date_font_size_type = '' !== $attr['dateFontSizeType'] ? $attr['dateFontSizeType'] : $attr['dateFontsizeType'];
+			$selectors           = array(
 				' .uagb-timeline__heading'               => array(
 					'margin-top'    => UAGB_Helper::get_css_value( $head_top_spacing_fallback, 'px' ),
 					'margin-bottom' => UAGB_Helper::get_css_value( $head_space_fallback, 'px' ),
+					'text-align'    => self::get_logical_text_align( $attr['align'] ),
 				),
 				' .uagb-timeline-desc-content'           => array(
-					'text-align' => $attr['align'],
+					'text-align' => self::get_logical_text_align( $attr['align'] ),
 					'color'      => $attr['subHeadingColor'],
 				),
 				' .uagb-timeline__day-new'               => array(
-					'text-align' => $attr['align'],
+					'text-align' => self::get_logical_text_align( $attr['align'] ),
 				),
 				' .uagb-timeline__day-right .uagb-timeline__arrow:after' => array(
 					'border-left-color' => $attr['backgroundColor'],
@@ -999,13 +1117,10 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'width'            => UAGB_Helper::get_css_value( $separator_width_fallback, 'px' ),
 				),
 				'.uagb-timeline__right-block .uagb-timeline__line' => array(
-					'right' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
+					'inset-inline-end' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
 				),
 				'.uagb-timeline__left-block .uagb-timeline__line' => array(
-					'left' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
-				),
-				'.uagb-timeline__center-block .uagb-timeline__line' => array(
-					'right' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
+					'inset-inline-start' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
 				),
 				' .uagb-timeline__marker'                => array(
 					'background-color' => $attr['separatorBg'],
@@ -1037,12 +1152,12 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array( // For New User.
 					'margin-bottom' => UAGB_Helper::get_css_value( $date_bottom_space_fallback, 'px' ),
 					'color'         => $attr['dateColor'],
-					'text-align'    => $attr['align'],
+					'text-align'    => self::get_logical_text_align( $attr['align'] ),
 				),
 				' .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
 					'margin-bottom' => UAGB_Helper::get_css_value( $date_bottom_space_fallback, 'px' ),
 					'color'         => $attr['dateColor'],
-					'text-align'    => $attr['align'],
+					'text-align'    => self::get_logical_text_align( $attr['align'] ),
 				),
 				'.uagb-timeline__left-block .uagb-timeline__day-new.uagb-timeline__day-left' => array(
 					'margin-left' => UAGB_Helper::get_css_value( $left_margin, $attr['marginUnit'] ),
@@ -1052,7 +1167,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				),
 				' .uagb-timeline__date-new'              => array(
 					'color'     => $attr['dateColor'],
-					'font-size' => UAGB_Helper::get_css_value( $attr['dateFontsize'], $attr['dateFontsizeType'] ),
+					'font-size' => UAGB_Helper::get_css_value( $date_font_size, $date_font_size_type ),
 				),
 				' .uagb-timeline__events-inner-new'      => array(
 					'background-color' => $attr['backgroundColor'],
@@ -1063,6 +1178,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'padding-right'  => UAGB_Helper::get_css_value( $right_padding, $attr['paddingUnit'] ),
 					'padding-top'    => UAGB_Helper::get_css_value( $top_padding, $attr['paddingUnit'] ),
 					'padding-bottom' => UAGB_Helper::get_css_value( $bottom_padding, $attr['paddingUnit'] ),
+					'text-align'     => self::get_logical_text_align( $attr['align'] ),
 				),
 				' svg'                                   => array(
 					'color'     => $attr['iconColor'],
@@ -1098,6 +1214,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				' .uagb-timeline__heading'               => array(
 					'margin-top'    => UAGB_Helper::get_css_value( $attr['headTopSpacingTablet'], 'px' ),
 					'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceTablet'], 'px' ),
+					'text-align'    => self::get_logical_text_align( $attr['alignTablet'] ),
 				),
 				' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array(
 					'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceTablet'], 'px' ),
@@ -1113,7 +1230,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'border-right-color' => $attr['backgroundColor'],
 				),
 				'.uagb-timeline__center-block.uagb-timeline__responsive-tablet .uagb-timeline__line' => array(
-					'left' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
+					'inset-inline-start' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
 				),
 				'.uagb-timeline__center-block .uagb-timeline__day-new.uagb-timeline__day-left' => array(
 					'margin-left'   => UAGB_Helper::get_css_value( $attr['leftMarginTablet'], $attr['tabletMarginUnit'] ),
@@ -1133,6 +1250,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'padding-top'    => UAGB_Helper::get_css_value( $attr['topPaddingTablet'], $attr['tabletPaddingUnit'] ),
 					'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomPaddingTablet'], $attr['tabletPaddingUnit'] ),
 					'border-radius'  => UAGB_Helper::get_css_value( $attr['borderRadiusTablet'], 'px' ),
+					'text-align'     => self::get_logical_text_align( $attr['alignTablet'] ),
 				),
 			);
 
@@ -1154,6 +1272,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				' .uagb-timeline__heading'               => array(
 					'margin-top'    => UAGB_Helper::get_css_value( $attr['headTopSpacingMobile'], 'px' ),
 					'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceMobile'], 'px' ),
+					'text-align'    => self::get_logical_text_align( $attr['alignMobile'] ),
 				),
 				' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array(
 					'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceMobile'], 'px' ),
@@ -1172,7 +1291,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'border-right-color' => $attr['backgroundColor'],
 				),
 				'.uagb-timeline__center-block.uagb-timeline__responsive-mobile .uagb-timeline__line' => array(
-					'left' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
+					'inset-inline-start' => 'calc( ' . $connector_bg_size_fallback . 'px / 2 )',
 				),
 				'.uagb-timeline__center-block .uagb-timeline__day-new.uagb-timeline__day-left' => array(
 					'margin-left'   => UAGB_Helper::get_css_value( $attr['leftMarginMobile'], $attr['mobileMarginUnit'] ),
@@ -1192,6 +1311,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					'padding-top'    => UAGB_Helper::get_css_value( $attr['topPaddingMobile'], $attr['mobilePaddingUnit'] ),
 					'padding-bottom' => UAGB_Helper::get_css_value( $attr['bottomPaddingMobile'], $attr['mobilePaddingUnit'] ),
 					'border-radius'  => UAGB_Helper::get_css_value( $attr['borderRadiusMobile'], 'px' ),
+					'text-align'     => self::get_logical_text_align( $attr['alignMobile'] ),
 				),
 			);
 			return $m_selectors;
@@ -1437,9 +1557,24 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 					$device_type = 'Desktop';
 			}
 
+					// Implement proper fallback logic for each device type.
+			// Desktop always uses desktop image.
+			$desktop_bg_image = $attr['backgroundImageDesktop'];
+		
+			// Tablet uses tablet image if it exists, otherwise fallback to desktop.
+			$tablet_bg_image = ! empty( $attr['backgroundImageTablet'] ) ? $attr['backgroundImageTablet'] : $attr['backgroundImageDesktop'];
+		
+			// Mobile fallback chain: Mobile → Tablet → Desktop.
+			$mobile_bg_image = $attr['backgroundImageDesktop']; // Default fallback.
+			if ( ! empty( $attr['backgroundImageMobile'] ) ) {
+				$mobile_bg_image = $attr['backgroundImageMobile'];
+			} elseif ( ! empty( $attr['backgroundImageTablet'] ) ) {
+				$mobile_bg_image = $attr['backgroundImageTablet'];
+			}
+		
 			$bg_obj = array(
 				'backgroundType'                  => $attr['backgroundType'],
-				'backgroundImage'                 => $attr[ 'backgroundImage' . $device_type ],
+				'backgroundImage'                 => $desktop_bg_image,
 				'backgroundColor'                 => $attr['backgroundColor'],
 				'gradientValue'                   => $attr['gradientValue'],
 				'gradientColor1'                  => $attr['gradientColor1'],
@@ -1461,6 +1596,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				'backgroundVideo'                 => $attr['backgroundVideo'],
 				'backgroundVideoColor'            => $attr['backgroundVideoColor'],
 				'customPosition'                  => $attr['customPosition'],
+				'centralizedPosition'             => $attr['centralizedPosition'],
 				'xPosition'                       => $attr[ 'xPosition' . $device_type ],
 				'xPositionType'                   => $attr['xPositionType'],
 				'yPosition'                       => $attr[ 'yPosition' . $device_type ],
@@ -1478,28 +1614,149 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				'yOverlayPosition'                => $attr[ 'yPositionOverlay' . $device_type ],
 				'yOverlayPositionType'            => $attr['yPositionOverlayType'],
 				'blendMode'                       => $attr['overlayBlendMode'],
+				'backgroundVideoFallbackImage'    => $attr['backgroundVideoFallbackImage'],
 			);
 
-			$container_bg_css = self::uag_get_background_obj( $bg_obj, $overlay );
+					$bg_obj_tablet = array(
+						'backgroundType'                  => $attr['backgroundType'],
+						'backgroundImage'                 => $tablet_bg_image,
+						'backgroundColor'                 => $attr['backgroundColor'],
+						'gradientValue'                   => $attr['gradientValue'],
+						'gradientColor1'                  => $attr['gradientColor1'],
+						'gradientColor2'                  => $attr['gradientColor2'],
+						'gradientType'                    => $attr['gradientType'],
+						'gradientLocation1'               => isset( $attr['gradientLocationTablet1'] ) && is_numeric( $attr['gradientLocationTablet1'] ) ? $attr['gradientLocationTablet1'] : $bg_obj['gradientLocation1'],
+						'gradientLocation2'               => isset( $attr['gradientLocationTablet2'] ) && is_numeric( $attr['gradientLocationTablet2'] ) ? $attr['gradientLocationTablet2'] : $bg_obj['gradientLocation2'],
+						'gradientAngle'                   => isset( $attr['gradientAngleTablet'] ) && is_numeric( $attr['gradientAngleTablet'] ) ? $attr['gradientAngleTablet'] : $bg_obj['gradientAngle'],
+						'selectGradient'                  => $attr['selectGradient'],
+						'backgroundRepeat'                => $attr[ 'backgroundRepeat' . $device_type ],
+						'backgroundPosition'              => $attr[ 'backgroundPosition' . $device_type ],
+						'backgroundSize'                  => $attr[ 'backgroundSize' . $device_type ],
+						'backgroundAttachment'            => $attr[ 'backgroundAttachment' . $device_type ],
+						'backgroundImageColor'            => $attr['backgroundImageColor'],
+						'overlayType'                     => $attr['overlayType'],
+						'overlayOpacity'                  => $attr['overlayOpacity'],
+						'backgroundCustomSize'            => $attr[ 'backgroundCustomSize' . $device_type ],
+						'backgroundCustomSizeType'        => $attr['backgroundCustomSizeType'],
+						'backgroundVideo'                 => $attr['backgroundVideo'],
+						'backgroundVideoColor'            => $attr['backgroundVideoColor'],
+						'customPosition'                  => $attr['customPosition'],
+						'centralizedPosition'             => $attr['centralizedPosition'],
+						'xPosition'                       => $attr[ 'xPosition' . $device_type ],
+						'xPositionType'                   => $attr['xPositionType'],
+						'yPosition'                       => $attr[ 'yPosition' . $device_type ],
+						'yPositionType'                   => $attr['yPositionType'],
+						'backgroundOverlayImage'          => $attr[ 'backgroundOverlayImage' . $device_type ],
+						'backgroundOverlayRepeat'         => $attr[ 'backgroundRepeatOverlay' . $device_type ],
+						'backgroundOverlayPosition'       => $attr[ 'backgroundPositionOverlay' . $device_type ],
+						'backgroundOverlaySize'           => $attr[ 'backgroundSizeOverlay' . $device_type ],
+						'backgroundOverlayAttachment'     => $attr[ 'backgroundAttachmentOverlay' . $device_type ],
+						'backgroundOverlayCustomSize'     => $attr[ 'backgroundCustomSizeOverlay' . $device_type ],
+						'backgroundOverlayCustomSizeType' => $attr['backgroundCustomOverlaySizeType'],
+						'customOverlayPosition'           => $attr['customOverlayPosition'],
+						'xOverlayPosition'                => $attr[ 'xPositionOverlay' . $device_type ],
+						'xOverlayPositionType'            => $attr['xPositionOverlayType'],
+						'yOverlayPosition'                => $attr[ 'yPositionOverlay' . $device_type ],
+						'yOverlayPositionType'            => $attr['yPositionOverlayType'],
+						'blendMode'                       => $attr['overlayBlendMode'],
+						'backgroundVideoFallbackImage'    => $attr['backgroundVideoFallbackImage'],
+					);
+			
+					$bg_obj_mobile = array(
+						'backgroundType'                  => $attr['backgroundType'],
+						'backgroundImage'                 => $mobile_bg_image,
+						'backgroundColor'                 => $attr['backgroundColor'],
+						'gradientValue'                   => $attr['gradientValue'],
+						'gradientColor1'                  => $attr['gradientColor1'],
+						'gradientColor2'                  => $attr['gradientColor2'],
+						'gradientType'                    => $attr['gradientType'],
+						'gradientLocation1'               => isset( $attr['gradientLocationMobile1'] ) && is_numeric( $attr['gradientLocationMobile1'] ) ? $attr['gradientLocationMobile1'] : $bg_obj_tablet['gradientLocation1'],
+						'gradientLocation2'               => isset( $attr['gradientLocationMobile2'] ) && is_numeric( $attr['gradientLocationMobile2'] ) ? $attr['gradientLocationMobile2'] : $bg_obj_tablet['gradientLocation2'],
+						'gradientAngle'                   => isset( $attr['gradientAngleMobile'] ) && is_numeric( $attr['gradientAngleMobile'] ) ? $attr['gradientAngleMobile'] : $bg_obj_tablet['gradientAngle'],
+						'selectGradient'                  => $attr['selectGradient'],
+						'backgroundRepeat'                => $attr[ 'backgroundRepeat' . $device_type ],
+						'backgroundPosition'              => $attr[ 'backgroundPosition' . $device_type ],
+						'backgroundSize'                  => $attr[ 'backgroundSize' . $device_type ],
+						'backgroundAttachment'            => $attr[ 'backgroundAttachment' . $device_type ],
+						'backgroundImageColor'            => $attr['backgroundImageColor'],
+						'overlayType'                     => $attr['overlayType'],
+						'overlayOpacity'                  => $attr['overlayOpacity'],
+						'backgroundCustomSize'            => $attr[ 'backgroundCustomSize' . $device_type ],
+						'backgroundCustomSizeType'        => $attr['backgroundCustomSizeType'],
+						'backgroundVideo'                 => $attr['backgroundVideo'],
+						'backgroundVideoColor'            => $attr['backgroundVideoColor'],
+						'customPosition'                  => $attr['customPosition'],
+						'centralizedPosition'             => $attr['centralizedPosition'],
+						'xPosition'                       => $attr[ 'xPosition' . $device_type ],
+						'xPositionType'                   => $attr['xPositionType'],
+						'yPosition'                       => $attr[ 'yPosition' . $device_type ],
+						'yPositionType'                   => $attr['yPositionType'],
+						'backgroundOverlayImage'          => $attr[ 'backgroundOverlayImage' . $device_type ],
+						'backgroundOverlayRepeat'         => $attr[ 'backgroundRepeatOverlay' . $device_type ],
+						'backgroundOverlayPosition'       => $attr[ 'backgroundPositionOverlay' . $device_type ],
+						'backgroundOverlaySize'           => $attr[ 'backgroundSizeOverlay' . $device_type ],
+						'backgroundOverlayAttachment'     => $attr[ 'backgroundAttachmentOverlay' . $device_type ],
+						'backgroundOverlayCustomSize'     => $attr[ 'backgroundCustomSizeOverlay' . $device_type ],
+						'backgroundOverlayCustomSizeType' => $attr['backgroundCustomOverlaySizeType'],
+						'customOverlayPosition'           => $attr['customOverlayPosition'],
+						'xOverlayPosition'                => $attr[ 'xPositionOverlay' . $device_type ],
+						'xOverlayPositionType'            => $attr['xPositionOverlayType'],
+						'yOverlayPosition'                => $attr[ 'yPositionOverlay' . $device_type ],
+						'yOverlayPositionType'            => $attr['yPositionOverlayType'],
+						'blendMode'                       => $attr['overlayBlendMode'],
+						'backgroundVideoFallbackImage'    => $attr['backgroundVideoFallbackImage'],
+					);
 
-			return $container_bg_css;
+					switch ( $device_type ) {
+						case 'Tablet':
+							$container_bg_css = self::uag_get_background_obj( $bg_obj_tablet, $overlay );
+							break;
+						case 'Mobile':
+							$container_bg_css = self::uag_get_background_obj( $bg_obj_mobile, $overlay );
+							break;
+						default:
+							$container_bg_css = self::uag_get_background_obj( $bg_obj, $overlay );
+					}
+
+					return $container_bg_css;
 		}
 
 		/**
 		 * Background Control CSS Generator Function.
 		 *
 		 * @param array  $bg_obj          The background object with all CSS properties.
-		 * @param string $css_for_pseudo  A string indicating whether the pseudo-element CSS is required or not. Default is an empty string for elements that don't use the pseudo-element.
+		 * @param string $css_for_overlay The overlay option ('no' or 'yes') to determine whether to include overlay CSS. Leave empty for blocks that do not use the '::before' overlay.
 		 *
 		 * @return array                  The formatted CSS properties for the background.
 		 */
-		public static function uag_get_background_obj( $bg_obj, $css_for_pseudo = '' ) {
-
+		public static function uag_get_background_obj( $bg_obj, $css_for_overlay = '' ) {
 			$gen_bg_css         = array();
 			$gen_bg_overlay_css = array();
 
-			$bg_type             = isset( $bg_obj['backgroundType'] ) ? $bg_obj['backgroundType'] : '';
-			$bg_img              = isset( $bg_obj['backgroundImage'] ) && isset( $bg_obj['backgroundImage']['url'] ) ? $bg_obj['backgroundImage']['url'] : '';
+			$bg_type = isset( $bg_obj['backgroundType'] ) ? $bg_obj['backgroundType'] : '';
+			
+			// Background Image Extraction Logic
+			// Handles multiple data formats that WordPress/Gutenberg can provide:
+			// 1. Array format: { url: "image.jpg" } or { src: "image.jpg" }.
+			// 2. String format: "http://example.com/image.jpg" (direct URL).
+			// 3. Null/empty values (no background image set).
+			$bg_img = '';
+			if ( isset( $bg_obj['backgroundImage'] ) && null !== $bg_obj['backgroundImage'] ) {
+				if ( is_array( $bg_obj['backgroundImage'] ) ) {
+					// Handle array format - check for 'url' property first.
+					if ( isset( $bg_obj['backgroundImage']['url'] ) ) {
+						$bg_img = $bg_obj['backgroundImage']['url'];
+					} elseif ( isset( $bg_obj['backgroundImage']['src'] ) ) {
+						// Fallback to 'src' property if 'url' doesn't exist.
+						$bg_img = $bg_obj['backgroundImage']['src'];
+					}
+					// If neither 'url' nor 'src' exist, $bg_img remains empty.
+				} elseif ( is_string( $bg_obj['backgroundImage'] ) && ! empty( $bg_obj['backgroundImage'] ) ) {
+					// Handle string format - direct URL assignment.
+					$bg_img = $bg_obj['backgroundImage'];
+				}
+				// Note: Other data types (boolean, object, etc.) are ignored.
+			}
 			$bg_color            = isset( $bg_obj['backgroundColor'] ) ? $bg_obj['backgroundColor'] : '';
 			$gradient_value      = isset( $bg_obj['gradientValue'] ) ? $bg_obj['gradientValue'] : '';
 			$gradientColor1      = isset( $bg_obj['gradientColor1'] ) ? $bg_obj['gradientColor1'] : '';
@@ -1542,6 +1799,9 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			$y_overlay_position       = isset( $bg_obj['yOverlayPosition'] ) ? $bg_obj['yOverlayPosition'] : '';
 			$y_overlay_position_type  = isset( $bg_obj['yOverlayPositionType'] ) ? $bg_obj['yOverlayPositionType'] : '';
 
+			$custom_x_position = UAGB_Helper::get_css_value( $x_position, $x_position_type );
+			$custom_y_position = UAGB_Helper::get_css_value( $y_position, $y_position_type );
+
 			$gradient = '';
 			if ( 'custom' === $size ) {
 				$size = $bg_custom_size . $bg_custom_size_type;
@@ -1572,7 +1832,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 							$position_value                    = $position['x'] * 100 . '% ' . $position['y'] * 100 . '%';
 							$gen_bg_css['background-position'] = $position_value;
 						} elseif ( 'custom' === $custom_position && isset( $x_position ) && isset( $y_position ) && isset( $x_position_type ) && isset( $y_position_type ) ) {
-							$position_value                    = $x_position . $x_position_type . ' ' . $y_position . $y_position_type;
+							$position_value                    = ( isset( $bg_obj['centralizedPosition'] ) && false === $bg_obj['centralizedPosition'] ) ? $custom_x_position . ' ' . $custom_y_position : 'calc(50% +  ' . $custom_x_position . ') calc(50% + ' . $custom_y_position . ')';
 							$gen_bg_css['background-position'] = $position_value;
 						}
 
@@ -1583,27 +1843,36 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 						if ( isset( $attachment ) ) {
 							$gen_bg_css['background-attachment'] = esc_attr( $attachment );
 						}
-						if ( 'color' === $overlay_type && '' !== $bg_img && '' !== $bg_image_color ) {
-							if ( ! empty( $css_for_pseudo ) ) {
-								$gen_bg_css['background-image']   = 'url(' . $bg_img . ');';
-								$gen_bg_overlay_css['background'] = $bg_image_color;
-								$gen_bg_overlay_css['opacity']    = $overlay_opacity;
-							} else {
-								$gen_bg_css['background-image'] = 'linear-gradient(to right, ' . $bg_image_color . ', ' . $bg_image_color . '), url(' . $bg_img . ');';
-							}
-						}
-						if ( 'gradient' === $overlay_type && '' !== $bg_img && '' !== $gradient ) {
-							if ( ! empty( $css_for_pseudo ) ) {
-								$gen_bg_css['background-image']         = 'url(' . $bg_img . ');';
+
+						// Handle overlays.
+						if ( 'gradient' === $overlay_type && '' !== $gradient ) {
+							if ( 'yes' === $css_for_overlay ) {
+								if ( '' !== $bg_img ) {
+									$gen_bg_css['background-image'] = 'url(' . $bg_img . ')';
+								}
 								$gen_bg_overlay_css['background-image'] = $gradient;
 								$gen_bg_overlay_css['opacity']          = $overlay_opacity;
 							} else {
-								$gen_bg_css['background-image'] = $gradient . ', url(' . $bg_img . ');';
+								$gen_bg_css['background-image'] = '' !== $bg_img ? $gradient . ', url(' . $bg_img . ')' : $gradient;
 							}
+						} elseif ( 'color' === $overlay_type && '' !== $bg_image_color ) {
+							if ( 'yes' === $css_for_overlay ) {
+								if ( '' !== $bg_img ) {
+									$gen_bg_css['background-image'] = 'url(' . $bg_img . ')';
+								}
+								$gen_bg_overlay_css['background'] = $bg_image_color;
+								$gen_bg_overlay_css['opacity']    = $overlay_opacity;
+							} else {
+								if ( '' !== $bg_img ) {
+									$gen_bg_css['background-image'] = 'linear-gradient(to right, ' . $bg_image_color . ', ' . $bg_image_color . '), url(' . $bg_img . ')';
+								} else {
+									$gen_bg_css['background'] = $bg_image_color;
+								}
+							}
+						} elseif ( '' !== $bg_img ) {
+							$gen_bg_css['background-image'] = 'url(' . $bg_img . ')';
 						}
-						if ( ( 'none' === $overlay_type || 'image' === $overlay_type ) && '' !== $bg_img ) {
-							$gen_bg_css['background-image'] = 'url(' . $bg_img . ');';
-						}
+						
 						$gen_bg_css['background-clip'] = 'padding-box';
 						break;
 
@@ -1661,10 +1930,11 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 				}
 				$gen_bg_overlay_css['background-clip'] = 'padding-box';
 				$gen_bg_overlay_css['opacity']         = $overlay_opacity;
-			};
+			}
 			
-			return 'yes' === $css_for_pseudo ? $gen_bg_overlay_css : $gen_bg_css;
+			return 'yes' === $css_for_overlay ? $gen_bg_overlay_css : $gen_bg_css;
 		}
+
 
 		/**
 		 * Border attribute generation Function.
@@ -1736,7 +2006,7 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 		 * Border attribute generation Function.
 		 *
 		 * @since 2.0.0
-		 * @param  array $prefix   Attribute Prefix.
+		 * @param  string $prefix   Attribute Prefix.
 		 * @return array
 		 */
 		public static function uag_generate_border_attribute( $prefix ) {
@@ -1902,7 +2172,8 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 		 * @return array              All default attributes for the specified block.
 		 */
 		private static function get_block_default_attributes( $block_name ) {
-			return require UAGB_DIR . 'includes/blocks/' . $block_name . '/attributes.php';
+			$assets_file = realpath( UAGB_DIR . 'includes/blocks/' . basename( $block_name ) . '/attributes.php' );
+			return ( is_string( $assets_file ) && file_exists( $assets_file ) ) ? require $assets_file : array();
 		}
 
 		/**
@@ -2130,6 +2401,74 @@ if ( ! class_exists( 'UAGB_Block_Helper' ) ) {
 			return (
 				$horizontal . ' ' . $vertical . ' ' . $blur . ( $spread ? " {$spread}" : '' ) . ' ' . ( $color ? $color : $alt_color ) . ( 'outset' === $position ? '' : " {$position}" )
 			);
+		}
+
+		/**
+		 * Generate the Grid CSS.
+		 *
+		 * @param array $grid_object  Array containing the necessary grid properties.
+		 * @return string  The generated grid CSS or an empty string on early return.
+		 *
+		 * @since 2.13.0
+		 */
+		public static function grid_css_creator( $grid_object ) {
+			$grid_css = '';
+			foreach ( $grid_object as $grid ) {
+				if ( $grid_css ) {
+					$grid_css = $grid_css . ' ';
+				}
+				$create_css = '';
+				if ( 'custom' === $grid['default'] && ( $grid['custom']['value'] || 0 === $grid['custom']['value'] ) ) {
+					$create_css = 'minmax( 1px, ' . $grid['custom']['value'] . $grid['custom']['unit'] . ')';
+				} elseif ( 'minmax' === $grid['default'] ) {
+					$create_css = 'minmax(' . $grid['min']['value'] . $grid['min']['unit'] . ', ' . $grid['max']['value'] . $grid['max']['unit'] . ')';
+				} elseif ( 'auto' === $grid['default'] ) {
+					$create_css = 'auto';
+				}
+
+				$grid_css .= $create_css . ' ';
+			}
+			return $grid_css;
+		}
+
+		/**
+		 * Generate the Grid CSS object according to the device type.
+		 *
+		 * @param array  $attr Array containing the necessary grid properties.
+		 * @param string $device_type Device type ex : Desktop, Tablet, Mobile.
+		 * @return array Array of the css object ex : array( 'grid-template-columns' => '1fr 1fr 1fr', 'grid-template-rows' => '1fr 1fr 1fr' )
+		 * 
+		 * @since 2.13.0
+		 */
+		public static function grid_css_object( $attr, $device_type = 'Desktop' ) {
+			$grid_css = array();
+			
+			// Check attribute is not empty and should be array.
+			if ( ! empty( $attr[ 'gridColumn' . $device_type ] ) && is_array( $attr[ 'gridColumn' . $device_type ] ) ) {
+				$grid_css['grid-template-columns'] = self::grid_css_creator( $attr[ 'gridColumn' . $device_type ] );
+			}
+		
+			if ( ! empty( $attr[ 'gridRow' . $device_type ] ) && is_array( $attr[ 'gridRow' . $device_type ] ) ) {
+				$grid_css['grid-template-rows'] = self::grid_css_creator( $attr[ 'gridRow' . $device_type ] );
+			}
+		
+			if ( ! empty( $attr[ 'gridAlignItems' . $device_type ] ) ) {
+				$grid_css['align-items'] = $attr[ 'gridAlignItems' . $device_type ];
+			}
+		
+			if ( ! empty( $attr[ 'gridJustifyItems' . $device_type ] ) ) {
+				$grid_css['justify-items'] = $attr[ 'gridJustifyItems' . $device_type ];
+			}
+		
+			if ( ! empty( $attr[ 'gridAlignContent' . $device_type ] ) ) {
+				$grid_css['align-content'] = $attr[ 'gridAlignContent' . $device_type ];
+			}
+		
+			if ( ! empty( $attr[ 'gridJustifyContent' . $device_type ] ) ) {
+				$grid_css['justify-content'] = $attr[ 'gridJustifyContent' . $device_type ];
+			}
+			
+			return $grid_css;
 		}
 	}
 }

@@ -23,7 +23,7 @@ class UABBAdvancedIconModule extends FLBuilderModule {
 				'name'            => __( 'Advanced Icons', 'uabb' ),
 				'description'     => __( 'Display a group of Image / Icons.', 'uabb' ),
 				'category'        => BB_Ultimate_Addon_Helper::module_cat( BB_Ultimate_Addon_Helper::$basic_modules ),
-				'group'           => UABB_CAT,
+				'group'           => defined( 'UABB_CAT' ) ? UABB_CAT : '',
 				'dir'             => BB_ULTIMATE_ADDON_DIR . 'modules/advanced-icon/',
 				'url'             => BB_ULTIMATE_ADDON_URL . 'modules/advanced-icon/',
 				'editor_export'   => false, // Defaults to true and can be omitted.
@@ -33,8 +33,6 @@ class UABBAdvancedIconModule extends FLBuilderModule {
 			)
 		);
 	}
-
-
 }
 
 /*
@@ -81,12 +79,12 @@ FLBuilder::register_module(
 							'width'   => '70px',
 						),
 						'size'             => array(
-							'type'        => 'unit',
-							'label'       => __( 'Icon Size', 'uabb' ),
-							'default' => '40',
-							'responsive'  => 'true',
-							'units'       => array( 'px' ),
-							'slider'      => array(
+							'type'       => 'unit',
+							'label'      => __( 'Icon Size', 'uabb' ),
+							'default'    => '40',
+							'responsive' => 'true',
+							'units'      => array( 'px' ),
+							'slider'     => array(
 								'px' => array(
 									'min'  => 0,
 									'max'  => 1000,
@@ -95,15 +93,15 @@ FLBuilder::register_module(
 							),
 						),
 						'spacing'          => array(
-							'type'        => 'unit',
-							'label'       => __( 'Spacing', 'uabb' ),
-							'default' => '10',
-							'maxlength'   => '2',
-							'size'        => '4',
-							'responsive'  => 'true',
-							'units'    => array( 'px' ),
-							'help'        => __( 'To manage the space between Icons use this option', 'uabb' ),
-							'slider'      => array(
+							'type'       => 'unit',
+							'label'      => __( 'Spacing', 'uabb' ),
+							'default'    => '10',
+							'maxlength'  => '2',
+							'size'       => '4',
+							'responsive' => 'true',
+							'units'      => array( 'px' ),
+							'help'       => __( 'To manage the space between Icons use this option', 'uabb' ),
+							'slider'     => array(
 								'px' => array(
 									'min'  => 0,
 									'max'  => 1000,
@@ -134,14 +132,14 @@ FLBuilder::register_module(
 							),
 						),
 						'bg_size'          => array(
-							'type'        => 'unit',
-							'label'       => __( 'Background Size', 'uabb' ),
-							'help'        => __( 'Spacing between Icon & Background edge', 'uabb' ),
-							'default' => '10',
-							'maxlength'   => '3',
-							'size'        => '6',
-							'units'       => array( 'px' ),
-							'slider'      => array(
+							'type'      => 'unit',
+							'label'     => __( 'Background Size', 'uabb' ),
+							'help'      => __( 'Spacing between Icon & Background edge', 'uabb' ),
+							'default'   => '10',
+							'maxlength' => '3',
+							'size'      => '6',
+							'units'     => array( 'px' ),
+							'slider'    => array(
 								'px' => array(
 									'min'  => 0,
 									'max'  => 1000,

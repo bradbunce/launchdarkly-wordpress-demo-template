@@ -63,9 +63,9 @@ if ( ! class_exists( 'UAGB_CF7_Styler' ) ) {
 
 			}
 
-			$enable_legacy_blocks = UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_legacy_blocks', ( 'yes' === get_option( 'uagb-old-user-less-than-2' ) ) ? 'yes' : 'no' );
+			$enable_legacy_blocks = UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_legacy_blocks' );
 
-			if ( 'yes' === get_option( 'uagb-old-user-less-than-2' ) || 'yes' === $enable_legacy_blocks ) {
+			if ( 'yes' === $enable_legacy_blocks ) {
 				register_block_type(
 					'uagb/cf7-styler',
 					array(
@@ -890,7 +890,7 @@ if ( ! class_exists( 'UAGB_CF7_Styler' ) ) {
 		 */
 		public function render_html( $attributes ) {
 
-			$form = $attributes['formId'];
+			$form = isset( $attributes['formId'] ) ? intval( $attributes['formId'] ) : 0;
 
 			$classes = array(
 				'uagb-cf7-styler__align-' . $attributes['align'],

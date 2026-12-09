@@ -225,7 +225,7 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				$string = 'toc_' . uniqid();
 			}
 
-			return strtolower( $string ); // Replaces multiple hyphens with single one.
+			return mb_strtolower( $string ); // Replaces multiple hyphens with single one.
 		}
 
 		/**
@@ -279,6 +279,9 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 			$page_url,
 			$attributes
 		) {
+			$enable_collapsible_list = isset( $attributes['enableCollapsableList'] ) ? (bool) $attributes['enableCollapsableList'] : false;
+			$nesting_level           = isset( $attributes['collapsibleListDepth'] ) ? intval( $attributes['collapsibleListDepth'] ) : 5;
+		
 			$toc           = '<ol class="uagb-toc__list">';
 			$last_level    = '';
 			$parent_level  = '';
@@ -292,9 +295,43 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				5 => 0,
 				6 => 0,
 			);
+		
+			if ( $enable_collapsible_list ) {
+				$has_children  = array_fill( 0, count( $nested_heading_list ), false );
+				$depth_mapping = array_fill( 0, count( $nested_heading_list ), 0 );
+		
+				// Calculate depth and children mapping.
+				$stack                = array();
+				$nested_heading_count = count( $nested_heading_list );
 
+				foreach ( $nested_heading_list as $anchor => $heading ) {
+					$level = $heading['heading']['level'];
+				
+					// Calculate depth.
+					$stack_count = count( $stack );
+					while ( ! empty( $stack ) && $stack[ $stack_count - 1 ]['level'] >= $level ) {
+						array_pop( $stack );
+						$stack_count = count( $stack );  // Update the stack count after popping an element.
+					}
+					$depth_mapping[ $anchor ] = $stack_count + 1;
+					$stack[]                  = array(
+						'level' => $level,
+						'index' => $anchor,
+					);
+				
+					// Check for children.
+					for ( $i = $anchor + 1; $i < $nested_heading_count; $i++ ) {
+						if ( $nested_heading_list[ $i ]['heading']['level'] > $level ) {
+							$has_children[ $anchor ] = true;
+							break;
+						} elseif ( $nested_heading_list[ $i ]['heading']['level'] <= $level ) {
+							break;
+						}
+					}
+				}               
+			}
+		
 			foreach ( $nested_heading_list as $anchor => $heading ) {
-
 				$level = $heading['heading']['level'];
 				$title = $heading['heading']['content'];
 				$id    = $heading['heading']['id'];
@@ -312,37 +349,39 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				}
 
 				if ( ! empty( $last_level ) ) {
-
 					if ( $level > $last_level ) {
-
 						$toc .= '<ul class="uagb-toc__list">';
 						$current_depth ++;
 						$depth_array[ $level ] = $current_depth;
-
 					} elseif ( $level === $last_level && $level !== $parent_level ) {
-
 						$toc                  .= '<li class="uagb-toc__list">';
 						$depth_array[ $level ] = $current_depth;
-
 					} elseif ( $level < $last_level ) {
-
 						$closing = absint( $current_depth - $depth_array[ $level ] );
 
 						if ( $level > $parent_level ) {
-
 							$toc          .= str_repeat( '</li></ul>', $closing );
 							$current_depth = absint( $current_depth - $closing );
-
 						} elseif ( $level === $parent_level ) {
-
 							$toc .= str_repeat( '</li></ul>', $closing );
 							$toc .= '</li>';
 						}
 					}
 				}
 
-				$toc .= sprintf( '<li class="uagb-toc__list"><a href="#%s" class="uagb-toc-link__trigger">%s</a>', esc_attr( $id ), esc_html( $title ) );
-
+				if ( $enable_collapsible_list ) {
+					$toc .= sprintf(
+						'<li class="uagb-toc__list %s">%s<a href="#%s" class="uagb-toc-link__trigger">%s</a>',
+						( $has_children[ $anchor ] && $depth_mapping[ $anchor ] <= $nesting_level ) ? 'uagb-toc__list--expandable' : '',
+						( $has_children[ $anchor ] && $depth_mapping[ $anchor ] <= $nesting_level ) ? '<span class="list-open" role="button" tabindex="0" aria-expanded="true"></span>' : '',
+						esc_attr( $id ),
+						esc_html( $title )
+					);
+				} else {
+					$toc .= sprintf( '<li class="uagb-toc__list"><a href="#%s" class="uagb-toc-link__trigger">%s</a>', esc_attr( $id ), esc_html( $title ) );
+				}
+				
+		
 				$last_level = $level;
 			}
 
@@ -404,11 +443,22 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 			foreach ( $blocks_array as $key => $block ) {
 
 				if ( 'core/block' === $blocks_array[ $key ]['blockName'] ) {
-					if ( $blocks_array[ $key ]['attrs'] ) {
-						$reusable_block   = get_post( $blocks_array[ $key ]['attrs']['ref'] );
-						$reusable_heading = $this->table_of_contents_get_headings_from_content( $reusable_block->post_content );
-						if ( isset( $reusable_heading[0] ) ) {
-							$final_reusable_array = array_merge( $final_reusable_array, $reusable_heading );
+					if ( ! empty( $blocks_array[ $key ]['attrs']['ref'] ) ) {
+						$reusable_block = get_post( $blocks_array[ $key ]['attrs']['ref'] );
+						// Only read headings from a reusable block that exists, is published and is not
+						// password protected, so content from non-public reusable blocks is never pulled
+						// into the table of contents.
+						if ( $reusable_block instanceof WP_Post && 'publish' === $reusable_block->post_status && ! post_password_required( $reusable_block ) ) {
+							$reusable_content = $reusable_block->post_content;
+							// Strip Display-Condition-hidden blocks from the reusable block too, so a
+							// hidden heading inside a referenced block is not pulled into the TOC.
+							if ( class_exists( 'UAGB_Init_Blocks' ) ) {
+								$reusable_content = UAGB_Init_Blocks::get_instance()->remove_hidden_blocks( $reusable_content );
+							}
+							$reusable_heading = $this->table_of_contents_get_headings_from_content( $reusable_content );
+							if ( isset( $reusable_heading[0] ) ) {
+								$final_reusable_array = array_merge( $final_reusable_array, $reusable_heading );
+							}
 						}
 					}
 				} else {
@@ -438,16 +488,37 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 
 			global $post;
 			$result = array();
-			if ( ! isset( $post->ID ) ) {
+			if ( ! $post instanceof WP_Post ) {
 				return '';
 			}
 
-			$uagb_toc_options         = get_post_meta( $post->ID, '_uagb_toc_options', true );
+			// Do not expose the headings of a password-protected post until the visitor has entered
+			// the password. Headings are otherwise read from the cached _uagb_toc_options meta and
+			// from the raw post content / current template, leaking the protected post's heading text
+			// to unauthenticated visitors. post_password_required() returns false once the correct
+			// password cookie is set, so the table of contents renders normally after the post is
+			// unlocked.
+			if ( post_password_required( $post ) ) {
+				return '';
+			}
+
+			global $_wp_current_template_content;
+
+			// Display Conditions (User State / Role / Browser / OS / Day) are evaluated per visitor,
+			// so headings behind them must never be served from the shared _uagb_toc_options cache -
+			// whichever visitor renders first would otherwise fix the cached headings for everyone.
+			// When the post content or the current template carries Display Conditions, bypass the
+			// cache and rebuild from content with the hidden blocks stripped on every request.
+			$has_display_conditions = ( false !== strpos( (string) $post->post_content, 'UAGDisplayConditions' ) )
+				|| ( ! empty( $_wp_current_template_content ) && false !== strpos( (string) $_wp_current_template_content, 'UAGDisplayConditions' ) );
+
+			$uagb_toc_options         = $has_display_conditions ? array() : get_post_meta( $post->ID, '_uagb_toc_options', true );
 			$uagb_toc_version         = ! empty( $uagb_toc_options['_uagb_toc_version'] ) ? $uagb_toc_options['_uagb_toc_version'] : '';
 			$uagb_toc_heading_content = ! empty( $uagb_toc_options['_uagb_toc_headings'] ) ? $uagb_toc_options['_uagb_toc_headings'] : '';
+			$enable_collapsible_list  = isset( $attributes['enableCollapsableList'] ) ? (bool) $attributes['enableCollapsableList'] : false;
+			$initialCollapse          = isset( $attributes['initialCollapse'] ) ? (bool) $attributes['initialCollapse'] : false;
 
 			if ( empty( $uagb_toc_heading_content ) || UAGB_ASSET_VER !== $uagb_toc_version ) {
-				global $_wp_current_template_content;
 				$custom_post  = get_post( $post->ID );
 				$post_content = '';
 				if ( $custom_post instanceof WP_Post ) {
@@ -459,18 +530,28 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				} else {
 					$content = $post_content;
 				}
+
+				// Strip Display-Condition-hidden blocks before extracting headings, so a hidden
+				// container's (or a hidden core heading's) text is not disclosed to visitors who fail
+				// the conditions. Mirrors the render_block enforcement via the shared helper.
+				if ( class_exists( 'UAGB_Init_Blocks' ) ) {
+					$content = UAGB_Init_Blocks::get_instance()->remove_hidden_blocks( $content );
+				}
+
 				$uagb_toc_heading_content          = $this->table_of_contents_get_headings_from_content( $content );
 				$blocks                            = parse_blocks( $content );
 				$uagb_toc_reusable_heading_content = $this->toc_recursive_reusable_heading( $blocks );
 				$uagb_toc_heading_content          = array_merge( $uagb_toc_heading_content, $uagb_toc_reusable_heading_content );
 
-				$meta_array = array(
-					'_uagb_toc_version'  => UAGB_ASSET_VER,
-					'_uagb_toc_headings' => $uagb_toc_heading_content,
-				);
+				// Only persist to the shared cache when the result is identical for every visitor.
+				if ( ! $has_display_conditions ) {
+					$meta_array = array(
+						'_uagb_toc_version'  => UAGB_ASSET_VER,
+						'_uagb_toc_headings' => $uagb_toc_heading_content,
+					);
 
-				update_post_meta( $post->ID, '_uagb_toc_options', $meta_array );
-
+					update_post_meta( $post->ID, '_uagb_toc_options', $meta_array );
+				}
 			}
 
 			$uagb_toc_heading_content = $this->filter_headings_by_mapping_headers( $uagb_toc_heading_content, $attributes['mappingHeaders'] );
@@ -479,6 +560,7 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				return $value;
 			};
 
+			$has_content   = ( $uagb_toc_heading_content && count( $uagb_toc_heading_content ) > 0 && count( array_filter( $attributes['mappingHeaders'], $mapping_header_func ) ) > 0 );
 			$desktop_class = '';
 			$tab_class     = '';
 			$mob_class     = '';
@@ -515,8 +597,16 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 					array_push( $zindex_wrap, $zindex_mobile );
 				}
 			}
-
-			$wrap = array(
+			$allowed_span_attr = array(
+				'span' => array(
+					'class'         => true,
+					'role'          => true,
+					'tabindex'      => true,
+					'aria-expanded' => true,
+				),
+			);
+			$allowed_span_attr = array_merge( wp_kses_allowed_html( 'post' ), $allowed_span_attr );
+			$wrap              = array(
 				'wp-block-uagb-table-of-contents',
 				'uagb-toc__align-' . $attributes['align'],
 				'uagb-toc__columns-' . $attributes['tColumnsDesktop'],
@@ -527,6 +617,7 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 				$tab_class,
 				$mob_class,
 				$zindex_extention_enabled ? 'uag-blocks-common-selector' : '',
+				( ( true === $attributes['enableCollapsableList'] ) ? 'uagb-toc__collapse--list' : '' ),
 			);
 
 			ob_start();
@@ -554,15 +645,21 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 							<?php
 						}
 						?>
-					<?php if ( $uagb_toc_heading_content && count( $uagb_toc_heading_content ) > 0 && count( array_filter( $attributes['mappingHeaders'], $mapping_header_func ) ) > 0 ) { ?>
-					<div class="uagb-toc__list-wrap">
 						<?php
-							echo wp_kses_post(
+						if ( $has_content && $enable_collapsible_list && ! $initialCollapse && ! is_customize_preview() ) {
+							echo '<div class="uagb-toc__loader"></div>';
+						}
+						?>
+					<?php if ( $uagb_toc_heading_content && count( $uagb_toc_heading_content ) > 0 && count( array_filter( $attributes['mappingHeaders'], $mapping_header_func ) ) > 0 ) { ?>
+					<div class="uagb-toc__list-wrap <?php echo $enable_collapsible_list && $has_content && ! is_customize_preview() ? 'uagb-toc__list-hidden' : ''; ?>">
+						<?php
+							echo wp_kses(
 								$this->table_of_contents_render_list(
 									$this->table_of_contents_linear_to_nested_heading_list( $uagb_toc_heading_content ),
 									get_permalink( $post->ID ),
 									$attributes
-								)
+								),
+								$allowed_span_attr
 							);
 						?>
 					</div>
@@ -974,6 +1071,18 @@ if ( ! class_exists( 'UAGB_Table_Of_Content' ) ) {
 									'overallAlign'         => array(
 										'type'    => 'string',
 										'default' => 'left',
+									),
+									'collapsibleListDepth' => array(
+										'type'    => 'number',
+										'default' => 5,
+									),
+									'enableCollapsableList' => array(
+										'type'    => 'boolean',
+										'default' => false,
+									),
+									'initiallyCollapseList' => array(
+										'type'    => 'boolean',
+										'default' => false,
 									),
 								)
 							),

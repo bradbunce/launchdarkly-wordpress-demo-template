@@ -15,6 +15,7 @@ final class FLBuilderCompatibility {
 		add_action( 'fl_builder_photo_cropped', array( __CLASS__, 'tinypng_support' ), 10, 2 );
 		add_action( 'plugins_loaded', array( __CLASS__, 'wc_memberships_support' ), 11 );
 		add_action( 'plugins_loaded', array( __CLASS__, 'admin_ssl_upload_fix' ), 11 );
+		add_action( 'plugins_loaded', __CLASS__ . '::custom_attributes' );
 		add_action( 'plugins_loaded', __CLASS__ . '::popup_builder' );
 		add_action( 'added_post_meta', array( __CLASS__, 'template_meta_add' ), 10, 4 );
 		add_action( 'fl_builder_insert_layout_render', array( __CLASS__, 'insert_layout_render_search' ), 10, 3 );
@@ -35,6 +36,7 @@ final class FLBuilderCompatibility {
 		add_action( 'template_redirect', array( __CLASS__, 'fix_klaviyo_themer_layout' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'aggiungi_script_instafeed_owl' ), 1000 );
 		add_action( 'template_redirect', array( __CLASS__, 'fix_happyfoxchat' ) );
+		add_action( 'after_setup_theme', array( __CLASS__, 'fix_adminbar' ) );
 		add_action( 'tribe_events_pro_widget_render', array( __CLASS__, 'tribe_events_pro_widget_render_fix' ), 10, 3 );
 		add_action( 'wp_footer', array( __CLASS__, 'fix_woo_short_description_footer' ) );
 		add_action( 'save_post', array( __CLASS__, 'fix_seopress' ), 9 );
@@ -48,9 +50,10 @@ final class FLBuilderCompatibility {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'ee_remove_stylesheet' ), 99999 );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_woocommerce_products_filter' ), 12 );
 		add_action( 'pre_get_posts', array( __CLASS__, 'fix_woo_archive_loop' ), 99 );
+		add_action( 'pre_get_posts', array( __CLASS__, 'use_tribe_events_per_page' ) );
 		add_action( 'fl_builder_menu_module_before_render', array( __CLASS__, 'fix_menu_module_before_render' ) );
 		add_action( 'fl_builder_menu_module_after_render', array( __CLASS__, 'fix_menu_module_after_render' ) );
-		add_action( 'wp_before_admin_bar_render', array( __CLASS__, 'fix_dulicate_page' ), 11 );
+		add_action( 'wp_before_admin_bar_render', array( __CLASS__, 'fix_duplicate_page' ), 11 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'fix_3cx_live_chat' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'fix_rest_content' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_signify_theme_media' ), 11 );
@@ -58,6 +61,21 @@ final class FLBuilderCompatibility {
 		add_action( 'wp_print_scripts', array( __CLASS__, 'convert_box_bb' ), 20 );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'yith_woocommerce_affiliates' ), 20 );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_jquery_dialog' ) );
+		add_action( 'wp_head', array( __CLASS__, 'fix_bugherd' ), 9 );
+		add_action( 'wp_tiny_mce_init', array( __CLASS__, 'fix_gf_tinymce' ), 9 );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'remove_tour_fix' ) );
+		add_action( 'fl_before_sortable_enqueue', array( __CLASS__, 'fix_classicpress_v2' ) );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_restaurant_woocommerce' ), 20 );
+		add_action( 'um_profile_header', array( __CLASS__, 'um_prevent_shortcode_parse' ) );
+		add_action( 'um_after_header_meta', array( __CLASS__, 'um_restore_shortcode_parse' ) );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_wpd_plugins' ), 11 );
+		add_action( 'wp_head', array( __CLASS__, 'fix_cookiebot' ), -9999 );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_espresso_decaf' ), 3 );
+		// Must run after the theme registers its filters but before
+		// FLBuilderAJAX::run (`wp` at 10) renders and dies. init() runs at
+		// plugin load, before themes load, so priority 1 would be too early.
+		add_action( 'wp', array( __CLASS__, 'fix_themefy_lazy' ), 5 );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'fix_horizontal_slider_scroll' ), 100 );
 
 		// Filters
 		add_filter( 'fl_builder_is_post_editable', array( __CLASS__, 'bp_pages_support' ), 11, 2 );
@@ -70,12 +88,10 @@ final class FLBuilderCompatibility {
 		add_filter( 'avf_enqueue_wp_mediaelement', array( __CLASS__, 'not_load_mediaelement' ), 10, 2 );
 		add_filter( 'phpcompat_whitelist', array( __CLASS__, 'bb_compat_fix' ) );
 		add_filter( 'fl_builder_editor_content', array( __CLASS__, 'theme_post_content_fix' ) );
-		add_filter( 'fl_builder_admin_settings_post_types', array( __CLASS__, 'admin_settings_post_types_popup' ) );
 		add_filter( 'woocommerce_product_get_short_description', array( __CLASS__, 'fix_woo_short_description' ) );
 		add_filter( 'enlighter_startup', array( __CLASS__, 'enlighter_frontend_editing' ) );
 		add_filter( 'option_sumome_site_id', array( __CLASS__, 'fix_sumo' ) );
 		add_filter( 'fl_builder_admin_edit_sort_blocklist', array( __CLASS__, 'admin_edit_sort_blocklist_edd' ) );
-		add_filter( 'option_cookiebot-nooutput', array( __CLASS__, 'fix_cookiebot' ) );
 		add_filter( 'fl_select2_enabled', array( __CLASS__, 'fix_memberium' ) );
 		add_filter( 'option_wp-smush-lazy_load', array( __CLASS__, 'fix_smush' ) );
 		add_filter( 'fl_row_bg_video_wrapper_class', array( __CLASS__, 'fix_twenty_twenty_video' ) );
@@ -94,11 +110,35 @@ final class FLBuilderCompatibility {
 		add_filter( 'woocommerce_tab_manager_tab_panel_content', array( __CLASS__, 'fix_woo_tab_manager_missing_content' ), 10, 3 );
 		add_filter( 'fl_builder_loop_query_args', array( __CLASS__, 'hide_tribe_child_recurring_events_custom_query' ) );
 		add_filter( 'fl_builder_render_assets_inline', array( __CLASS__, 'fix_ultimate_dashboard_pro' ), 1001 );
+		add_filter( 'fl_builder_render_assets_inline', array( __CLASS__, 'fix_toolset_views_background' ) );
 		add_filter( 'the_content', __CLASS__ . '::render_tribe_event_template', 11 );
 		add_filter( 'fl_builder_loop_query', array( __CLASS__, 'fix_tribe_events_pagination' ), 20, 2 );
 		add_filter( 'option_iubenda_cookie_law_solution', array( __CLASS__, 'fix_iubenda' ) );
+		add_filter( 'fl_builder_is_post_editable', array( __CLASS__, 'fix_theme_my_login' ) );
+		add_filter( 'fl_is_tour_enabled', array( __CLASS__, 'fix_classicpress_v2_ad_js' ) );
+		add_filter( 'attachment_fields_to_edit', array( __CLASS__, 'attachment_fields_to_edit' ), 10, 2 );
+		add_filter( 'wpforms_forms_anti_spam_v3_is_honeypot_enabled', array( __CLASS__, 'wp_forms_spam_field' ), 10, 2 );
 	}
 
+	/**
+	 * Informs the admin if the bb-custom-attributes community plugin is present.
+	 * @since 2.11
+	 */
+	public static function custom_attributes() {
+		if ( is_plugin_active( 'bb-custom-attributes/bb-custom-attributes.php' ) ) {
+			if ( ! class_exists( 'FLBuilderAdminNotices' ) ) {
+				require_once FL_BUILDER_DIR . 'classes/class-fl-builder-admin-notices.php';
+			}
+			$args = array(
+				'content' => __( 'We have detected that you have the BB Custom Attributes plugin active. This plugin adds features that are now in Beaver Builder.', 'fl-builder' ),
+				'id'      => 'custom-attributes',
+				'class'   => 'notice-info',
+				'delay'   => false,
+				'only'    => false,
+			);
+			FLBuilderAdminNotices::register_notice( $args );
+		}
+	}
 	/**
 	 * @since 2.4
 	 */
@@ -151,11 +191,10 @@ final class FLBuilderCompatibility {
 	 * Fix cookiebot plugin
 	 * @since 2.2.6
 	 */
-	public static function fix_cookiebot( $arg ) {
+	public static function fix_cookiebot() {
 		if ( isset( $_GET['fl_builder'] ) ) {
-			return true;
+			define( 'COOKIEBOT_DISABLE_ON_PAGE', true );
 		}
-		return $arg;
 	}
 
 	/**
@@ -386,17 +425,6 @@ final class FLBuilderCompatibility {
 	}
 
 	/**
-	 * Remove Popup-Maker post-type from admin settings post-types.
-	 * @since 2.1.7
-	 */
-	public static function admin_settings_post_types_popup( $types ) {
-		if ( class_exists( 'Popup_Maker' ) && isset( $types['popup'] ) ) {
-			unset( $types['popup'] );
-		}
-		return $types;
-	}
-
-	/**
 	 * Remove wpbb post:content from post_content as it causes inception.
 	 * @since 2.1.7
 	 */
@@ -440,7 +468,7 @@ final class FLBuilderCompatibility {
 	public static function fix_protector_gold() {
 		if ( FLBuilderModel::is_builder_active() && class_exists( 'Prevent_Direct_Access_Gold' ) && ! function_exists( 'get_current_screen' ) ) {
 			function get_current_screen() {
-				$args         = new StdClass;
+				$args         = new StdClass();
 				$args->id     = 'Beaver';
 				$args->action = 'Builder';
 				return $args;
@@ -536,7 +564,7 @@ final class FLBuilderCompatibility {
 	public static function wc_memberships_support() {
 
 		if ( function_exists( 'wc_memberships_is_post_content_restricted' ) ) {
-			add_filter( 'fl_builder_do_render_content', function( $do_render, $post_id ) {
+			add_filter( 'fl_builder_do_render_content', function ( $do_render, $post_id ) {
 				if ( wc_memberships_is_post_content_restricted() ) {
 					// check if user has access to restricted content
 					if ( ! current_user_can( 'wc_memberships_view_restricted_post_content', $post_id ) ) {
@@ -623,6 +651,10 @@ final class FLBuilderCompatibility {
 	 * @since 1.10.7
 	 */
 	public static function render_module_content_filter( $contents, $module ) {
+		if ( 'box' === $module->slug ) {
+			return $contents;
+		}
+
 		$postdata = FLBuilderModel::get_post_data();
 		if ( isset( $_GET['safemode'] ) && FLBuilderModel::is_builder_active() || ( isset( $postdata['safemode'] ) && 'true' === $postdata['safemode'] ) ) {
 			return sprintf( '<h3>[%1$s] %2$s %3$s</h3>', __( 'SAFEMODE', 'fl-builder' ), $module->name, __( 'module', 'fl-builder' ) );
@@ -1020,6 +1052,22 @@ final class FLBuilderCompatibility {
 		}
 	}
 
+	/**
+	 * Use Events per Page value from the TEC Settings on the archive page.
+	 *
+	 * @since 2.9
+	 */
+	public static function use_tribe_events_per_page( $query ) {
+		if ( ! class_exists( 'Tribe__Events__Query' ) || ! class_exists( 'FLThemeBuilder' ) || is_admin() ) {
+			return;
+		}
+
+		if ( ( $query->is_main_query() && is_post_type_archive( 'tribe_events' ) ) || ( 'fl-theme-layout' === get_post_type() && ! isset( $_GET['fl_builder'] ) ) ) {
+			$events_per_page = (int) tribe_get_option( 'postsPerPage', 10 );
+			$query->set( 'posts_per_page', $events_per_page );
+		}
+	}
+
 	public static function render_tribe_event_template( $content ) {
 
 		if ( ! class_exists( 'Tribe__Events__Main' ) ) {
@@ -1124,12 +1172,24 @@ final class FLBuilderCompatibility {
 	 * Disable duplicate page plugin link in adminbar for BB layouts
 	 * @since 2.5
 	 */
-	public static function fix_dulicate_page() {
+	public static function fix_duplicate_page() {
 		global $wp_admin_bar, $post;
 		if ( ! is_admin() && $post instanceof WP_Post && get_post_meta( $post->ID, '_fl_builder_enabled', true ) ) {
 			$wp_admin_bar->remove_node( 'duplicate_this' );
 		}
 	}
+
+	/**
+	 * Backwards-compat alias for the misspelled method name.
+	 *
+	 * @deprecated 2.11 Use FLBuilderCompatibility::fix_duplicate_page()
+	 * @return void
+	 */
+	public static function fix_dulicate_page() {
+		_deprecated_function( __METHOD__, '2.11', 'FLBuilderCompatibility::fix_duplicate_page()' );
+		self::fix_duplicate_page();
+	}
+
 	/**
 	 * Disable duplicate page plugin link in admin pages list for BB layouts
 	 * @since 2.5
@@ -1255,6 +1315,21 @@ final class FLBuilderCompatibility {
 	}
 
 	/**
+	 * Fixes background image on toolset content template
+	 * Render inline when using toolset view.
+	 * @since 2.8.6
+	 */
+	public static function fix_toolset_views_background( $enabled ) {
+
+		if ( function_exists( 'has_wpv_content_template' ) ) {
+			if ( has_wpv_content_template( get_the_ID() ) > 0 ) {
+				return true;
+			}
+		}
+		return $enabled;
+	}
+
+	/**
 	 * @since 2.5.5
 	 */
 	public static function convert_box_bb() {
@@ -1283,7 +1358,7 @@ final class FLBuilderCompatibility {
 			return $query;
 		}
 
-		if ( empty( $settings->data_source ) || $query->post_count < 1 ) {
+		if ( empty( $settings->data_source ) || ! isset( $query->post_count ) || $query->post_count < 1 ) {
 			return $query;
 		}
 
@@ -1315,6 +1390,180 @@ final class FLBuilderCompatibility {
 	public static function fix_jquery_dialog() {
 		if ( class_exists( 'FLBuilderModel' ) && FLBuilderUIIFrame::is_ui_request() ) {
 			wp_deregister_style( 'wp-jquery-ui-dialog' );
+		}
+	}
+
+	/**
+	 * Fix Bugherd (2870)
+	 */
+	public static function fix_bugherd() {
+		if ( class_exists( 'FLBuilderModel' ) && FLBuilderUIIFrame::is_ui_request() ) {
+			remove_action( 'wp_head', 'bugherd_do_the_frontend_script' );
+		}
+	}
+
+	/** Fix admin bar styles in WP 6.4
+	 * @since 2.8
+	 */
+	public static function fix_adminbar() {
+		if ( isset( $_REQUEST['fl_builder'] ) ) {
+			add_theme_support( 'admin-bar', array( 'callback' => '__return_false' ) );
+		}
+	}
+
+	public static function fix_theme_my_login( $edit ) {
+		global $wp_the_query;
+		if ( isset( $wp_the_query->post ) && is_object( $wp_the_query->post ) ) {
+			$post = $wp_the_query->post;
+			if ( 0 === $post->ID && strstr( $post->post_content, '[theme-my-login' ) ) {
+				return false;
+			}
+		}
+		return $edit;
+	}
+
+	public static function fix_gf_tinymce() {
+		if ( isset( $_REQUEST['fl_builder'] ) ) {
+			remove_action( 'wp_tiny_mce_init', array( 'GF_Field_Textarea', 'start_wp_tiny_mce_init_buffer' ) );
+		}
+	}
+
+	public static function remove_tour_fix() {
+		if ( ! FLBuilder::is_tour_enabled() ) {
+			remove_filter( 'fl_theme_framework_enqueue', array( 'FLLayout', 'fl_theme_framework_enqueue' ) );
+		}
+	}
+
+	public static function fix_classicpress_v2() {
+		if ( ! function_exists( 'classicpress_version' ) ) {
+			return false;
+		}
+		global $wp_scripts;
+		$deps = $wp_scripts->registered['media-views']->deps;
+		foreach ( $deps as $key => $dep ) {
+			if ( 'sortable-js' === $dep ) {
+				unset( $deps[ $key ] );
+				$deps[ $key ] = 'jquery-ui-sortable';
+				ksort( $deps );
+				$wp_scripts->registered['media-views']->deps = $deps;
+				break;
+			}
+		}
+	}
+
+	public static function fix_classicpress_v2_ad_js( $enabled ) {
+		return function_exists( 'classicpress_version' ) ? false : $enabled;
+	}
+
+	public static function fix_restaurant_woocommerce() {
+
+		if ( ! class_exists( 'rms_resaurant_main' ) ) {
+			return false;
+		}
+
+		wp_dequeue_script( 'rms_jquery_ui_datepicker_script' );
+	}
+
+	/* Ultimate Member: Prevent Shortcode Parse */
+	public static function um_prevent_shortcode_parse() {
+		if ( ! class_exists( 'FLBuilder' ) ) {
+			return;
+		}
+		remove_filter( 'the_content', 'do_shortcode', 11 );
+	}
+
+	/* Ultimate Member: Restore Shortcode Parse */
+	public static function um_restore_shortcode_parse() {
+		add_filter( 'the_content', 'do_shortcode', 11 );
+	}
+
+	/**
+	 * Dequeue wpd plugins js
+	 * @since 2.9.1
+	 */
+	public static function fix_wpd_plugins() {
+		if ( isset( $_GET['fl_builder'] ) ) {
+			wp_dequeue_script( 'wpd-value-slider' );
+			wp_dequeue_script( 'wpd-bb-popups-uabb-page-builder' );
+			wp_dequeue_script( 'wpd-bb-popups-powerpack-page-builder' );
+			wp_dequeue_script( 'wpd-module-animation-speed' );
+			wp_dequeue_script( 'wpd-google-places-autocomplete' );
+		}
+	}
+
+	/**
+	 * @since 2.9.1
+	 */
+	public static function attachment_fields_to_edit( $form_fields, $post = null ) {
+		if ( ! function_exists( 'get_current_screen' && class_exists( 'Media_Library_Organizer' ) ) ) {
+			include_once ABSPATH . 'wp-admin/includes/template.php';
+			include_once ABSPATH . 'wp-admin/includes/screen.php';
+		}
+		return $form_fields;
+	}
+
+	/**
+	 * @since 2.10.1
+	 */
+	public static function wp_forms_spam_field( $enabled ) {
+		if ( isset( $_GET['fl_builder'] ) ) {
+			return false;
+		}
+		return $enabled;
+	}
+
+	/**
+	 * @since 2.10.1
+	 * Fixes issue 4925
+	 */
+	public static function fix_espresso_decaf() {
+		if ( defined( 'EVENT_ESPRESSO_MAIN_FILE' ) && isset( $_GET['fl_builder'] ) ) {
+			wp_dequeue_script( 'jquery-validate' );
+			$js_url = FLBuilder::plugin_url() . 'js/';
+			wp_enqueue_script( 'jquery-validate', $js_url . 'libs/jquery.validate.min.js', array( 'jquery' ), FL_BUILDER_VERSION );
+		}
+	}
+
+	/**
+	 * Fixes issues 4712 and 3972.
+	 *
+	 * Themify breaks the video module in two separate ways. Its
+	 * wp_*_shortcode_library filters replace core's video markup with a lazy
+	 * placeholder, which leaves the module's Select button dead (4712). It
+	 * also rewrites the finished page through an output buffer, wrapping
+	 * every <video> in a .tf_lazy placeholder, moving poster to data-poster
+	 * and forcing preload="none". That placeholder is only revealed by
+	 * Themify's own lazy script, which never runs inside the builder iframe,
+	 * so the module previews as an empty 0-height box (3972). Themify uses
+	 * themify_enable_lazyload in its own plugin-compat shims.
+	 *
+	 * Themify registers its filters on `wp`, and FLBuilderAJAX::run() is on
+	 * `wp` at 10 where it renders and then dies, so this has to run between
+	 * the two or it never fires on builder AJAX requests (see init()).
+	 *
+	 * @since 2.10
+	 */
+	public static function fix_themefy_lazy() {
+		if ( isset( $_GET['fl_builder'] ) ) {
+			remove_filter( 'wp_audio_shortcode_library', array( 'Themify_Enqueue_Assets', 'media_shortcode_library' ), 100, 1 );
+			remove_filter( 'wp_video_shortcode_library', array( 'Themify_Enqueue_Assets', 'media_shortcode_library' ), 10, 1 );
+			add_filter( 'themify_enable_lazyload', '__return_false' );
+		}
+	}
+
+	/**
+	 * Fixes issue 5404.
+	 *
+	 * The "Horizontal Slider with Scroll" plugin loads libs.js on the front end,
+	 * which conflicts with our color picker and stops its fields from rendering.
+	 * The script isn't needed inside the builder, so dequeue it there. The
+	 * plugin enqueues at priority 99, so this must run after that (see init()).
+	 *
+	 * @since 2.11
+	 */
+	public static function fix_horizontal_slider_scroll() {
+		if ( defined( 'HSS_NAME' ) && isset( $_GET['fl_builder'] ) ) {
+			wp_dequeue_script( HSS_NAME . 'libs' );
 		}
 	}
 }

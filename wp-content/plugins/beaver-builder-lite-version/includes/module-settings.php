@@ -5,7 +5,7 @@ $global_settings = FLBuilderModel::get_global_settings();
 FLBuilder::register_settings_form('module_advanced', array(
 	'title'    => __( 'Advanced', 'fl-builder' ),
 	'sections' => array(
-		'margins'       => array(
+		'margins'           => array(
 			'title'  => __( 'Spacing', 'fl-builder' ),
 			'fields' => array(
 				'margin' => array(
@@ -43,24 +43,14 @@ FLBuilder::register_settings_form('module_advanced', array(
 				),
 			),
 		),
-		'visibility'    => array(
+		'visibility'        => array(
 			'title'  => __( 'Visibility', 'fl-builder' ),
 			'fields' => array(
 				'responsive_display'         => array(
 					'type'         => 'button-group',
 					'label'        => __( 'Breakpoint', 'fl-builder' ),
-					'options'      => array(
-						'desktop' => '<i class="dashicons dashicons-desktop"></i>',
-						'large'   => '<i class="dashicons dashicons-laptop"></i>',
-						'medium'  => '<i class="dashicons dashicons-tablet"></i>',
-						'mobile'  => '<i class="dashicons dashicons-smartphone"></i>',
-					),
-					'tooltip'      => array(
-						'desktop' => __( 'Extra Large', 'fl-builder' ),
-						'large'   => __( 'Large', 'fl-builder' ),
-						'medium'  => __( 'Medium', 'fl-builder' ),
-						'mobile'  => __( 'Mobile', 'fl-builder' ),
-					),
+					'options'      => FLBuilderModel::get_node_breakpoint_options(),
+					'tooltip'      => FLBuilderModel::get_node_breakpoint_tooltips(),
 					'default'      => 'desktop,large,medium,mobile',
 					'multi-select' => array(
 						'min' => 1,
@@ -83,9 +73,6 @@ FLBuilder::register_settings_form('module_advanced', array(
 							'fields' => array( 'visibility_user_capability' ),
 						),
 					),
-					'preview' => array(
-						'type' => 'none',
-					),
 				),
 				'visibility_user_capability' => array(
 					'type'        => 'text',
@@ -98,7 +85,7 @@ FLBuilder::register_settings_form('module_advanced', array(
 				),
 			),
 		),
-		'animation'     => array(
+		'animation'         => array(
 			'title'  => __( 'Animation', 'fl-builder' ),
 			'fields' => array(
 				'animation' => array(
@@ -111,18 +98,19 @@ FLBuilder::register_settings_form('module_advanced', array(
 				),
 			),
 		),
-		'css_selectors' => array(
+		'css_selectors'     => array(
 			'title'  => __( 'HTML Element', 'fl-builder' ),
 			'fields' => array(
 				'container_element' => array(
-					'type'    => 'select',
-					'label'   => __( 'Container Element', 'fl-builder' ),
-					'default' => 'div',
+					'type'     => 'select',
+					'label'    => __( 'Container Element', 'fl-builder' ),
+					'default'  => 'div',
+					'sanitize' => array( 'FLBuilderUtils::esc_container_element', 'div' ),
 					/**
 					 * Filter to add/remove container types.
 					 * @see fl_builder_node_container_element_options
 					 */
-					'options' => apply_filters( 'fl_builder_node_container_element_options', array(
+					'options'  => apply_filters( 'fl_builder_node_container_element_options', array(
 						'div'     => '&lt;div&gt;',
 						'section' => '&lt;section&gt;',
 						'article' => '&lt;article&gt;',
@@ -131,8 +119,8 @@ FLBuilder::register_settings_form('module_advanced', array(
 						'header'  => '&lt;header&gt;',
 						'footer'  => '&lt;footer&gt;',
 					) ),
-					'help'    => __( 'Optional. Choose an appropriate HTML5 content sectioning element to use for this module to improve accessibility and machine-readability.', 'fl-builder' ),
-					'preview' => array(
+					'help'     => __( 'Optional. Choose an appropriate HTML5 content sectioning element to use for this module to improve accessibility and machine-readability.', 'fl-builder' ),
+					'preview'  => array(
 						'type' => 'none',
 					),
 				),
@@ -163,7 +151,20 @@ FLBuilder::register_settings_form('module_advanced', array(
 				),
 			),
 		),
-		'export_import' => array(
+		'custom_attributes' => array(
+			'title'  => __( 'Custom Attributes', 'fl-builder' ),
+			'fields' => array(
+				'custom_attributes' => array(
+					'type'         => 'form',
+					'label'        => __( 'Attribute', 'fl-builder' ),
+					'form'         => 'custom_attributes',
+					'help'         => __( 'Adds custom attributes to the module', 'fl-builder' ),
+					'preview_text' => 'key',
+					'multiple'     => true,
+				),
+			),
+		),
+		'export_import'     => array(
 			'title'     => __( 'Export/Import', 'fl-builder' ),
 			'collapsed' => true,
 			'fields'    => array(
@@ -171,15 +172,56 @@ FLBuilder::register_settings_form('module_advanced', array(
 					'type'    => 'raw',
 					'label'   => __( 'Export', 'fl-builder' ),
 					'preview' => 'none',
-					'content' => '<button style="margin-right:10px" class="fl-builder-button fl-builder-button-small module-export-all" title="Copy Settings">Copy Settings</button><button class="fl-builder-button fl-builder-button-small module-export-style" title="Copy Styles">Copy Styles</button>',
+					'content' => '<button style="margin-right:10px" class="fl-builder-button fl-builder-button-small module-export-all" title="' . esc_attr__( 'Copy Settings', 'fl-builder' ) . '">' . esc_html__( 'Copy Settings', 'fl-builder' ) . '</button><button class="fl-builder-button fl-builder-button-small module-export-style" title="' . esc_attr__( 'Copy Styles', 'fl-builder' ) . '">' . esc_html__( 'Copy Styles', 'fl-builder' ) . '</button>',
 				),
 				'import' => array(
 					'type'    => 'raw',
 					'label'   => __( 'Import', 'fl-builder' ),
 					'preview' => 'none',
-					'content' => '<div class="module-import-wrap"><input type="text" class="module-import-input" placeholder="Paste settings or styles here..." /><button class="fl-builder-button fl-builder-button-small module-import-apply">Import</button></div><div class="module-import-error"></div>',
+					'content' => '<div class="module-import-wrap"><input type="text" class="module-import-input" placeholder="' . esc_attr__( 'Paste settings or styles here...', 'fl-builder' ) . '" /><button class="fl-builder-button fl-builder-button-small module-import-apply">' . esc_html__( 'Import', 'fl-builder' ) . '</button></div><div class="module-import-error"></div>',
 				),
 			),
 		),
 	),
 ));
+
+FLBuilder::register_settings_form( 'auto_style', [
+	'title'    => __( 'Style', 'fl-builder' ),
+	'sections' => [
+		'color'  => [
+			'title'  => __( 'Color & Background', 'fl-builder' ),
+			'fields' => [
+				'color'      => [
+					'label'   => __( 'Color', 'fl-builder' ),
+					'type'    => 'x_color',
+					'preview' => [
+						'property' => 'color',
+					],
+				],
+				'background' => [
+					'label' => __( 'Background', 'fl-builder' ),
+					'type'  => 'background',
+				],
+			],
+		],
+		'layout' => [
+			'title'     => __( 'Layout', 'fl-builder' ),
+			'collapsed' => true,
+			'fields'    => [
+				'display' => [
+					'label'     => __( 'Display', 'fl-builder' ),
+					'type'      => 'x_button-group',
+					'options'   => [
+						''     => __( 'None', 'fl-builder' ),
+						'flex' => __( 'Flex', 'fl-builder' ),
+						'grid' => __( 'Grid', 'fl-builder' ),
+					],
+					'collapsed' => true,
+					'preview'   => [
+						'property' => 'display',
+					],
+				],
+			],
+		],
+	],
+] );

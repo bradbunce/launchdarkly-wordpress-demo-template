@@ -1,9 +1,19 @@
-<<?php echo $settings->tag; ?> class="fl-heading">
+<?php
+
+$attrs = [
+	'class' => [
+		'fl-heading',
+		'fl-heading-text', // Necessary for live preview/inline editing.
+	],
+];
+
+?>
+<<?php echo esc_attr( $settings->tag ); ?> <?php $module->render_attributes( $attrs ); ?>>
 	<?php if ( ! empty( $settings->link ) ) : ?>
-	<a href="<?php echo $settings->link; ?>" title="<?php echo esc_attr( $settings->heading ); ?>" target="<?php echo $settings->link_target; ?>"<?php echo $module->get_rel(); ?>>
+	<a <?php echo FLBuilderModuleUtils::get_link_attributes( $settings, 'link' ); ?>>
 	<?php endif; ?>
-	<span class="fl-heading-text"><?php echo $settings->heading; ?></span>
+		<?php echo $settings->heading; ?>
 	<?php if ( ! empty( $settings->link ) ) : ?>
 	</a>
 	<?php endif; ?>
-</<?php echo $settings->tag; ?>>
+</<?php echo esc_attr( $settings->tag ); ?>>

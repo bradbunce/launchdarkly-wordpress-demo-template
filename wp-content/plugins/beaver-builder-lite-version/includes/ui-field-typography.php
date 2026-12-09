@@ -83,8 +83,22 @@ var fontSize = wp.template( 'fl-builder-field-unit' )( {
 	unit_name: data.name + '[][font_size][unit]',
 	unit_value: value.font_size.unit,
 	field: {
-		units: [ 'px', 'em', 'rem', 'vw' ],
-		slider: true,
+		units: [ 'px', 'em', 'rem', 'vw', 'ch', '%' ],
+		slider: {
+			min: 10,
+			max: 200,
+			step: 1,
+			em: {
+				min: .1,
+				max: 10,
+				step: .1,
+			},
+			rem: {
+				min: .1,
+				max: 10,
+				step: .1,
+			}
+		},
 	},
 } );
 
@@ -124,6 +138,7 @@ var textTransform = wp.template( 'fl-builder-field-button-group' )( {
 	name: data.name + '[][text_transform]',
 	value: value.text_transform,
 	field: {
+		fill_space: true,
 		options: {
 			none: 'Normal',
 			capitalize: 'Tt',
@@ -178,6 +193,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 	field: {
 		show_spread: false,
 	},
+	deferColorPickers: true
 } );
 
 #>
@@ -188,7 +204,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 			<?php _e( 'Font', 'fl-builder' ); ?>
 		</div>
 		<# if ( 'default' === device ) { #>
-		<div class="fl-compound-field-row">
+		<div class="fl-compound-field-row fl-typography-field-family-row">
 			<div class="fl-compound-field-setting fl-typography-field-family" data-property="font-family">
 				<# if ( fl_typography_enabled( 'font_family' ) ) { #>
 				{{{fontFamily}}}
@@ -196,7 +212,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 			</div>
 		</div>
 		<# } #>
-		<div class="fl-compound-field-row">
+		<div class="fl-compound-field-row fl-typography-field-size-row">
 			<div class="fl-compound-field-setting fl-typography-field-size" data-property="font-size">
 				<# if ( fl_typography_enabled( 'font_size' ) ) { #>
 				<label class="fl-compound-field-label">
@@ -228,7 +244,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 			<i class="dashicons dashicons-arrow-right-alt2"></i>
 			<?php _e( 'Style &amp Spacing', 'fl-builder' ); ?>
 		</div>
-		<div class="fl-compound-field-row">
+		<div class="fl-compound-field-row fl-typography-field-spacing-row">
 			<div class="fl-compound-field-setting fl-typography-field-spacing" data-property="letter-spacing">
 				<# if ( fl_typography_enabled( 'letter_spacing' ) ) { #>
 				<label class="fl-compound-field-label">
@@ -246,7 +262,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 				<# } #>
 			</div>
 		</div>
-		<div class="fl-compound-field-row">
+		<div class="fl-compound-field-row fl-typography-field-style-row">
 			<div class="fl-compound-field-setting fl-typography-field-decoration" data-property="text-decoration">
 			<# if ( fl_typography_enabled( 'text_decoration' ) ) { #>
 				<label class="fl-compound-field-label">
@@ -279,7 +295,7 @@ var textShadow = wp.template( 'fl-builder-field-shadow' )( {
 			<i class="dashicons dashicons-arrow-right-alt2"></i>
 			<?php _e( 'Text Shadow', 'fl-builder' ); ?>
 		</div>
-		<div class="fl-compound-field-row">
+		<div class="fl-compound-field-row fl-typography-field-shadow-row">
 			<div class="fl-compound-field-setting fl-typography-field-shadow" data-property="text-shadow">
 				{{{textShadow}}}
 			</div>

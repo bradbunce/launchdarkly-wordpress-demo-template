@@ -7,6 +7,35 @@
  */
 final class FLBuilderColor {
 
+	static public function is_hex_value( $value ) {
+		return FLBuilderUtils::ctype_xdigit( ltrim( trim( $value ), '#' ) );
+	}
+
+	static public function is_rgb_value( $value ) {
+		return is_string( $value ) && 0 === strpos( $value, 'rgb' );
+	}
+
+	/**
+	 * Adds the leading # to a bare hex value so it is a valid CSS color.
+	 *
+	 * The legacy color picker stripped the # before saving presets, so bare hex
+	 * is the historical storage format on long-running installs. Anything that
+	 * isn't hex — var(), rgb(), rgba(), hsl(), named colors, empty strings — is
+	 * returned untouched.
+	 *
+	 * @since 2.11
+	 * @param string $value A color value with or without the # sign.
+	 * @return string
+	 */
+	static public function normalize_color_value( $value ) {
+
+		if ( self::is_hex_value( $value ) ) {
+			return '#' . ltrim( trim( $value ), '#' );
+		}
+
+		return $value;
+	}
+
 	/**
 	 * Converts a hex string into an array of RGB values.
 	 *
@@ -18,8 +47,9 @@ final class FLBuilderColor {
 	 */
 	static public function hex_to_rgb( $hex ) {
 
+		$hex = self::hex_or_rgb( $hex );
 		// if $hex is empty or false return basic rgb data.
-		if ( ! $hex ) {
+		if ( ! $hex || strstr( $hex, 'var(--' ) || strstr( $hex, 'hw' ) ) {
 			return array(
 				'r' => 0,
 				'g' => 0,
@@ -36,9 +66,9 @@ final class FLBuilderColor {
 			);
 		}
 
-		list($r, $g, $b) = array_map( function( $hex ) {
+		list($r, $g, $b) = array_map( function ( $hex ) {
 			return hexdec( str_pad( $hex, 2, $hex ) );
-		}, str_split( ltrim( $hex, '#' ), strlen( $hex ) > 4 ? 2 : 1 ) );
+		}, str_split( ltrim( trim( $hex ), '#' ), strlen( $hex ) > 4 ? 2 : 1 ) );
 		return array(
 			'r' => $r,
 			'g' => $g,
@@ -47,15 +77,50 @@ final class FLBuilderColor {
 	}
 
 	/**
-	 * Returns RGB or hex color value.
+	 * Returns RGB or hex color value, OR keyword.
 	 *
 	 * @since 1.10.8
 	 * @param string $color A color to check.
 	 * @return string
 	 */
 	static public function hex_or_rgb( $color ) {
-		if ( ! empty( $color ) && ! stristr( $color, 'rgb' ) && ! stristr( $color, '#' ) ) {
-			$color = '#' . $color;
+
+		// ACF colors can be an array
+		// [red] => 62
+		// [green] => 122
+		// [blue] => 81
+		// [alpha] => 1
+		if ( is_array( $color ) && ! empty( $color ) && 4 === count( $color ) ) {
+			$r = '';
+			$g = '';
+			$b = '';
+			$a = '';
+			foreach ( $color as $k => $value ) {
+				switch ( $k ) {
+					case 'red':
+					case 'r':
+						$r = $value;
+						break;
+					case 'green':
+					case 'g':
+						$g = $value;
+						break;
+					case 'blue':
+					case 'b':
+						$b = $value;
+						break;
+					case 'alpha':
+					case 'a':
+						$a = $value;
+						break;
+				}
+			}
+			$color = sprintf( 'rgba(%s, %s, %s, %s)', $r, $g, $b, $a );
+		}
+
+		// Handle Prepending # To hex values
+		if ( self::is_hex_value( $color ) ) {
+			$color = '#' . ltrim( trim( $color ), '#' );
 		}
 
 		return $color;
@@ -73,7 +138,12 @@ final class FLBuilderColor {
 	 * @return string The adjusted value string.
 	 */
 	static public function adjust_brightness( $value, $steps, $type ) {
-		$is_rgb = strstr( $value, 'rgb' );
+		$is_rgb = self::is_rgb_value( $value );
+
+		// Don't attempt to adjust brightness on other value types
+		if ( ! $is_rgb && ! self::is_hex_value( $value ) ) {
+			return $value;
+		}
 
 		// Get rgb vars.
 		if ( $is_rgb ) {
@@ -96,7 +166,7 @@ final class FLBuilderColor {
 			$steps = -$steps;
 		}
 
-		// Adjustr the rgb values.
+		// Adjust the rgb values.
 		$steps = max( -255, min( 255, $steps ) );
 		$r     = max( 0, min( 255, $r + $steps ) );
 		$g     = max( 0, min( 255, $g + $steps ) );
@@ -142,11 +212,15 @@ final class FLBuilderColor {
 		}
 
 		/**
-		 * There should be 2 colours here even if one is blank
+		 * There should be 2 colors here even if one is blank
 		 * SD mode strips the blank one, we need to add it back
+		 * Same goes for stops.
 		 */
 		if ( count( $setting['colors'] ) < 2 ) {
 			$setting['colors'][] = '';
+		}
+		if ( count( $setting['stops'] ) < 2 ) {
+			$setting['stops'][] = '';
 		}
 
 		foreach ( $setting['colors'] as $i => $color ) {
@@ -158,8 +232,8 @@ final class FLBuilderColor {
 				}
 				$color = 'rgba(255,255,255,0)';
 			}
-			if ( ! strstr( $color, 'rgb' ) ) {
-				$color = '#' . $color;
+			if ( ! strstr( $color, 'rgb' ) && ! strstr( $color, 'var' ) ) {
+				$color = self::hex_or_rgb( $color );
 			}
 			if ( ! is_numeric( $stop ) ) {
 				$stop = 0;
@@ -207,9 +281,9 @@ final class FLBuilderColor {
 			if ( isset( $setting['spread'] ) && '' === $setting['spread'] ) {
 				$setting['spread'] = 0;
 			}
-			if ( ! strstr( $setting['color'], 'rgb' ) ) {
-				$setting['color'] = '#' . $setting['color'];
-			}
+
+			// Process color value
+			$setting['color'] = self::hex_or_rgb( $setting['color'] );
 
 			$shadow  = $setting['horizontal'] . 'px ';
 			$shadow .= $setting['vertical'] . 'px ';

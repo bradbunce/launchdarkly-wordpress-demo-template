@@ -162,7 +162,7 @@ final class FLBuilderUtils {
 		$y_matches  = array();
 		$vm_matches = array();
 		$yt_pattern = '/^(?:(?:(?:https?:)?\/\/)?(?:www.)?(?:youtu(?:be.com|.be))\/(?:watch\?v\=|v\/|embed\/)?([\w\-]+))/is';
-		$vm_pattern = '#(?:https?://)?(?:www.)?(?:player.)?vimeo.com/(?:[a-z]*/)*([0-9]{6,11})[?]?.*#';
+		$vm_pattern = '#(?:https?://)?(?:www\.)?(?:player\.)?vimeo\.com/(?:video/)?(\d{6,11})(?:/([a-zA-Z0-9]+))?#';
 		$video_data = array(
 			'type'     => 'mp4',
 			'video_id' => '',
@@ -175,7 +175,7 @@ final class FLBuilderUtils {
 			$video_data['type']     = 'youtube';
 			$video_data['video_id'] = $yt_matches[1];
 
-			parse_str( parse_url( $url, PHP_URL_QUERY ), $yt_params );
+			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $yt_params );
 			if ( ! empty( $yt_params ) ) {
 
 				// If start time is specified, make sure to convert it into seconds.
@@ -214,8 +214,9 @@ final class FLBuilderUtils {
 				$video_data['params'] = $yt_params;
 			}
 		} elseif ( isset( $vm_matches[1] ) ) {
-			$video_data['type']     = 'vimeo';
-			$video_data['video_id'] = $vm_matches[1];
+			$video_data['type']       = 'vimeo';
+			$video_data['video_id']   = $vm_matches[1];
+			$video_data['video_hash'] = empty( $vm_matches[2] ) ? '' : $vm_matches[2];
 		}
 
 		if ( ! empty( $type ) ) {
@@ -272,11 +273,7 @@ final class FLBuilderUtils {
 	 * @since 2.2.4
 	 */
 	static public function json_encode( $data ) {
-		if ( version_compare( PHP_VERSION, '5.5', '<' ) ) {
-			return json_encode( $data );
-		} else {
-			return json_encode( $data, JSON_PARTIAL_OUTPUT_ON_ERROR );
-		}
+		return json_encode( $data, JSON_PARTIAL_OUTPUT_ON_ERROR );
 	}
 
 	/**
@@ -302,8 +299,12 @@ final class FLBuilderUtils {
 	/**
 	 * @since 2.4
 	 */
-	public static function img_lazyload( $loading = 'load' ) {
-		return apply_filters( 'fl_lazyload', "loading='$loading'" );
+	public static function img_lazyload( $loading = 'load', $quotes = '"' ) {
+		$lazy = sprintf( 'loading=%s%s%s', $quotes, $loading, $quotes );
+		/**
+		 * The HTML loading attribute string added to img elements, e.g. `loading="lazy"`.
+		 */
+		return apply_filters( 'fl_lazyload', $lazy );
 	}
 
 	/**
@@ -336,7 +337,7 @@ final class FLBuilderUtils {
 	 */
 	public static function sanitize_aspect_css( $setting ) {
 		$setting = str_replace( ':', '/', $setting );
-		if ( ! preg_match( '#^(auto|inherit|initial|unset)$|^(?:auto)?\s?([0-9]+\s?\/\s?[0-9]+)|^[1]$#', $setting ) ) {
+		if ( ! preg_match( '#^(auto|inherit|initial|unset)$|^(?:auto)?\s?([0-9\.]+\s?\/\s?[0-9\.]+)|^[1]$#', $setting ) ) {
 			return '';
 		}
 		return $setting;
@@ -344,6 +345,9 @@ final class FLBuilderUtils {
 
 	public static function is_modsec_fix_enabled() {
 		$enabled = defined( 'FL_BUILDER_MODSEC_FIX' ) && FL_BUILDER_MODSEC_FIX;
+		/**
+		 * Whether the ModSecurity compatibility fix is enabled.
+		 */
 		return apply_filters( 'fl_is_modsec_fix_enabled', $enabled );
 	}
 
@@ -369,6 +373,9 @@ final class FLBuilderUtils {
 	 * @since 2.6
 	 */
 	public static function formatbytes( $size, $precision = 2 ) {
+		if ( 0 === $size ) {
+			return 0;
+		}
 		$base     = log( $size, 1024 );
 		$suffixes = array( '', 'K', 'M', 'G', 'T' );
 
@@ -379,9 +386,192 @@ final class FLBuilderUtils {
 	 * @since 2.7
 	 */
 	public static function wpautop( $content, $module = false ) {
+		/**
+		 * Whether wpautop processing is applied to module text content.
+		 */
 		if ( true === apply_filters( 'fl_enable_wpautop', true, $module ) ) {
 			return wpautop( $content );
 		}
 		return $content;
+	}
+
+	/**
+	 * is_post_publicly_viewable was added in 5.7 so need a pollyfill
+	 *
+	 * @since 2.8
+	 */
+	public static function is_post_publicly_viewable( $post ) {
+		$post = get_post( $post );
+
+		if ( ! $post ) {
+			return false;
+		}
+
+		$post_type   = get_post_type( $post );
+		$post_status = get_post_status( $post );
+
+		return is_post_type_viewable( $post_type ) && self::is_post_status_viewable( $post_status );
+	}
+
+	public static function is_post_status_viewable( $post_status ) {
+		if ( is_scalar( $post_status ) ) {
+			$post_status = get_post_status_object( $post_status );
+
+			if ( ! $post_status ) {
+				return false;
+			}
+		}
+
+		if (
+		! is_object( $post_status ) ||
+		$post_status->internal ||
+		$post_status->protected
+		) {
+			return false;
+		}
+
+		$is_viewable = $post_status->publicly_queryable || ( $post_status->_builtin && $post_status->public );
+
+		/**
+		 * Filters whether a post status is considered "viewable".
+		 *
+		 * The returned filtered value must be a boolean type to ensure
+		 * `is_post_status_viewable()` only returns a boolean. This strictness
+		 * is by design to maintain backwards-compatibility and guard against
+		 * potential type errors in PHP 8.1+. Non-boolean values (even falsey
+		 * and truthy values) will result in the function returning false.
+		 *
+		 * @since 5.9.0
+		 *
+		 * @param bool     $is_viewable Whether the post status is "viewable" (strict type).
+		 * @param stdClass $post_status Post status object.
+		 */
+		return true === apply_filters( 'is_post_status_viewable', $is_viewable, $post_status );
+	}
+
+	public static function esc_attr( $url ) {
+		$link = esc_attr( $url );
+		return str_replace( array( '&quot;', '&#039;' ), "'", $link );
+	}
+
+	public static function allowed_tags() {
+		return array(
+			'h1',
+			'h2',
+			'h3',
+			'h4',
+			'h5',
+			'h6',
+			'div',
+			'li',
+			'ul',
+			'ol',
+			'a',
+			'p',
+			'article',
+			'section',
+			'aside',
+			'main',
+			'span',
+			'header',
+			'footer',
+		);
+	}
+
+	public static function esc_tags( $setting, $default_tag = false ) {
+		$tags = self::allowed_tags();
+		foreach ( $tags as $tag ) {
+			if ( $tag === $setting ) {
+				return $setting;
+			}
+		}
+		return $default_tag;
+	}
+
+	/**
+	 * Sanitizes a row/column/module container_element setting against the
+	 * fl_builder_node_container_element_options filter, falling back to
+	 * allowed_tags() so tags that were valid before this filter existed
+	 * (e.g. saved programmatically) don't get reset on next save. The
+	 * fallback default is validated the same way as the submitted value,
+	 * since callers may pass a filtered value (e.g. row's
+	 * fl_builder_row_container_element_default) as the default, and it is
+	 * echoed unescaped at render.
+	 *
+	 * @since 2.11
+	 * @param string $setting The submitted tag name.
+	 * @param string $default_tag The tag to fall back to if invalid.
+	 * @return string
+	 */
+	public static function esc_container_element( $setting, $default_tag = 'div' ) {
+		$allowed = apply_filters( 'fl_builder_node_container_element_options', array(
+			'div'     => '&lt;div&gt;',
+			'section' => '&lt;section&gt;',
+			'article' => '&lt;article&gt;',
+			'aside'   => '&lt;aside&gt;',
+			'main'    => '&lt;main&gt;',
+			'header'  => '&lt;header&gt;',
+			'footer'  => '&lt;footer&gt;',
+		) );
+		$tags = array_unique( array_merge( array_keys( $allowed ), self::allowed_tags() ) );
+		if ( in_array( $setting, $tags, true ) && preg_match( '/^[a-z][a-z0-9-]*$/', $setting ) ) {
+			return $setting;
+		}
+		if ( in_array( $default_tag, $tags, true ) && preg_match( '/^[a-z][a-z0-9-]*$/', $default_tag ) ) {
+			return $default_tag;
+		}
+		return 'div';
+	}
+
+	/**
+	 * Returns the column width when set to blank or zero and allows it to be overridden.
+	 *
+	 * @since 2.8.2
+	 */
+	public static function get_empty_column_width() {
+		/**
+		 * CSS width value returned for columns that have no explicit width set.
+		 */
+		return apply_filters( 'fl_builder_empty_column_width', '0%' );
+	}
+
+	/**
+	 * Modified WP sanitize_html_class that allows spaces for multiple classes
+	 * @since 2.8.3
+	 */
+	public static function sanitize_html_class( $classname, $fallback = '' ) {
+		// Strip out any percent-encoded characters.
+		$sanitized = preg_replace( '|%[a-fA-F0-9][a-fA-F0-9]|', '', $classname );
+
+		// Limit to A-Z, a-z, 0-9, '_', '-', ' '.
+		$sanitized = preg_replace( '/[^\sA-Za-z0-9_-]/', '', $sanitized );
+
+		if ( '' === $sanitized && $fallback ) {
+			return sanitize_html_class( $fallback );
+		}
+		/**
+		 * @since 2.8.3
+		 * @see fl_sanitize_html_class
+		 */
+		return apply_filters( 'fl_sanitize_html_class', $sanitized, $classname, $fallback );
+	}
+
+	/**
+	 * Get an option from the theme
+	 * @since 2.8.5
+	 */
+	public static function get_bb_theme_option( $option ) {
+		if ( ! class_exists( 'FLCustomizer' ) ) {
+			return '';
+		}
+		$mods = FLCustomizer::get_mods();
+		return isset( $mods[ $option ] ) ? $mods[ $option ] : '';
+	}
+
+	/**
+	 * Sometimes this core PHP function is not installed, it was added in PHP4
+	 */
+	public static function ctype_xdigit( $text ) {
+		return is_string( $text ) && '' !== $text && ! preg_match( '/[^A-Fa-f0-9]/', $text );
 	}
 }

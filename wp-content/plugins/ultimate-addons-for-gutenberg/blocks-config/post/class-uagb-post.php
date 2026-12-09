@@ -188,6 +188,82 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 								'type'    => 'string',
 								'default' => 'ajax',
 							),
+							'isLeftToRightLayout'         => array(
+								'type'    => 'boolean',
+								'default' => false,
+							),
+							'wrapperTopPadding'           => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperRightPadding'         => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperLeftPadding'          => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperBottomPadding'        => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperTopPaddingTablet'     => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperRightPaddingTablet'   => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperLeftPaddingTablet'    => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperBottomPaddingTablet'  => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperTopPaddingMobile'     => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperRightPaddingMobile'   => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperLeftPaddingMobile'    => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperBottomPaddingMobile'  => array(
+								'type'    => 'number',
+								'default' => '',
+							),
+							'wrapperPaddingUnit'          => array(
+								'type'    => 'string',
+								'default' => 'px',
+							),
+							'wrapperPaddingUnitTablet'    => array(
+								'type'    => 'string',
+								'default' => 'px',
+							),
+							'wrapperPaddingUnitMobile'    => array(
+								'type'    => 'string',
+								'default' => 'px',
+							),
+							'wrapperPaddingLink'          => array(
+								'type'    => 'boolean',
+								'default' => false,
+							),
+							'wrapperAlign'                => array(
+								'type'    => 'string',
+								'default' => 'row',
+							),
+							'wrapperAlignPosition'        => array(
+								'type'    => 'string',
+								'default' => 'center',
+							),
 						)
 					),
 					'render_callback' => array( $this, 'post_grid_callback' ),
@@ -294,9 +370,9 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 				)
 			);
 
-			$enable_legacy_blocks = UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_legacy_blocks', ( 'yes' === get_option( 'uagb-old-user-less-than-2' ) ) ? 'yes' : 'no' );
+			$enable_legacy_blocks = UAGB_Admin_Helper::get_admin_settings_option( 'uag_enable_legacy_blocks' );
 
-			if ( 'yes' === get_option( 'uagb-old-user-less-than-2' ) || 'yes' === $enable_legacy_blocks ) {
+			if ( 'yes' === $enable_legacy_blocks ) {
 				register_block_type(
 					'uagb/post-masonry',
 					array(
@@ -431,6 +507,8 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 
 			}
 
+			$inherit_from_theme = 'enabled' === ( 'deleted' !== UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme_fallback', 'deleted' ) ? 'disabled' : UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme', 'disabled' ) );
+
 			return array_merge(
 				$btn_border_attribute,
 				$overall_border_attribute,
@@ -544,6 +622,14 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					'ctaText'                       => array(
 						'type'    => 'string',
 						'default' => __( 'Read More', 'ultimate-addons-for-gutenberg' ),
+					),
+					'inheritFromThemeBtn'           => array(
+						'type'    => 'boolean',
+						'default' => $inherit_from_theme,
+					),
+					'buttonType'                    => array(
+						'type'    => 'string',
+						'default' => 'primary',
 					),
 					'btnHPadding'                   => array(
 						'type'    => 'number',
@@ -913,6 +999,15 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					'imageBottomSpaceMobiile'       => array(
 						'type' => 'number',
 					),
+					'taxonomyBottomSpace'           => array(
+						'type' => 'number',
+					),
+					'taxonomyBottomSpaceTablet'     => array(
+						'type' => 'number',
+					),
+					'taxonomyBottomSpaceMobile'     => array(
+						'type' => 'number',
+					),
 					'titleBottomSpace'              => array(
 						'type'    => 'number',
 						'default' => 15,
@@ -993,6 +1088,10 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 						'default' => 'px',
 					),
 					'imageBottomSpaceUnit'          => array(
+						'type'    => 'string',
+						'default' => 'px',
+					),
+					'taxonomyBottomSpaceUnit'       => array(
 						'type'    => 'string',
 						'default' => 'px',
 					),
@@ -1182,7 +1281,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		 * @since 0.0.1
 		 */
 		public function post_grid_callback( $attributes ) {
-			
+
 			// Render query.
 			$query = UAGB_Helper::get_query( $attributes, 'grid' );
 
@@ -1199,19 +1298,26 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		 * Renders the post grid block on pagination clicks.
 		 *
 		 * @since 2.6.0
-		 * 
+		 *
 		 * @return void
 		 */
 		public function post_grid_pagination_ajax_callback() {
 			check_ajax_referer( 'uagb_grid_ajax_nonce', 'nonce' );
 
 			if ( isset( $_POST['attr'] ) ) {
+				// SECURITY: First decode JSON, then sanitize individual values.
+				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized after json_decode via required_attribute_for_query.
+				$attr = json_decode( wp_unslash( $_POST['attr'] ), true );
 
-				$attr          = json_decode( stripslashes( sanitize_text_field( $_POST['attr'] ) ), true );
-				$attr['paged'] = isset( $_POST['page_number'] ) ? sanitize_text_field( $_POST['page_number'] ) : '';
+				// Validate JSON decode was successful.
+				if ( ! is_array( $attr ) ) {
+					wp_send_json_error( 'Invalid JSON data received.' );
+				}
+
+				$attr['paged'] = isset( $_POST['page_number'] ) ? absint( $_POST['page_number'] ) : 1;
 				$html          = $this->post_grid_callback( $attr );
 				wp_send_json_success( $html );
-				
+
 			}
 
 			wp_send_json_error( ' Something went wrong, failed to load pagination data! ' );
@@ -1269,63 +1375,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		 * @since 0.0.1
 		 */
 		public function get_post_html( $attributes, $query, $layout ) {
-			// Common Post Attributes.
-			$attributes['post_type']          = $layout;
-			$attributes['postsToShow']        = UAGB_Block_Helper::get_fallback_number( $attributes['postsToShow'], 'postsToShow', $attributes['blockName'] );
-			$attributes['postsOffset']        = UAGB_Block_Helper::get_fallback_number( $attributes['postsOffset'], 'postsOffset', $attributes['blockName'] );
-			$attributes['columns']            = UAGB_Block_Helper::get_fallback_number( $attributes['columns'], 'columns', $attributes['blockName'] );
-			$attributes['tcolumns']           = UAGB_Block_Helper::get_fallback_number( $attributes['tcolumns'], 'columns', $attributes['blockName'] );
-			$attributes['mcolumns']           = UAGB_Block_Helper::get_fallback_number( $attributes['mcolumns'], 'mcolumns', $attributes['blockName'] );
-			$attributes['excerptLength']      = UAGB_Block_Helper::get_fallback_number( $attributes['excerptLength'], 'excerptLength', $attributes['blockName'] );
-			$attributes['overlayOpacity']     = UAGB_Block_Helper::get_fallback_number( $attributes['overlayOpacity'], 'overlayOpacity', $attributes['blockName'] );
-			$attributes['columnGap']          = UAGB_Block_Helper::get_fallback_number( $attributes['columnGap'], 'columnGap', $attributes['blockName'] );
-			$attributes['rowGap']             = UAGB_Block_Helper::get_fallback_number( $attributes['rowGap'], 'rowGap', $attributes['blockName'] );
-			$attributes['imageBottomSpace']   = UAGB_Block_Helper::get_fallback_number( $attributes['imageBottomSpace'], 'imageBottomSpace', $attributes['blockName'] );
-			$attributes['titleBottomSpace']   = UAGB_Block_Helper::get_fallback_number( $attributes['titleBottomSpace'], 'titleBottomSpace', $attributes['blockName'] );
-			$attributes['metaBottomSpace']    = UAGB_Block_Helper::get_fallback_number( $attributes['metaBottomSpace'], 'metaBottomSpace', $attributes['blockName'] );
-			$attributes['excerptBottomSpace'] = UAGB_Block_Helper::get_fallback_number( $attributes['excerptBottomSpace'], 'excerptBottomSpace', $attributes['blockName'] );
-			$attributes['ctaBottomSpace']     = UAGB_Block_Helper::get_fallback_number( $attributes['ctaBottomSpace'], 'ctaBottomSpace', $attributes['blockName'] );
-			// Unique Responsive Attributes.
-			$attributes['rowGapTablet'] = is_numeric( $attributes['rowGapTablet'] ) ? $attributes['rowGapTablet'] : $attributes['rowGap'];
-			$attributes['rowGapMobile'] = is_numeric( $attributes['rowGapMobile'] ) ? $attributes['rowGapMobile'] : $attributes['rowGapTablet'];
-			// Grid / Carousel / Masonry Specific Attributes.
-			if ( isset( $attributes['autoplaySpeed'] ) ) {
-				$attributes['autoplaySpeed'] = UAGB_Block_Helper::get_fallback_number( $attributes['autoplaySpeed'], 'autoplaySpeed', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['transitionSpeed'] ) ) {
-				$attributes['transitionSpeed'] = UAGB_Block_Helper::get_fallback_number( $attributes['transitionSpeed'], 'transitionSpeed', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['arrowSize'] ) ) {
-				$attributes['arrowSize'] = UAGB_Block_Helper::get_fallback_number( $attributes['arrowSize'], 'arrowSize', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['arrowDistance'] ) ) {
-				$attributes['arrowDistance'] = UAGB_Block_Helper::get_fallback_number( $attributes['arrowDistance'], 'arrowDistance', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['arrowDistanceTablet'] ) ) {
-				$attributes['arrowDistanceTablet'] = UAGB_Block_Helper::get_fallback_number( $attributes['arrowDistanceTablet'], 'arrowDistanceTablet', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['arrowDistanceMobile'] ) ) {
-				$attributes['arrowDistanceMobile'] = UAGB_Block_Helper::get_fallback_number( $attributes['arrowDistanceMobile'], 'arrowDistanceMobile', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['arrowBorderSize'] ) ) {
-				$attributes['arrowBorderSize'] = UAGB_Block_Helper::get_fallback_number( $attributes['arrowBorderSize'], 'arrowBorderSize', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['paginationSpacing'] ) ) {
-				$attributes['paginationSpacing'] = UAGB_Block_Helper::get_fallback_number( $attributes['paginationSpacing'], 'paginationSpacing', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['paginationBorderRadius'] ) ) {
-				$attributes['paginationBorderRadius'] = UAGB_Block_Helper::get_fallback_number( $attributes['paginationBorderRadius'], 'paginationBorderRadius', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['paginationBorderSize'] ) ) {
-				$attributes['paginationBorderSize'] = UAGB_Block_Helper::get_fallback_number( $attributes['paginationBorderSize'], 'paginationBorderSize', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['paginationFontSize'] ) ) {
-				$attributes['paginationFontSize'] = UAGB_Block_Helper::get_fallback_number( $attributes['paginationFontSize'], 'paginationFontSize', $attributes['blockName'] );
-			}
-			if ( isset( $attributes['loaderSize'] ) ) {
-				$attributes['loaderSize'] = UAGB_Block_Helper::get_fallback_number( $attributes['loaderSize'], 'loaderSize', $attributes['blockName'] );
-			}
-
+			
 			$wrap = array(
 				'uagb-post__items uagb-post__columns-' . $attributes['columns'],
 				'is-' . $layout,
@@ -1445,7 +1495,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					<div class="uagb-post-pagination-wrap">
 						<?php
 							// content already escaped using wp_kses_post.
-							echo $this->render_pagination( $query, $attributes ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+							echo $this->render_pagination( $query, $attributes ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already escaped using wp_kses_post inside render_pagination().
 						?>
 					</div>
 					<?php
@@ -1493,9 +1543,9 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 			$base                = UAGB_Helper::build_base_url( $permalink_structure, $base );
 			$format              = UAGB_Helper::paged_format( $permalink_structure, $base );
 			$paged               = UAGB_Helper::get_paged( $query );
-			$p_limit             = UAGB_Block_Helper::get_fallback_number( $attributes['pageLimit'], 'pageLimit', $attributes['blockName'] );
+			$p_limit             = isset( $attributes['pageLimit'] ) ? sanitize_text_field( $attributes['pageLimit'] ) : 10;
 			$page_limit          = min( $p_limit, $query->max_num_pages );
-			$page_limit          = isset( $page_limit ) ? $page_limit : UAGB_Block_Helper::get_fallback_number( $attributes['postsToShow'], 'postsToShow', $attributes['blockName'] );
+			$page_limit          = isset( $page_limit ) ? $page_limit : sanitize_text_field( $attributes['postsToShow'] );
 
 			$links = paginate_links(
 				array(
@@ -1533,7 +1583,10 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 			if ( isset( $_POST['attributes'] ) ) {
 
 				// $_POST['attributes'] is sanitized in later stage.
-				$attr = isset( $_POST['attributes'] ) ? json_decode( stripslashes( $_POST['attributes'] ), true ) : array(); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				$attr = isset( $_POST['attributes'] ) ? json_decode( wp_unslash( $_POST['attributes'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				if ( ! is_array( $attr ) ) {
+					$attr = array();
+				}
 
 				$post_attribute_array = $this->required_attribute_for_query( $attr );
 
@@ -1555,18 +1608,49 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		 * @since 2.0.0
 		 */
 		public function required_attribute_for_query( $attributes ) {
+			// SECURITY: Validate post type against public post types to prevent information disclosure.
+			$post_type     = ( isset( $attributes['postType'] ) ) ? sanitize_text_field( $attributes['postType'] ) : 'post';
+			$allowed_types = get_post_types( array( 'public' => true ) );
+			if ( ! in_array( $post_type, $allowed_types, true ) ) {
+				$post_type = 'post';
+			}
+
+			// SECURITY: Validate orderBy against allowed WP_Query values.
+			$order_by        = ( isset( $attributes['orderBy'] ) ) ? sanitize_text_field( $attributes['orderBy'] ) : 'date';
+			$allowed_orderby = array( 'date', 'modified', 'ID', 'author', 'title', 'rand', 'menu_order', 'comment_count' );
+			if ( ! in_array( $order_by, $allowed_orderby, true ) ) {
+				$order_by = 'date';
+			}
+
+			// SECURITY: Validate order direction.
+			$order = ( isset( $attributes['order'] ) ) ? sanitize_text_field( $attributes['order'] ) : 'desc';
+			if ( ! in_array( strtolower( $order ), array( 'asc', 'desc' ), true ) ) {
+				$order = 'desc';
+			}
+
+			// SECURITY: Validate taxonomy type against registered public taxonomies.
+			$taxonomy_type = 'category'; // Default fallback.
+			if ( isset( $attributes['taxonomyType'] ) ) {
+				$requested_taxonomy = sanitize_text_field( $attributes['taxonomyType'] );
+				$taxonomy_obj       = get_taxonomy( $requested_taxonomy );
+				// Only allow public taxonomies.
+				if ( $taxonomy_obj && $taxonomy_obj->public ) {
+					$taxonomy_type = $requested_taxonomy;
+				}
+			}
+
 			return array(
-				'postsOffset'        => UAGB_Block_Helper::get_fallback_number( sanitize_text_field( $attributes['postsOffset'] ), 'postsOffset', sanitize_text_field( $attributes['blockName'] ) ),
-				'postsToShow'        => UAGB_Block_Helper::get_fallback_number( sanitize_text_field( $attributes['postsToShow'] ), 'postsToShow', sanitize_text_field( $attributes['blockName'] ) ),
-				'postType'           => ( isset( $attributes['postType'] ) ) ? sanitize_text_field( $attributes['postType'] ) : 'post',
-				'order'              => ( isset( $attributes['order'] ) ) ? sanitize_text_field( $attributes['order'] ) : 'desc',
-				'orderBy'            => ( isset( $attributes['orderBy'] ) ) ? sanitize_text_field( $attributes['orderBy'] ) : 'date',
-				'excludeCurrentPost' => ( ! empty( $attr['excludeCurrentPost'] ) ) ? sanitize_text_field( $attributes['excludeCurrentPost'] ) : false,
+				'postsOffset'        => ( isset( $attributes['postsOffset'] ) ) ? absint( $attributes['postsOffset'] ) : 0,
+				'postsToShow'        => ( isset( $attributes['postsToShow'] ) ) ? absint( $attributes['postsToShow'] ) : 6,
+				'postType'           => $post_type,
+				'order'              => $order,
+				'orderBy'            => $order_by,
+				'excludeCurrentPost' => ( ! empty( $attributes['excludeCurrentPost'] ) ) ? (bool) $attributes['excludeCurrentPost'] : false,
 				'categories'         => ( isset( $attributes['categories'] ) && '' !== $attributes['categories'] ) ? sanitize_text_field( $attributes['categories'] ) : '',
-				'taxonomyType'       => ( isset( $attributes['taxonomyType'] ) ) ? sanitize_text_field( $attributes['taxonomyType'] ) : 'category',
-				'postPagination'     => ( isset( $attributes['postPagination'] ) && true === $attributes['postPagination'] ) ? sanitize_text_field( $attributes['postPagination'] ) : false,
+				'taxonomyType'       => $taxonomy_type,
+				'postPagination'     => ( isset( $attributes['postPagination'] ) && true === $attributes['postPagination'] ) ? true : false,
 				'paginationType'     => ( isset( $attributes['paginationType'] ) && 'none' !== $attributes['paginationType'] ) ? sanitize_text_field( $attributes['paginationType'] ) : 'none',
-				'paged'              => ( isset( $attributes['paged'] ) ) ? sanitize_text_field( $attributes['paged'] ) : '',
+				'paged'              => ( isset( $attributes['paged'] ) ) ? absint( $attributes['paged'] ) : 1,
 				'blockName'          => ( isset( $attributes['blockName'] ) ) ? sanitize_text_field( $attributes['blockName'] ) : '',
 			);
 		}
@@ -1579,10 +1663,13 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		public function masonry_pagination() {
 
 			check_ajax_referer( 'uagb_masonry_ajax_nonce', 'nonce' );
-			
+
 			$post_attribute_array = array();
 			// $_POST['attr'] is sanitized in later stage.
-			$attr = isset( $_POST['attr'] ) ? json_decode( stripslashes( $_POST['attr'] ), true ) : array(); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$attr = isset( $_POST['attr'] ) ? json_decode( wp_unslash( $_POST['attr'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( ! is_array( $attr ) ) {
+				$attr = array();
+			}
 
 			$attr['paged'] = isset( $_POST['page_number'] ) ? sanitize_text_field( $_POST['page_number'] ) : '';
 
@@ -1619,6 +1706,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 
 				do_action( "uagb_post_before_article_{$attributes['post_type']}", get_the_ID(), $attributes );
 				$post_classes = ( $post_class_enabled ) ? implode( ' ', get_post_class( 'uagb-post__inner-wrap' ) ) : 'uagb-post__inner-wrap';
+				$isLeftRight  = ( is_array( $attributes ) && isset( $attributes['isLeftToRightLayout'] ) ) ? $attributes['isLeftToRightLayout'] : false;
 				?>
 				<?php do_action( "uagb_post_before_inner_wrap_{$attributes['post_type']}", get_the_ID(), $attributes ); ?>
 				<?php
@@ -1627,7 +1715,14 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					esc_attr( $post_classes )
 				);
 				?>
-					<?php $this->render_innerblocks( $attributes ); ?>
+					<?php
+					if ( $isLeftRight ) {
+						$this->render_innerblocks_with_wrapper( $attributes );
+					} else {
+						$this->render_innerblocks( $attributes );
+					}
+					?>
+
 					<?php $this->render_complete_box_link( $attributes ); ?>
 				</article>
 				<?php do_action( "uagb_post_after_inner_wrap_{$attributes['post_type']}", get_the_ID(), $attributes ); ?>
@@ -1665,12 +1760,51 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					return '';
 			}
 		}
+
+		/**
+		 * Render Inner blocks with a wrapper.
+		 *
+		 * @param array $attributes Array of block attributes.
+		 *
+		 * @since 2.13.3
+		 * @return void
+		 */
+		public function render_innerblocks_with_wrapper( $attributes ) {
+			$length   = count( $attributes['layoutConfig'] );
+			$img_atts = array();
+
+			// Iterate through the blocks and find the uagb/post-image block.
+			for ( $i = 0; $i < $length; $i++ ) {
+				if ( 'uagb/post-image' === $attributes['layoutConfig'][ $i ][0] ) {
+					// Store the image attributes for later rendering.
+					$img_atts[] = $attributes['layoutConfig'][ $i ];
+					// Remove the uagb/post-image block from the layoutConfig array.
+					array_splice( $attributes['layoutConfig'], $i, 1 );
+					$i--;
+					$length--;
+				}
+			}
+
+			// Render the uagb/post-image block(s) outside the wrapper, if it exists.
+			foreach ( $img_atts as $img_att ) {
+				echo esc_html( $this->render_layout( $img_att[0], $attributes ) );
+			}
+
+			// Render all blocks except for the uagb/post-image block inside the wrapper.
+			echo '<div class="uag-post-grid-wrapper">';
+			for ( $i = 0; $i < $length; $i++ ) {
+				echo esc_html( $this->render_layout( $attributes['layoutConfig'][ $i ][0], $attributes ) );
+			}
+			echo '</div>';
+		}
+
 		/**
 		 * Render Inner blocks.
 		 *
 		 * @param array $attributes Array of block attributes.
 		 *
 		 * @since 1.20.0
+		 * @return void
 		 */
 		public function render_innerblocks( $attributes ) {
 			$length   = count( $attributes['layoutConfig'] );
@@ -1701,12 +1835,13 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 						document.addEventListener("DOMContentLoaded", function(){
 							let scope = document.querySelector( '.uagb-block-<?php echo esc_html( $key ); ?>' );
 							if (scope.classList.contains( 'is-masonry' )) {
-
-								const isotope = new Isotope( scope, { // eslint-disable-line no-undef
-										itemSelector: 'article',
-									} );
-								imagesLoaded( scope, function() { isotope	});
-								window.addEventListener( 'resize', function() {	isotope	});
+								setTimeout( function() {
+									const isotope = new Isotope( scope, { // eslint-disable-line no-undef
+											itemSelector: 'article',
+										} );
+									imagesLoaded( scope, function() { isotope	});
+									window.addEventListener( 'resize', function() {	isotope	});
+								}, 500 );
 							}
 							// This CSS is for Post BG Image Spacing
 							let articles = document.querySelectorAll( '.wp-block-uagb-post-masonry.uagb-post__image-position-background .uagb-post__inner-wrap' );
@@ -1835,7 +1970,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					if ( empty( $value ) || ! is_array( $value ) ) {
 						return; // Exit early if this is not the attributes array.
 					}
-					if ( ! empty( $value['paginationType'] ) && 'ajax' !== $value['paginationType'] ) { 
+					if ( ! empty( $value['paginationType'] ) && 'ajax' !== $value['paginationType'] ) {
 						return; // Early return when pagination type exists and is not ajax.
 					}
 					?>
@@ -1879,6 +2014,7 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 
 			$target = ( $attributes['newTab'] ) ? '_blank' : '_self';
 			do_action( "uagb_single_post_before_featured_image_{$attributes['post_type']}", get_the_ID(), $attributes );
+
 			?>
 			<div class='uagb-post__image'>
 				<?php
@@ -1914,10 +2050,12 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 
 			$target = ( $attributes['newTab'] ) ? '_blank' : '_self';
 			do_action( "uagb_single_post_before_title_{$attributes['post_type']}", get_the_ID(), $attributes );
+			$array_of_allowed_HTML = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'p' );
+			$title_tag             = UAGB_Helper::title_tag_allowed_html( $attributes['titleTag'], $array_of_allowed_HTML, 'h4' );
 			?>
-			<<?php echo esc_html( $attributes['titleTag'] ); ?> class="uagb-post__title uagb-post__text">
+			<<?php echo esc_html( $title_tag ); ?> class="uagb-post__title uagb-post__text">
 				<a href="<?php echo esc_url( apply_filters( "uagb_single_post_link_{$attributes['post_type']}", get_the_permalink(), get_the_ID(), $attributes ) ); ?>" target="<?php echo esc_attr( $target ); ?>" rel="bookmark noopener noreferrer"><?php the_title(); ?></a>
-			</<?php echo esc_html( $attributes['titleTag'] ); ?>>
+			</<?php echo esc_html( $title_tag ); ?>>
 			<?php
 			do_action( "uagb_single_post_after_title_{$attributes['post_type']}", get_the_ID(), $attributes );
 		}
@@ -2107,15 +2245,27 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 
 			global $post;
 
+			if ( post_password_required( $post ) ) {
+				?>
+				<div class='uagb-post__text uagb-post__excerpt'>
+					<?php echo esc_html__( 'There is no excerpt because this is a protected post.', 'ultimate-addons-for-gutenberg' ); ?>
+				</div>
+				<?php
+				return;
+			}
+
 			if ( 'full_post' === $attributes['displayPostContentRadio'] ) {
 				$excerpt = get_the_content();
+				// Strip Display-Condition-hidden Spectra blocks before the full post content is
+				// printed, so User State (and User Role/Browser/OS/Day) hidden container text is not
+				// leaked to logged-out visitors. get_the_content() returns the raw block markup, which
+				// bypasses the render_block Display Conditions check applied on the normal render path.
+				if ( class_exists( 'UAGB_Init_Blocks' ) ) {
+					$excerpt = UAGB_Init_Blocks::get_instance()->remove_hidden_blocks( $excerpt );
+				}
 			} else {
 				$excerpt_length_fallback = UAGB_Block_Helper::get_fallback_number( $attributes['excerptLength'], 'excerptLength', 'post-timeline' );
 				$excerpt                 = UAGB_Helper::uagb_get_excerpt( $post->ID, $post->post_content, $excerpt_length_fallback );
-			}
-
-			if ( ! $excerpt ) {
-				$excerpt = null;
 			}
 
 			$excerpt = apply_filters( "uagb_single_post_excerpt_{$attributes['post_type']}", $excerpt, get_the_ID(), $attributes );
@@ -2136,6 +2286,12 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 		 * @since 0.0.1
 		 */
 		public function render_button( $attributes ) {
+			$inherit_astra_secondary = $attributes['inheritFromThemeBtn'] && 'secondary' === $attributes['buttonType'];
+			$button_type_class       = $inherit_astra_secondary ? 'ast-outline-button' : 'wp-block-button__link';
+
+			// Initialize an empty string for border style.
+			$border_style = $inherit_astra_secondary ? 'border-width: revert-layer;' : '';
+
 			if ( ! $attributes['displayPostLink'] ) {
 				return;
 			}
@@ -2143,10 +2299,10 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 			$cta_text = ( $attributes['ctaText'] ) ? $attributes['ctaText'] : __( 'Read More', 'ultimate-addons-for-gutenberg' );
 			do_action( "uagb_single_post_before_cta_{$attributes['post_type']}", get_the_ID(), $attributes );
 			$wrap_classes = 'uagb-post__text uagb-post__cta wp-block-button';
-			$link_classes = 'wp-block-button__link uagb-text-link';
+			$link_classes = $button_type_class . ' uagb-text-link';
 			?>
 			<div class="<?php echo esc_attr( $wrap_classes ); ?>">
-				<a class="<?php echo esc_attr( $link_classes ); ?>" href="<?php echo esc_url( apply_filters( "uagb_single_post_link_{$attributes['post_type']}", get_the_permalink(), get_the_ID(), $attributes ) ); ?>" target="<?php echo esc_attr( $target ); ?>" rel="bookmark noopener noreferrer"><?php echo esc_html( $cta_text ); ?></a>
+				<a class="<?php echo esc_attr( $link_classes ); ?>" style="<?php echo esc_attr( $border_style ); ?>" href="<?php echo esc_url( apply_filters( "uagb_single_post_link_{$attributes['post_type']}", get_the_permalink(), get_the_ID(), $attributes ) ); ?>" target="<?php echo esc_attr( $target ); ?>" rel="bookmark noopener noreferrer"><?php echo wp_kses_post( $cta_text ); ?></a>
 			</div>
 			<?php
 			do_action( "uagb_single_post_after_cta_{$attributes['post_type']}", get_the_ID(), $attributes );
@@ -2187,7 +2343,11 @@ if ( ! class_exists( 'UAGB_Post' ) ) {
 					&& - 1 === $wp_query->current_post
 					&& true === $wp_query->is_paged
 				) {
-					$redirect_url = false;
+					// Only prevent redirect if we're on a valid archive/listing page with pagination.
+					// Don't prevent redirects for single posts with invalid pagination.
+					if ( ! is_single() ) {
+						$redirect_url = false;
+					}
 				}
 			}
 

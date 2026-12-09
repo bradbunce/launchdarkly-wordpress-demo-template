@@ -17,10 +17,14 @@ final class FLBuilderAdminPosts {
 		/* Actions */
 		add_action( 'current_screen', __CLASS__ . '::init_rendering' );
 
-		if ( get_transient( 'fl_debug_mode' ) || ( defined( 'FL_ENABLE_META_CSS_EDIT' ) && FL_ENABLE_META_CSS_EDIT ) ) {
+		if ( is_admin() && get_transient( 'fl_debug_mode' ) || ( defined( 'FL_ENABLE_META_CSS_EDIT' ) && FL_ENABLE_META_CSS_EDIT ) ) {
 			add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_box' ) );
 			add_action( 'save_post', array( __CLASS__, 'save_meta' ) );
 		}
+
+		// Registered unconditionally: REST requests (block-editor saves) run with
+		// is_admin() === false, so the feature gate lives inside register_rest_field().
+		add_action( 'rest_api_init', array( __CLASS__, 'register_rest_field' ) );
 
 		/* Filters */
 		add_filter( 'redirect_post_location', __CLASS__ . '::redirect_post_location' );
@@ -37,7 +41,13 @@ final class FLBuilderAdminPosts {
 		// Limit meta box to certain post types.
 		$post_types = array( 'post', 'page' );
 
-		if ( in_array( $post_type, FLBuilderModel::get_post_types() ) ) {
+		if ( in_array( $post_type, FLBuilderModel::get_post_types() ) && ( current_user_can( 'delete_others_posts' ) || FLBuilderModel::user_has_unfiltered_html() ) ) {
+
+			// Skip for post types that support the block editor — the PluginDocumentSettingPanel is used instead.
+			if ( self::post_type_supports_block_editor( $post_type ) ) {
+				return;
+			}
+
 				add_meta_box(
 					'fl_css_js',
 					__( 'Builder CSS/JS', 'fl-builder' ),
@@ -47,6 +57,88 @@ final class FLBuilderAdminPosts {
 					'high'
 				);
 		}
+	}
+
+	/**
+	 * Registers the fl_builder_css_js REST field on Builder post types.
+	 *
+	 * @since 2.9
+	 * @return void
+	 */
+	public static function register_rest_field() {
+
+		// Feature gate (shared with the block-editor panel flag). Not gated on
+		// is_admin() because REST requests run with is_admin() === false.
+		if ( ! FLBuilderWPBlocks::css_js_panel_enabled() ) {
+			return;
+		}
+
+		foreach ( FLBuilderModel::get_post_types() as $post_type ) {
+			register_rest_field(
+				$post_type,
+				'fl_builder_css_js',
+				array(
+					'get_callback'    => array( __CLASS__, 'rest_get_css_js' ),
+					'update_callback' => array( __CLASS__, 'rest_update_css_js' ),
+					'schema'          => array(
+						'type'                 => 'object',
+						'properties'           => array(
+							'css' => array( 'type' => 'string' ),
+							'js'  => array( 'type' => 'string' ),
+						),
+						'additionalProperties' => false,
+					),
+				)
+			);
+		}
+	}
+
+	/**
+	 * REST read callback for fl_builder_css_js.
+	 *
+	 * @since 2.9
+	 * @param array $post Array of post data.
+	 * @return array|null
+	 */
+	public static function rest_get_css_js( $post ) {
+		if ( ! current_user_can( 'delete_others_posts' ) && ! FLBuilderModel::user_has_unfiltered_html() ) {
+			return null;
+		}
+
+		$data = get_post_meta( $post['id'], '_fl_builder_data_settings', true );
+
+		return array(
+			'css' => isset( $data->css ) ? $data->css : '',
+			'js'  => isset( $data->js ) ? $data->js : '',
+		);
+	}
+
+	/**
+	 * REST write callback for fl_builder_css_js.
+	 *
+	 * @since 2.9
+	 * @param array   $value   The incoming css/js values.
+	 * @param WP_Post $post    The post object.
+	 * @return bool|WP_Error
+	 */
+	public static function rest_update_css_js( $value, $post ) {
+		if ( ! current_user_can( 'delete_others_posts' ) && ! FLBuilderModel::user_has_unfiltered_html() ) {
+			return new WP_Error( 'rest_forbidden', __( 'Sorry, you are not allowed to edit this field.', 'fl-builder' ), array( 'status' => 403 ) );
+		}
+
+		$data = get_post_meta( $post->ID, '_fl_builder_data_settings', true );
+
+		if ( ! is_object( $data ) ) {
+			$data = new StdClass();
+		}
+
+		$data->css = isset( $value['css'] ) ? $value['css'] : '';
+		$data->js  = isset( $value['js'] ) ? $value['js'] : '';
+
+		update_post_meta( $post->ID, '_fl_builder_data_settings', $data );
+		update_post_meta( $post->ID, '_fl_builder_draft_settings', $data );
+
+		return true;
 	}
 
 	/**
@@ -125,7 +217,7 @@ final class FLBuilderAdminPosts {
 		$data = get_post_meta( $post_id, '_fl_builder_data_settings', true );
 
 		if ( ! is_object( $data ) ) {
-			$data = new StdClass;
+			$data = new StdClass();
 		}
 		$data->css = $_POST['fl_css'];
 		$data->js  = $_POST['fl_js'];
@@ -133,7 +225,6 @@ final class FLBuilderAdminPosts {
 		// Update the meta field.
 		update_post_meta( $post_id, '_fl_builder_data_settings', $data );
 		update_post_meta( $post_id, '_fl_builder_draft_settings', $data );
-
 	}
 
 	/**
@@ -276,13 +367,7 @@ final class FLBuilderAdminPosts {
 		// Styles
 		wp_enqueue_style( 'fl-builder-admin-posts', FLBuilder::plugin_url() . 'css/fl-builder-admin-posts.css', array(), FL_BUILDER_VERSION );
 
-		// Legacy WP Styles (3.7 and below)
-		if ( version_compare( $wp_version, '3.7', '<=' ) ) {
-			wp_enqueue_style( 'fl-builder-admin-posts-legacy', FLBuilder::plugin_url() . 'css/fl-builder-admin-posts-legacy.css', array(), FL_BUILDER_VERSION );
-		}
-
 		// Scripts
-		wp_enqueue_script( 'json2' );
 		wp_enqueue_script( 'fl-builder-admin-posts', FLBuilder::plugin_url() . 'js/fl-builder-admin-posts.js', array(), FL_BUILDER_VERSION );
 	}
 
@@ -299,11 +384,6 @@ final class FLBuilderAdminPosts {
 		// Builder body class
 		if ( FLBuilderModel::is_builder_enabled() ) {
 			$classes .= ' fl-builder-enabled';
-		}
-
-		// Pre WP 3.8 body class
-		if ( version_compare( $wp_version, '3.8', '<' ) ) {
-			$classes .= ' fl-pre-wp-3-8';
 		}
 
 		return $classes;
@@ -351,6 +431,9 @@ final class FLBuilderAdminPosts {
 				$title                 = false !== get_transient( 'fl_debug_mode' ) ? sprintf( ' title="%s Revision(s)"', count( wp_get_post_revisions( $post ) ) ) : '';
 				$dot                   = '&nbsp;<span style="color:' . ( $enabled ? '#6bc373' : '#d9d9d9' ) . '; font-size:18px;">&bull;</span>';
 				$actions['fl-builder'] = '<a' . $title . ' href="' . FLBuilderModel::get_edit_url() . '">' . FLBuilderModel::get_branding() . $dot . '</a>';
+				/**
+				 * Whether the "Duplicate Layout" link is shown in admin post list row actions.
+				 */
 				if ( $enabled && true === apply_filters( 'fl_builder_duplicate_enabled', true ) ) {
 					$url = add_query_arg( array(
 						'post_type'        => $post->post_type,
@@ -362,7 +445,7 @@ final class FLBuilderAdminPosts {
 					$duplicate_text = sprintf( __( 'Duplicate %s', 'fl-builder' ), $singular_name );
 					/* translators: %1$s: post type being duplicated: %2$s: Branding name */
 					$duplicate_alt                   = esc_attr( sprintf( __( 'Duplicate %1$s with %2$s', 'fl-builder' ), $singular_name, FLBuilderModel::get_branding() ) );
-					$actions['fl-builder-duplicate'] = sprintf( '<a title="%s" href="%s">%s</a>%s', $duplicate_alt, $url, $duplicate_text, $dot );
+					$actions['fl-builder-duplicate'] = sprintf( '<a title="%s" href="%s">%s%s</a>', $duplicate_alt, $url, $duplicate_text, $dot );
 				}
 			}
 		}

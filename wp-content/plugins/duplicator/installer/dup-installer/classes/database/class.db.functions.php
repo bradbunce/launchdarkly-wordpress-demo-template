@@ -5,13 +5,11 @@
  *
  * Standard: PSR-2
  *
- * @package SC\DUPX\DB
- * @link    http://www.php-fig.org/psr/psr-2/
+ * @link http://www.php-fig.org/psr/psr-2/
  */
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-use Duplicator\Installer\Core\Params\Descriptors\ParamDescDatabase;
 use Duplicator\Installer\Utils\Log\Log;
 use Duplicator\Installer\Core\Params\PrmMng;
 use Duplicator\Installer\Core\Params\Descriptors\ParamDescUsers;
@@ -19,47 +17,33 @@ use Duplicator\Libs\Snap\SnapDB;
 
 class DUPX_DB_Functions
 {
-    /**
-     *
-     * @var self
-     */
-    protected static $instance = null;
+    const TABLE_NAME_DUPLICATOR_PACKAGES      = 'duplicator_backups';
+    const TABLE_NAME_DUPLICAT_ENTITIES        = 'duplicator_entities';
+    const TABLE_NAME_DUPLICATOR_ACTIVITY_LOGS = 'duplicator_activity_logs';
+    const TABLE_NAME_WP_USERS                 = 'users';
+    const TABLE_NAME_WP_USERMETA              = 'usermeta';
 
-    /** @var \mysqli connection */
-    private $dbh = null;
-    /** @var float */
-    protected $timeStart = 0;
-
-    /**
-     * current data connection
-     *
-     * @var array connection
-     */
-    private $dataConnection = null;
-
-    /**
-     * list of supported engine types
-     *
-     * @var array
-     */
-    private $engineData = null;
-
-    /**
-     * supported charset and collation data
-     *
-     * @var array
-     */
-    private $charsetData = null;
-
-    /**
-     * default charset in dwtabase connection
-     *
-     * @var string
-     */
-    private $defaultCharset = null;
+    /** @var ?self */
+    protected static $instance;
+    /** @var ?mysqli */
+    private $dbh;
+    protected float $timeStart;
+    /** @var ?array<string, string> current data connection */
+    private $dataConnection;
+    /** @var ?array<int,array{name:string,isDefault:bool}> list of supported engine types */
+    private $engineData;
+    /** @var ?array<string,array{defCollation:false|string,collations:string[]}> supported charset and collation data */
+    private $charsetData;
+    /** @var ?array<string,string> default charset in dwtabase connection */
+    private $defaultCharset;
+    /** @var array<string,?string> Names this server gives to the charsets and collations asked for, null when unsupported */
+    private $serverNames = [];
     /** @var int */
     private $rename_tbl_log = 0;
 
+    /**
+     * Class constructor
+     */
     private function __construct()
     {
         $this->timeStart = DUPX_U::getMicrotime();
@@ -80,9 +64,9 @@ class DUPX_DB_Functions
     /**
      * Returns mysqli handle
      *
-     * @param array|null $customConnection
+     * @param ?array<string,?string> $customConnection custom connection data
      *
-     * @return mysqli|null
+     * @return ?mysqli
      */
     public function dbConnection($customConnection = null)
     {
@@ -117,13 +101,13 @@ class DUPX_DB_Functions
 
         if ($dbh != false) {
             $this->dbh            = $dbh;
-            $this->dataConnection = array(
+            $this->dataConnection = [
                 'dbhost' => $dbhost,
                 'dbname' => $dbname,
                 'dbuser' => $dbuser,
                 'dbpass' => $dbpass,
-                'dbflag'  => $dbflag
-            );
+                'dbflag' => $dbflag,
+            ];
         } else {
             $dbConnError = (mysqli_connect_error()) ? 'Error: ' . mysqli_connect_error() : 'Unable to Connect';
             $msg         = "Unable to connect with the following parameters:<br/>"
@@ -146,10 +130,10 @@ class DUPX_DB_Functions
     /**
      * Check flags dbconnection
      *
-     * @param string $dbhost
-     * @param string $dbuser
-     * @param string $dbpass
-     * @param string $dbname
+     * @param string $dbhost host
+     * @param string $dbuser user
+     * @param string $dbpass password
+     * @param string $dbname database name
      *
      * @return bool|mysqli
      */
@@ -162,19 +146,27 @@ class DUPX_DB_Functions
         if (($dbh = DUPX_DB::connect($dbhost, $dbuser, $dbpass, $dbname)) != false) {
             $dbflag                         = DUPX_DB::MYSQLI_CLIENT_NO_FLAGS;
             $wpConfigFalgsVal['inWpConfig'] = false;
-            $wpConfigFalgsVal['value']      = array();
+            $wpConfigFalgsVal['value']      = [];
         } elseif (!$isLocalhost && ($dbh = DUPX_DB::connect($dbhost, $dbuser, $dbpass, $dbname, MYSQLI_CLIENT_SSL)) != false) {
             $dbflag                         = MYSQLI_CLIENT_SSL;
             $wpConfigFalgsVal['inWpConfig'] = true;
-            $wpConfigFalgsVal['value']      = array(MYSQLI_CLIENT_SSL);
+            $wpConfigFalgsVal['value']      = [MYSQLI_CLIENT_SSL];
         } elseif (
             !$isLocalhost &&
             defined("MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT") &&
-            ($dbh = DUPX_DB::connect($dbhost, $dbuser, $dbpass, $dbname, MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT)) != false
+            (
+                $dbh = DUPX_DB::connect(
+                    $dbhost,
+                    $dbuser,
+                    $dbpass,
+                    $dbname,
+                    MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT
+                )
+            ) != false
         ) {
             $dbflag                         = MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
             $wpConfigFalgsVal['inWpConfig'] = true;
-            $wpConfigFalgsVal['value']      = array(MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT);
+            $wpConfigFalgsVal['value']      = [$dbflag];
         } else {
             $dbflag = DUPX_DB::MYSQLI_CLIENT_NO_FLAGS;
         }
@@ -189,8 +181,10 @@ class DUPX_DB_Functions
 
     /**
      * close db connection if is open
+     *
+     * @return void
      */
-    public function closeDbConnection()
+    public function closeDbConnection(): void
     {
         if (!is_null($this->dbh)) {
             mysqli_close($this->dbh);
@@ -198,9 +192,15 @@ class DUPX_DB_Functions
             $this->dataConnection = null;
             $this->charsetData    = null;
             $this->defaultCharset = null;
+            $this->serverNames    = [];
         }
     }
 
+    /**
+     * get default charset
+     *
+     * @return string
+     */
     public function getDefaultCharset()
     {
         if (is_null($this->defaultCharset)) {
@@ -226,9 +226,9 @@ class DUPX_DB_Functions
 
     /**
      *
-     * @param string $charset
+     * @param string $charset charset
      *
-     * @return string|bool // false if charset don't exists
+     * @return string|false false if charset don't exists
      */
     public function getDefaultCollateOfCharset($charset)
     {
@@ -237,7 +237,9 @@ class DUPX_DB_Functions
     }
 
     /**
-     * @return array list of supported MySQL engine data\
+     * Get list of supported MySQL engine
+     *
+     * @return array<int,array{name:string,isDefault:bool}>
      */
     public function getEngineData()
     {
@@ -248,16 +250,16 @@ class DUPX_DB_Functions
                 throw new Exception('SQL ERROR:' . mysqli_error($this->dbh));
             }
 
-            $this->engineData = array();
+            $this->engineData = [];
             while ($row = $result->fetch_array()) {
                 if ($row[1] !== "YES" && $row[1] !== "DEFAULT") {
                     continue;
                 }
 
-                $this->engineData[] = array(
-                    "name"        => $row[0],
-                    "isDefault"   => $row[1] === "DEFAULT"
-                );
+                $this->engineData[] = [
+                    "name"      => $row[0],
+                    "isDefault" => $row[1] === "DEFAULT",
+                ];
             }
         }
 
@@ -265,17 +267,17 @@ class DUPX_DB_Functions
     }
 
     /**
-     * @return array list of supported MySQL engine names
+     * @return string[] list of supported MySQL engine names
      */
-    public function getSupportedEngineList()
+    public function getSupportedEngineList(): array
     {
-        return array_map(function ($engine) {
-            return $engine["name"];
-        }, $this->getEngineData());
+        return array_map(fn($engine): string => $engine["name"], $this->getEngineData());
     }
 
     /**
-     * @return string the default MySQL engine of the database
+     * Returns default MySQL engine of the database
+     *
+     * @return string
      */
     public function getDefaultEngine()
     {
@@ -289,10 +291,11 @@ class DUPX_DB_Functions
     }
 
     /**
+     * Get charset and collation data
      *
-     * @return array
+     * @return array<string,array{defCollation:false|string,collations:string[]}>
      */
-    public function getCharsetAndCollationData()
+    public function getCharsetAndCollationData(): array
     {
         if (is_null($this->charsetData)) {
             $this->dbConnection();
@@ -301,21 +304,24 @@ class DUPX_DB_Functions
                 throw new Exception('SQL ERROR:' . mysqli_error($this->dbh));
             }
 
+            $this->charsetData = [];
+
             while ($row = $result->fetch_array()) {
                 $collation = $row[0];
                 $charset   = $row[1];
                 $default   = filter_var($row[3], FILTER_VALIDATE_BOOLEAN);
                 $compiled  = filter_var($row[4], FILTER_VALIDATE_BOOLEAN);
 
-                if (!$compiled) {
+                // Collations that apply to several charsets, such as the MariaDB UCA 14.0 ones, have no charset
+                if (!$compiled || $charset === null) {
                     continue;
                 }
 
                 if (!isset($this->charsetData[$charset])) {
-                    $this->charsetData[$charset] = array(
+                    $this->charsetData[$charset] = [
                         'defCollation' => false,
-                        'collations'   => array()
-                    );
+                        'collations'   => [],
+                    ];
                 }
 
                 $this->charsetData[$charset]['collations'][] = $collation;
@@ -325,6 +331,13 @@ class DUPX_DB_Functions
             }
 
             $result->free();
+            $this->addFullCollationNames();
+
+            $defaults = [];
+            foreach (DUPX_DB::queryToArray($this->dbh, "SHOW CHARACTER SET") as $charsetRow) {
+                $defaults[(string) $charsetRow[0]] = (string) $charsetRow[2];
+            }
+            $this->charsetData = self::setDefaultCollations($this->charsetData, $defaults);
 
             ksort($this->charsetData);
             foreach (array_keys($this->charsetData) as $charset) {
@@ -335,10 +348,65 @@ class DUPX_DB_Functions
     }
 
     /**
+     * Set the default collation of each charset to the one the server's charset list gives: the SHOW COLLATION
+     * flag is missing when the server maps the charset to another collation, such as a MariaDB UCA 14.0 one.
+     * A default missing from the charset's collations is added to them, since the server reports it as supported
+     *
+     * @param array<string,array{defCollation:false|string,collations:string[]}> $charsetData charset and collation data
+     * @param array<string,string>                                               $defaults    default collation by charset
+     *
+     * @return array<string,array{defCollation:false|string,collations:string[]}>
+     */
+    public static function setDefaultCollations(array $charsetData, array $defaults): array
+    {
+        foreach ($defaults as $charset => $collation) {
+            if (!isset($charsetData[$charset]) || strlen($collation) === 0) {
+                continue;
+            }
+            $charsetData[$charset]['defCollation'] = $collation;
+            if (!in_array($collation, $charsetData[$charset]['collations'], true)) {
+                $charsetData[$charset]['collations'][] = $collation;
+            }
+        }
+        return $charsetData;
+    }
+
+    /**
+     * Add the collations MariaDB names after their charset, such as utf8mb4_uca1400_ai_ci: SHOW COLLATION lists them
+     * once, under their short name and without a charset, while tables use the full name
+     *
+     * @return void
+     */
+    private function addFullCollationNames(): void
+    {
+        $hasFullNames = DUPX_DB::queryColumnToArray(
+            $this->dbh,
+            "SELECT COUNT(*) FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = 'information_schema' " .
+            "AND `TABLE_NAME` = 'COLLATION_CHARACTER_SET_APPLICABILITY' AND `COLUMN_NAME` = 'FULL_COLLATION_NAME'"
+        );
+        if ((int) ($hasFullNames[0] ?? 0) === 0) {
+            return;
+        }
+
+        $rows = DUPX_DB::queryToArray(
+            $this->dbh,
+            "SELECT `CHARACTER_SET_NAME`, `FULL_COLLATION_NAME` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`"
+        );
+        foreach ($rows as [$charset, $collation]) {
+            if (isset($this->charsetData[$charset])) {
+                $this->charsetData[$charset]['collations'][] = $collation;
+            }
+        }
+        foreach (array_keys($this->charsetData) as $charset) {
+            $this->charsetData[$charset]['collations'] = array_values(array_unique($this->charsetData[$charset]['collations']));
+        }
+    }
+
+    /**
      *
      * @return string[]
      */
-    public function getCharsetsList()
+    public function getCharsetsList(): array
     {
         return array_keys($this->getCharsetAndCollationData());
     }
@@ -347,41 +415,130 @@ class DUPX_DB_Functions
      *
      * @return string[]
      */
-    public function getCollationsList()
+    public function getCollationsList(): array
     {
-        $result = array();
+        $result = [];
         foreach ($this->getCharsetAndCollationData() as $charsetInfo) {
             $result = array_merge($result, $charsetInfo['collations']);
         }
         return array_unique($result);
     }
 
-    public function getRealCharsetByParam()
+    /**
+     * The name this server gives to a charset: the charset itself when the server lists it, the charset an alias stands
+     * for, as utf8 stands for utf8mb3 or utf8mb4 depending on the server, or null when the server does not support it.
+     * The server resolves the name, so every alias it accepts is recognized.
+     *
+     * @param string $charset Charset name
+     *
+     * @return ?string
+     */
+    public function getServerCharsetName(string $charset): ?string
     {
-        $this->getCharsetAndCollationData();
-        //$sourceCharset = DUPX_ArchiveConfig::getInstance()->getWpConfigDefineValue('DB_CHARSET', '');
-        $sourceCharset = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_CHARSET);
-        return (array_key_exists($sourceCharset, $this->charsetData) ? $sourceCharset : $this->getDefaultCharset());
-    }
-
-    public function getRealCollateByParam()
-    {
-        $this->getCharsetAndCollationData();
-        $charset = $this->getRealCharsetByParam();
-        //$sourceCollate = DUPX_ArchiveConfig::getInstance()->getWpConfigDefineValue('DB_COLLATE', '');
-        $sourceCollate = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_COLLATE);
-        return (strlen($sourceCollate) == 0 || !in_array($sourceCollate, $this->charsetData[$charset]['collations'])) ?
-            $this->getDefaultCollateOfCharset($charset) :
-            $sourceCollate;
+        $data = $this->getCharsetAndCollationData();
+        if (isset($data[$charset])) {
+            return $charset;
+        }
+        $name = $this->askServerName("SELECT CHARSET(CONVERT('' USING %s))", $charset);
+        return ($name !== null && isset($data[$name])) ? $name : null;
     }
 
     /**
+     * The name this server gives to a collation: the collation itself when the server lists it, the collation an alias
+     * stands for, as utf8_general_ci stands for utf8mb3_general_ci, or null when the server does not support it.
      *
-     * @param null|string $prefix
+     * @param string $collation Collation name
+     * @param string $charset   Charset of the collation, empty to take it from the start of the collation name
+     *
+     * @return ?string
+     */
+    public function getServerCollationName(string $collation, string $charset = ''): ?string
+    {
+        $collations = $this->getCollationsList();
+        if (in_array($collation, $collations, true)) {
+            return $collation;
+        }
+        if ($charset === '') {
+            $charset = explode('_', $collation)[0];
+        }
+        $name = $this->askServerName("SELECT COLLATION(CONVERT('' USING %s) COLLATE %s)", $charset, $collation);
+        return ($name !== null && in_array($name, $collations, true)) ? $name : null;
+    }
+
+    /**
+     * Ask the server the name it gives to charsets or collations, once per request
+     *
+     * @param string $sqlFormat Query, with a %s for each name
+     * @param string ...$names  Charset or collation names
+     *
+     * @return ?string The name, null when the server does not know it
+     */
+    private function askServerName(string $sqlFormat, string ...$names): ?string
+    {
+        $key = $sqlFormat . '|' . implode('|', $names);
+        if (array_key_exists($key, $this->serverNames)) {
+            return $this->serverNames[$key];
+        }
+        $this->serverNames[$key] = null;
+        foreach ($names as $name) {
+            // Names are written in the query: only identifiers are asked
+            if (preg_match('/^[A-Za-z0-9_]+$/', $name) !== 1) {
+                return null;
+            }
+        }
+        $result = DUPX_DB::mysqli_query($this->dbConnection(), vsprintf($sqlFormat, $names), Log::LV_DEBUG);
+        if ($result instanceof mysqli_result) {
+            $row = $result->fetch_row();
+            $result->free();
+            if (is_array($row) && is_string($row[0]) && $row[0] !== '') {
+                $this->serverNames[$key] = $row[0];
+            }
+        }
+        return $this->serverNames[$key];
+    }
+
+    /**
+     * Get real charset by param: the charset of the source site when the server supports it, also under another name
      *
      * @return string
      */
-    public static function getOptionsTableName($prefix = null)
+    public function getRealCharsetByParam()
+    {
+        //$sourceCharset = DUPX_ArchiveConfig::getInstance()->getWpConfigDefineValue('DB_CHARSET', '');
+        $sourceCharset = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_CHARSET);
+        return ($this->getServerCharsetName($sourceCharset) !== null ? $sourceCharset : $this->getDefaultCharset());
+    }
+
+    /**
+     * Get real collate by param: the collation of the source site when the server supports it for the charset used,
+     * also under another name
+     *
+     * @return string
+     */
+    public function getRealCollateByParam()
+    {
+        $this->getCharsetAndCollationData();
+        $charset       = $this->getRealCharsetByParam();
+        $serverCharset = $this->getServerCharsetName($charset) ?? $charset;
+        //$sourceCollate = DUPX_ArchiveConfig::getInstance()->getWpConfigDefineValue('DB_COLLATE', '');
+        $sourceCollate = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_COLLATE);
+        if (strlen($sourceCollate) > 0) {
+            $serverCollate = $this->getServerCollationName($sourceCollate, $charset);
+            if ($serverCollate !== null && in_array($serverCollate, $this->charsetData[$serverCharset]['collations'], true)) {
+                return $sourceCollate;
+            }
+        }
+        return $this->getDefaultCollateOfCharset($serverCharset);
+    }
+
+    /**
+     * Return option name table.
+     *
+     * @param ?string $prefix table prefix, if null take wp table prefix by default
+     *
+     * @return string
+     */
+    public static function getOptionsTableName($prefix = null): string
     {
         if (is_null($prefix)) {
             $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
@@ -390,12 +547,27 @@ class DUPX_DB_Functions
     }
 
     /**
+     * Return activity logs table name.
      *
-     * @param null|string $prefix
+     * @param ?string $prefix table prefix, if null take wp table prefix by default
      *
      * @return string
      */
-    public static function getPostsTableName($prefix = null)
+    public static function getActivityLogsTableName($prefix = null): string
+    {
+        if (is_null($prefix)) {
+            $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
+        }
+        return $prefix . self::TABLE_NAME_DUPLICATOR_ACTIVITY_LOGS;
+    }
+
+    /**
+     *
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
+     *
+     * @return string
+     */
+    public static function getPostsTableName($prefix = null): string
     {
         if (is_null($prefix)) {
             $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
@@ -405,49 +577,79 @@ class DUPX_DB_Functions
 
     /**
      *
-     * @param null|string $prefix
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
      *
      * @return string
      */
-    public static function getUserTableName($prefix = null)
+    public static function getUserTableName($prefix = null): string
     {
         if (is_null($prefix)) {
             $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
         }
-        return $prefix . 'users';
+        return $prefix . self::TABLE_NAME_WP_USERS;
     }
 
     /**
      *
-     * @param null|string $prefix
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
      *
      * @return string
      */
-    public static function getUserMetaTableName($prefix = null)
+    public static function getUserMetaTableName($prefix = null): string
     {
         if (is_null($prefix)) {
             $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
         }
-        return $prefix . 'usermeta';
+        return $prefix . self::TABLE_NAME_WP_USERMETA;
     }
 
     /**
      *
-     * @param null|string $prefix
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
      *
      * @return string
      */
-    public static function getPackagesTableName($prefix = null)
+    public static function getPackagesTableName($prefix = null): string
     {
         if (is_null($prefix)) {
             $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
         }
-        return $prefix . 'duplicator_packages';
+        return $prefix . self::TABLE_NAME_DUPLICATOR_PACKAGES;
     }
 
     /**
      *
-     * @param string $userLogin
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
+     *
+     * @return string
+     */
+    public static function getEntitiesTableName($prefix = null): string
+    {
+        if (is_null($prefix)) {
+            $prefix = PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_TABLE_PREFIX);
+        }
+        return $prefix . self::TABLE_NAME_DUPLICAT_ENTITIES;
+    }
+
+    /**
+     * Get Duplicator tables names
+     *
+     * @param string $prefix table prefix
+     *
+     * @return string[]
+     */
+    public static function getDuplicatorTablesNames($prefix): array
+    {
+        return [
+            self::getEntitiesTableName($prefix),
+            self::getPackagesTableName($prefix),
+            self::getActivityLogsTableName($prefix),
+        ];
+    }
+
+    /**
+     *
+     * @param string $userLogin user login
      *
      * @return boolean return true if user login name exists in users table
      */
@@ -467,7 +669,15 @@ class DUPX_DB_Functions
         return ($result->num_rows > 0);
     }
 
-    public function userPwdReset($userId, $newPassword)
+    /**
+     * User password reset
+     *
+     * @param int    $userId      user id
+     * @param string $newPassword new password
+     *
+     * @return bool
+     */
+    public function userPwdReset($userId, $newPassword): bool
     {
         $tableName = mysqli_real_escape_string($this->dbh, self::getUserTableName());
         $query     = 'UPDATE `' . $tableName . '` '
@@ -483,21 +693,26 @@ class DUPX_DB_Functions
     /**
      * return true if all tables passed in list exists
      *
-     * @param string|array $tables
+     * @param string|string[] $tables list of table names
+     *
+     * @return bool
      */
     public function tablesExist($tables)
     {
+        //SHOW TABLES FROM c1_temptest WHERE Tables_in_c1_temptest IN ('i5tr4_users','i5tr4_usermeta')
         $this->dbConnection();
 
+        if (empty($this->dataConnection['dbname'])) {
+            return false;
+        }
+
         if (is_scalar($tables)) {
-            $tables = array($tables);
+            $tables = [$tables];
         }
         $dbName = mysqli_real_escape_string($this->dbh, $this->dataConnection['dbname']);
         $dbh    = $this->dbh;
 
-        $escapedTables = array_map(function ($table) use ($dbh) {
-            return "'" . mysqli_real_escape_string($dbh, $table) . "'";
-        }, $tables);
+        $escapedTables = array_map(fn($table): string => "'" . mysqli_real_escape_string($dbh, $table) . "'", $tables);
 
         $sql = 'SHOW TABLES FROM `' . $dbName . '` WHERE `Tables_in_' . $dbName . '` IN (' . implode(',', $escapedTables) . ')';
         if (($result = DUPX_DB::mysqli_query($this->dbh, $sql)) === false) {
@@ -510,20 +725,15 @@ class DUPX_DB_Functions
     /**
      * Get table replace names from regex pattern
      *
-     * @param string[] $tableList
-     * @param string $pattern     regex search string
-     * @param string $replacement regex replace string
+     * @param string[] $tableList   list of table names
+     * @param string   $pattern     regex search string
+     * @param string   $replacement regex replace string
      *
-     * @return array [
-     *                 [
-     *                   'old' => string
-     *                   'new' => string
-     *                 ]
-     *               ]
+     * @return array<array{old:string,new:string}> list of table names
      */
-    protected static function getTablesReplaceList($tableList, $pattern, $replacement)
+    protected static function getTablesReplaceList($tableList, $pattern, $replacement): array
     {
-        $result = array();
+        $result = [];
         if (count($tableList) == 0) {
             return $result;
         }
@@ -534,36 +744,40 @@ class DUPX_DB_Functions
             $newName = substr(preg_replace($pattern, $replacement, $oldName), 0, 64); // Truncate too long table names
             $nSuffix = 1;
             while (in_array($newName, $newNames)) {
-                $suffix  = '_' . base_convert($nSuffix, 10, 36);
+                $suffix  = '_' . base_convert((string) $nSuffix, 10, 36);
                 $newName = substr($newName, 0, -strlen($suffix)) . $suffix;
                 $nSuffix++;
             }
             $newNames[$index] = $newName;
-            $result[]         = array(
+            $result[]         = [
                 'old' => $oldName,
-                'new' => $newName
-            );
+                'new' => $newName,
+            ];
         }
         return $result;
     }
 
     /**
+     * Replace table name with regex
      *
-     * @param type $newPrefix
-     * @param type $options
+     * @param string              $pattern     regex pattern
+     * @param string              $replacement regex replacement
+     * @param array<string,mixed> $options     options
+     *
+     * @return void
      */
-    public function pregReplaceTableName($pattern, $replacement, $options = array())
+    public function pregReplaceTableName($pattern, $replacement, $options = []): void
     {
         $this->dbConnection();
 
-        $options = array_merge(array(
-            'exclude'              => array(), // exclude table list,
+        $options = array_merge([
+            'exclude'              => [], // exclude table list,
             'prefixFilter'         => false,
             'regexFilter'          => false, // filter tables with regexp
             'notRegexFilter'       => false, // filter tables with not regexp
             'regexTablesDropFkeys' => false,
-            'copyTables'           => array() // tables that needs to be copied instead of renamed
-            ), $options);
+            'copyTables'           => [], // tables that needs to be copied instead of renamed
+        ], $options);
 
         $escapedDbName = mysqli_real_escape_string($this->dbh, PrmMng::getInstance()->getValue(PrmMng::PARAM_DB_NAME));
 
@@ -583,9 +797,7 @@ class DUPX_DB_Functions
             $where .= ' AND `' . $tablesIn . '` NOT REGEXP "' . mysqli_real_escape_string($this->dbh, $options['notRegexFilter']) . '"';
         }
 
-        if (($tablesList = DUPX_DB::queryColumnToArray($this->dbh, 'SHOW TABLES FROM `' . $escapedDbName . '`' . $where)) === false) {
-            Log::error('SQL ERROR:' . mysqli_error($this->dbh));
-        }
+        $tablesList = DUPX_DB::queryColumnToArray($this->dbh, 'SHOW TABLES FROM `' . $escapedDbName . '`' . $where);
 
         if (is_array($options['exclude'])) {
             $tablesList = array_diff($tablesList, $options['exclude']);
@@ -623,9 +835,9 @@ class DUPX_DB_Functions
 
     /**
      *
-     * @param string $tableNamePatten
+     * @param false|string $tableNamePatten table name pattern
      *
-     * @return array
+     * @return array<array{tableName:string, fKeyName:string}>
      */
     public function getForeinKeysData($tableNamePatten = false)
     {
@@ -650,11 +862,11 @@ class DUPX_DB_Functions
 
     /**
      *
-     * @param string $tableNamePatten
+     * @param false|string $tableNamePatten table name pattern
      *
      * @return boolean
      */
-    public function dropForeignKeys($tableNamePatten = false)
+    public function dropForeignKeys($tableNamePatten = false): bool
     {
         foreach ($this->getForeinKeysData($tableNamePatten) as $fKeyData) {
             $escapedTableName = mysqli_real_escape_string($this->dbh, $fKeyData['tableName']);
@@ -667,35 +879,60 @@ class DUPX_DB_Functions
         return true;
     }
 
-    public function copyTable($existing_name, $new_name, $delete_if_conflict = false)
+    /**
+     * Copy table
+     *
+     * @param string $existing_name      existing table name
+     * @param string $new_name           new table name
+     * @param bool   $delete_if_conflict delete table if conflict
+     *
+     * @return void
+     */
+    public function copyTable($existing_name, $new_name, $delete_if_conflict = false): void
     {
         $this->dbConnection();
-        return DUPX_DB::copyTable($this->dbh, $existing_name, $new_name, $delete_if_conflict);
+        DUPX_DB::copyTable($this->dbh, $existing_name, $new_name, $delete_if_conflict);
     }
 
-    public function renameTable($existing_name, $new_name, $delete_if_conflict = false)
+    /**
+     * Rename table
+     *
+     * @param string $existing_name      existing table name
+     * @param string $new_name           new table name
+     * @param bool   $delete_if_conflict delete table if conflict
+     *
+     * @return void
+     */
+    public function renameTable($existing_name, $new_name, $delete_if_conflict = false): void
     {
         $this->dbConnection();
-        return DUPX_DB::renameTable($this->dbh, $existing_name, $new_name, $delete_if_conflict);
+        DUPX_DB::renameTable($this->dbh, $existing_name, $new_name, $delete_if_conflict);
     }
 
-    public function dropTable($name)
+    /**
+     * Drop table
+     *
+     * @param string $name table name
+     *
+     * @return void
+     */
+    public function dropTable($name): void
     {
         $this->dbConnection();
-        return DUPX_DB::dropTable($this->dbh, $name);
+        DUPX_DB::dropTable($this->dbh, $name);
     }
 
     /**
      *
-     * @param string $prefix
+     * @param string $prefix table prefix
      *
-     * @return boolean
+     * @return false|array<array{id:int,user_login:string}>
      */
     public function getAdminUsers($prefix)
     {
         $escapedPrefix = mysqli_real_escape_string($this->dbh, $prefix);
-        $userTable     = mysqli_real_escape_string($this->dbh, $this->getUserTableName($prefix));
-        $userMetaTable = mysqli_real_escape_string($this->dbh, $this->getUserMetaTableName($prefix));
+        $userTable     = mysqli_real_escape_string($this->dbh, static::getUserTableName($prefix));
+        $userMetaTable = mysqli_real_escape_string($this->dbh, static::getUserMetaTableName($prefix));
 
         $sql = 'SELECT `' . $userTable . '`.`id` AS id, `' . $userTable . '`.`user_login` AS user_login FROM `' . $userTable . '` '
             . 'INNER JOIN `' . $userMetaTable . '` ON ( `' . $userTable . '`.`id` = `' . $userMetaTable . '`.`user_id` ) '
@@ -706,45 +943,84 @@ class DUPX_DB_Functions
             return false;
         }
 
-        $result = array();
-        while ($row    = $queryResult->fetch_assoc()) {
-            $result[] = $row;
+        $result = [];
+        while ($row = $queryResult->fetch_assoc()) {
+            $result[] = [
+                'id'         => (int) $row['id'],
+                'user_login' => $row['user_login'],
+            ];
         }
         return $result;
     }
 
     /**
-     * Returns the Duplicator version if it exists, otherwise false
+     * Returns the Duplicator version if it exists, otherwise false.
      *
-     * @param $prefix
+     * The option value may be stored either as plain "<VERSION>" (older installs)
+     * or "<VERSION>|<VARIANT>" (4.5.26+). Only the version portion is returned so
+     * callers can compare versions without parsing.
+     *
+     * @param string $prefix table prefix
      *
      * @return false|string Duplicator version
      */
     public function getDuplicatorVersion($prefix)
     {
         $optionsTable = self::getOptionsTableName($prefix);
-        $sql          = "SELECT `option_value` FROM `{$optionsTable}` WHERE `option_name` = 'duplicator_version_plugin'";
+        $sql          = "SELECT `option_value` FROM `{$optionsTable}` WHERE `option_name` = 'dupli_opt_version'";
 
         if (($queryResult = DUPX_DB::mysqli_query($this->dbh, $sql)) === false || $queryResult->num_rows === 0) {
             return false;
         }
 
-        $row = $queryResult->fetch_row();
-        return $row[0];
+        $row   = $queryResult->fetch_row();
+        $parts = explode('|', (string) $row[0], 2);
+        return $parts[0];
+    }
+
+    /**
+     * Return unique identifier identifier of current overwrite site if exists
+     *
+     * @param string $prefix table prefix
+     *
+     * @return string Unique Identifier
+     */
+    public function getUniqueId($prefix): string
+    {
+        $optionsTable = self::getOptionsTableName($prefix);
+
+        // Get from UniqueId option
+        $sql = "SELECT `option_value` FROM `{$optionsTable}` WHERE `option_name` = 'dupli_opt_unique_id'";
+        if (($queryResult = DUPX_DB::mysqli_query($this->dbh, $sql)) !== false && $queryResult->num_rows > 0) {
+            $identifier = $queryResult->fetch_row();
+            if (!empty($identifier[0])) {
+                return $identifier[0];
+            }
+        }
+
+        // Fallback to plugin data stats (for migrations from older sites)
+        $sql = "SELECT `option_value` FROM `{$optionsTable}` WHERE `option_name` = 'dupli_opt_plugin_data_stats'";
+        if (($queryResult = DUPX_DB::mysqli_query($this->dbh, $sql)) === false || $queryResult->num_rows === 0) {
+            return '';
+        }
+
+        $dataStat = $queryResult->fetch_row();
+        $dataStat = json_decode($dataStat[0], true);
+        return $dataStat['identifier'] ?? '';
     }
 
     /**
      *
-     * @param int $userId
-     * @param null|string $prefix
+     * @param int         $userId user id
+     * @param null|string $prefix table prefix, if null take wp table prefix by default
      *
      * @return boolean
      */
-    public function updatePostsAuthor($userId, $prefix = null)
+    public function updatePostsAuthor($userId, $prefix = null): bool
     {
         $this->dbConnection();
         //UPDATE `i5tr4_posts` SET `post_author` = 7 WHERE TRUE
-        $postsTable = mysqli_real_escape_string($this->dbh, $this->getPostsTableName($prefix));
+        $postsTable = mysqli_real_escape_string($this->dbh, static::getPostsTableName($prefix));
         $sql        = 'UPDATE `' . $postsTable . '` SET `post_author` = ' . ((int) $userId) . ' WHERE TRUE';
         Log::info('EXECUTE QUERY ' . $sql);
         if (($result     = DUPX_DB::mysqli_query($this->dbh, $sql)) === false) {
@@ -758,16 +1034,42 @@ class DUPX_DB_Functions
      *
      * @return string[] Array of tables to be excluded
      */
-    public static function getExcludedTables()
+    public static function getExcludedTables(): array
     {
-        $excludedTables = array();
+        $excludedTables = [];
 
         if (ParamDescUsers::getUsersMode() !== ParamDescUsers::USER_MODE_OVERWRITE) {
             $overwriteData    = PrmMng::getInstance()->getValue(PrmMng::PARAM_OVERWRITE_SITE_DATA);
             $excludedTables[] = self::getUserTableName($overwriteData['table_prefix']);
             $excludedTables[] = self::getUserMetaTableName($overwriteData['table_prefix']);
         }
-
         return $excludedTables;
+    }
+
+    /**
+     * Get list of staging table prefixes from database
+     *
+     * Staging tables follow the pattern: dstg{id}_{prefix}
+     * For example: dstg1_wp_, dstg2_wp_
+     *
+     * @param string[] $tables Array of table names to filter
+     *
+     * @return string[] Array of unique staging prefixes found
+     */
+    public static function getStagingTablePrefixes(array $tables): array
+    {
+        $stagingPrefixes = [];
+
+        foreach ($tables as $tableName) {
+            // Match tables starting with dstg followed by digits and underscore
+            if (preg_match('/^(dstg\d+_)/', $tableName, $matches)) {
+                $prefix = $matches[1];
+                if (!in_array($prefix, $stagingPrefixes)) {
+                    $stagingPrefixes[] = $prefix;
+                }
+            }
+        }
+
+        return $stagingPrefixes;
     }
 }

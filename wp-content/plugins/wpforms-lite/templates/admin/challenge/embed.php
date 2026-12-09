@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				printf(
 					wp_kses(
 						/* translators: %s - link to the WPForms documentation page. */
-						__( 'Click the plus button, search for WPForms, click the block to<br>embed it. <a href="%s" target="_blank" rel="noopener noreferrer">Learn More</a>.', 'wpforms-lite' ),
+						__( 'Click the plus button, search for WPForms, click the block to<br>embed it. <a href="%s" target="_blank" rel="noopener noreferrer">Learn More</a>', 'wpforms-lite' ),
 						[
 							'a'  => [
 								'href'   => [],
@@ -78,8 +78,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 				);
 				?>
 			</p>
-			<a href="https://wordpress.org/support/plugin/wpforms-lite/reviews/?filter=5#new-post" class="wpforms-challenge-popup-btn wpforms-challenge-popup-rate-btn" target="_blank" rel="noopener"><?php esc_html_e( 'Rate WPForms on WordPress.org', 'wpforms-lite' ); ?>
-				<span class="dashicons dashicons-external"></span></a>
+			<a
+					href="<?php echo wpforms_wp_org_review_link(); ?>"
+					class="wpforms-challenge-popup-btn wpforms-challenge-popup-rate-btn" target="_blank" rel="noopener">
+				<?php esc_html_e( 'Rate WPForms on WordPress.org', 'wpforms-lite' ); ?>
+				<span class="dashicons dashicons-external"></span>
+			</a>
 		</div>
 		<?php echo $congrats_popup_footer; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 	</div>
@@ -90,16 +94,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</div>
 		<div class="wpforms-challenge-popup-content">
 			<form id="wpforms-challenge-contact-form">
-				<h3><?php esc_html_e( 'Help us improve WPForms', 'wpforms-lite' ); ?></h3>
+				<h3><?php esc_html_e( 'Do you need more help?', 'wpforms-lite' ); ?></h3>
 				<p>
 					<?php
-					echo esc_html(
+					echo wp_kses(
 						sprintf(
 							/* translators: %1$d - number of minutes, %2$s - singular or plural form of 'minute'. */
-							__( 'We\'re sorry that it took longer than %1$d %2$s to create a form. Our goal is to create the most beginner friendly WordPress form plugin. Please take a moment to let us know how we can improve WPForms.', 'wpforms-lite' ),
+							__( 'We\'re sorry that it took longer than %1$d %2$s to publish your form. Our goal is to create the most beginner-friendly WordPress form plugin.<br>How can we help you to be successful? Please send us your feedback. Our support team is standing by to help.', 'wpforms-lite' ),
 							absint( $minutes ),
 							_n( 'minute', 'minutes', absint( $minutes ), 'wpforms-lite' )
-						)
+						),
+						[ 'br' => [] ]
 					);
 					?>
 				</p>

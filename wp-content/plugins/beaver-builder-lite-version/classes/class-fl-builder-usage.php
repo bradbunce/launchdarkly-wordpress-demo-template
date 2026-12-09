@@ -18,7 +18,6 @@ final class FLBuilderUsage {
 		add_action( $hook, array( 'FLBuilderUsage', 'render_notification' ) );
 		add_action( 'fl_builder_usage_event', array( 'FLBuilderUsage', 'send_stats' ) );
 		add_action( 'wp_ajax_fl_usage_toggle', array( 'FLBuilderUsage', 'callback' ) );
-
 	}
 
 	public static function callback() {
@@ -26,7 +25,11 @@ final class FLBuilderUsage {
 		$enable = intval( $_POST['enable'] );
 
 		if ( wp_verify_nonce( $_POST['_wpnonce'], 'fl-usage' ) ) {
-			update_site_option( 'fl_builder_usage_enabled', $enable );
+			if ( is_multisite() ) {
+				update_site_option( 'fl_builder_usage_enabled', $enable );
+			} else {
+				update_option( 'fl_builder_usage_enabled', $enable, true );
+			}
 		}
 
 		wp_die();
@@ -78,7 +81,11 @@ final class FLBuilderUsage {
 	public static function enable_disable() {
 
 		if ( isset( $_GET['fl_usage'] ) && wp_verify_nonce( $_GET['_wpnonce'], 'stats_enable' ) ) {
-			update_site_option( 'fl_builder_usage_enabled', $_GET['fl_usage'] );
+			if ( is_multisite() ) {
+				update_site_option( 'fl_builder_usage_enabled', $_GET['fl_usage'] );
+			} else {
+				update_option( 'fl_builder_usage_enabled', $_GET['fl_usage'], true );
+			}
 		}
 	}
 
@@ -105,17 +112,11 @@ final class FLBuilderUsage {
 		);
 
 		echo '<div class="notice notice-info">';
-
 		echo '<div class="fl-usage">';
-
-		echo '<p>';
-
-		printf( '%s %s', $message, $btn );
-
-		echo '</p>';
-
-		printf( '</div>%s</div>', FLBuilderUsage::data_demo() );
-
+		printf( '<span class="fl-usage-message">%s</span>%s', $message, $btn );
+		echo '</div>';
+		echo FLBuilderUsage::data_demo();
+		echo '</div>';
 	}
 
 	/**
@@ -276,7 +277,7 @@ final class FLBuilderUsage {
 					'version' => $plugin['Version'],
 					'slug'    => $plugin_slug,
 				);
-				$data['plugins_active'] ++;
+				$data['plugins_active']++;
 			}
 		}
 
@@ -292,7 +293,7 @@ final class FLBuilderUsage {
 			if ( isset( $post_types['attachment'] ) ) {
 				unset( $post_types['attachment'] );
 			}
-			//	$post_types['fl-builder-template'] = 'fl-builder-template';
+			//  $post_types['fl-builder-template'] = 'fl-builder-template';
 
 			/**
 			* Get a count of all posts/pages that are *not* builder enabled.
@@ -335,7 +336,7 @@ final class FLBuilderUsage {
 							if ( ! isset( $data['modules'][ $node->settings->type ] ) ) {
 								$data['modules'][ $node->settings->type ] = 1;
 							} else {
-								$data['modules'][ $node->settings->type ] ++;
+								$data['modules'][ $node->settings->type ]++;
 							}
 						}
 					}
@@ -359,7 +360,7 @@ final class FLBuilderUsage {
 						if ( ! isset( $data['themer'][ $meta['_fl_theme_layout_type'][0] ] ) ) {
 							$data['themer'][ $meta['_fl_theme_layout_type'][0] ] = 1;
 						} else {
-							$data['themer'][ $meta['_fl_theme_layout_type'][0] ] ++;
+							$data['themer'][ $meta['_fl_theme_layout_type'][0] ]++;
 						}
 					}
 				}
@@ -412,6 +413,8 @@ final class FLBuilderUsage {
 		$data['fl-builder'] = FL_BUILDER_VERSION;
 		$data['fl-theme']   = ( defined( 'FL_THEME_VERSION' ) ) ? FL_THEME_VERSION : false;
 		$data['fl-themer']  = ( defined( 'FL_THEME_BUILDER_VERSION' ) ) ? FL_THEME_BUILDER_VERSION : false;
+		$data['iframe_ui']  = get_option( '_fl_builder_iframe_ui' ) ? 'Enabled' : 'Disabled';
+		$data['flnotify']   = get_option( '_fl_builder_notifications_enabled' ) ? 'Enabled' : 'Disabled';
 
 		$settings_orig = FLBuilderModel::get_global_settings();
 

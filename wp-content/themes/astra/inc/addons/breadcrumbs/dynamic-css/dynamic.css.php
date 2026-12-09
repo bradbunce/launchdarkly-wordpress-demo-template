@@ -112,10 +112,11 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 
 	if ( 'unicode' === $breadcrumb_separator_selector ) {
 		$current_selected_separator = $breadcrumb_separator;
+	} elseif ( 'custom' === $breadcrumb_separator_selector ) {
+		$current_selected_separator = $breadcrumb_separator;
 	} else {
 		$current_selected_separator = $breadcrumb_separator_selector;
 	}
-
 
 	$css .= astra_parse_css(
 		array(
@@ -130,7 +131,7 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 	/**
 	 * Breadcrumb Colors & Typography
 	 */
-	if ( function_exists( 'yoast_breadcrumb' ) && true === $wpseo_option['breadcrumbs-enable'] && $breadcrumb_source && 'yoast-seo-breadcrumbs' == $breadcrumb_source ) {
+	if ( function_exists( 'yoast_breadcrumb' ) && true === $wpseo_option['breadcrumbs-enable'] && $breadcrumb_source && 'yoast-seo-breadcrumbs' === $breadcrumb_source ) {
 
 		/* Yoast SEO Breadcrumb CSS - Desktop */
 		$breadcrumbs_desktop = array(
@@ -189,7 +190,7 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 				'font-size' => astra_responsive_font( $breadcrumb_font_size, 'mobile' ),
 			),
 		);
-	} elseif ( function_exists( 'bcn_display' ) && $breadcrumb_source && 'breadcrumb-navxt' == $breadcrumb_source ) {
+	} elseif ( function_exists( 'bcn_display' ) && $breadcrumb_source && 'breadcrumb-navxt' === $breadcrumb_source ) {
 
 		/* Breadcrumb NavXT CSS - Desktop */
 		$breadcrumbs_desktop = array(
@@ -248,7 +249,7 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 				'font-size' => astra_responsive_font( $breadcrumb_font_size, 'mobile' ),
 			),
 		);
-	} elseif ( function_exists( 'rank_math_the_breadcrumbs' ) && $breadcrumb_source && 'rank-math' == $breadcrumb_source ) {
+	} elseif ( function_exists( 'rank_math_the_breadcrumbs' ) && $breadcrumb_source && 'rank-math' === $breadcrumb_source ) {
 
 		/* Rank Math CSS - Desktop */
 		$breadcrumbs_desktop = array(
@@ -307,7 +308,63 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 				'font-size' => astra_responsive_font( $breadcrumb_font_size, 'mobile' ),
 			),
 		);
-	} elseif ( function_exists( 'seopress_display_breadcrumbs' ) && $breadcrumb_source && 'seopress' == $breadcrumb_source ) {
+	} elseif ( 'surerank' === $breadcrumb_source && astra_is_surerank_breadcrumbs_available() ) {
+
+		/* SureRank CSS - Desktop */
+		$breadcrumbs_desktop = array(
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a' => array(
+				'color' => esc_attr( $breadcrumb_text_color['desktop'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label' => array(
+				'color' => esc_attr( $breadcrumb_active_color['desktop'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a:hover' => array(
+				'color' => esc_attr( $breadcrumb_hover_color['desktop'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => array(
+				'color' => esc_attr( $breadcrumb_separator_color['desktop'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => astra_get_font_array_css( astra_get_option( 'breadcrumb-font-family' ), astra_get_option( 'breadcrumb-font-weight' ), $breadcrumb_font_size, 'breadcrumb-font-extras' ),
+		);
+
+		/* SureRank CSS - Tablet */
+		$breadcrumbs_tablet = array(
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a' => array(
+				'color' => esc_attr( $breadcrumb_text_color['tablet'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label' => array(
+				'color' => esc_attr( $breadcrumb_active_color['tablet'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a:hover' => array(
+				'color' => esc_attr( $breadcrumb_hover_color['tablet'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => array(
+				'color' => esc_attr( $breadcrumb_separator_color['tablet'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => array(
+				'font-size' => astra_responsive_font( $breadcrumb_font_size, 'tablet' ),
+			),
+		);
+
+		/* SureRank CSS - Mobile */
+		$breadcrumbs_mobile = array(
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a' => array(
+				'color' => esc_attr( $breadcrumb_text_color['mobile'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label' => array(
+				'color' => esc_attr( $breadcrumb_active_color['mobile'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a:hover' => array(
+				'color' => esc_attr( $breadcrumb_hover_color['mobile'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => array(
+				'color' => esc_attr( $breadcrumb_separator_color['mobile'] ),
+			),
+			'.ast-breadcrumbs-wrapper .surerank-breadcrumbs a, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .last, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .label, .ast-breadcrumbs-wrapper .surerank-breadcrumbs .separator' => array(
+				'font-size' => astra_responsive_font( $breadcrumb_font_size, 'mobile' ),
+			),
+		);
+	} elseif ( function_exists( 'seopress_display_breadcrumbs' ) && $breadcrumb_source && 'seopress' === $breadcrumb_source ) {
 
 		/* SEOPress CSS - Desktop */
 		$breadcrumbs_desktop = array(
@@ -515,7 +572,6 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 		'text-align' => esc_attr( $breadcrumb_alignment ),
 	);
 
-
 	$css .= astra_parse_css( $breadcrumbs_desktop );
 	$css .= astra_parse_css( $breadcrumbs_tablet, '', astra_get_tablet_breakpoint() );
 	$css .= astra_parse_css( $breadcrumbs_mobile, '', astra_get_mobile_breakpoint() );
@@ -545,10 +601,13 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 		''
 	);
 
+	// Output line-height on the wrapper itself — its strut caps inline-only third party breadcrumb markup (Yoast, Rank Math), so child-only values below it never apply.
+	$breadcrumb_line_height = astra_get_font_extras( astra_get_option( 'breadcrumb-font-extras', array() ), 'line-height', 'line-height-unit' );
+
 	$css .= astra_parse_css(
 		array(
 			'.ast-breadcrumbs-wrapper' => array(
-				'line-height' => '1.4',
+				'line-height' => '' !== $breadcrumb_line_height ? esc_attr( $breadcrumb_line_height ) : '1.4',
 			),
 		),
 		'',
@@ -557,7 +616,7 @@ function astra_breadcrumb_section_dynamic_css( $dynamic_css, $dynamic_css_filter
 
 	$css .= astra_parse_css(
 		array(
-			'.ast-breadcrumbs-wrapper .rank-math-breadcrumb p' => array(
+			'.ast-breadcrumbs-wrapper .rank-math-breadcrumb p, .ast-breadcrumbs-wrapper .surerank-breadcrumbs p' => array(
 				'margin-bottom' => '0px',
 			),
 		),

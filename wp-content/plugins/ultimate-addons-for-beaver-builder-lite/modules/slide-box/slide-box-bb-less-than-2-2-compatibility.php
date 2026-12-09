@@ -317,7 +317,7 @@ FLBuilder::register_module(
 							'media_buttons' => false,
 							'rows'          => 10,
 							'label'         => __( 'Description', 'uabb' ),
-							'default'       => __( '<ul><li>Enter description text here.</li><li>Enter description text here.</li></ul>', 'uabb' ),
+							'default'       => __( '<ul><li>Enter description text here.</li><li>Enter description text here.</li></ul>', 'uabb' ), //phpcs:ignore WordPress.WP.I18n.NoHtmlWrappedStrings
 						),
 					),
 				),
@@ -508,7 +508,6 @@ FLBuilder::register_module(
 						'back_background_color'     => array(
 							'type'       => 'color',
 							'label'      => __( 'Background Color', 'uabb' ),
-							'default'    => '',
 							'show_reset' => true,
 							'default'    => 'f6f6f6',
 							'preview'    => array(
@@ -699,10 +698,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Front Title', 'uabb' ),
 					'fields' => array(
 						'front_title_tag_selection'    => array(
-							'type'    => 'select',
-							'label'   => __( 'Tag', 'uabb' ),
-							'default' => 'h3',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Tag', 'uabb' ),
+							'default'  => 'h3',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h3' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),
@@ -870,10 +870,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Back Title', 'uabb' ),
 					'fields' => array(
 						'back_title_tag_selection'    => array(
-							'type'    => 'select',
-							'label'   => __( 'Tag', 'uabb' ),
-							'default' => 'h3',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Tag', 'uabb' ),
+							'default'  => 'h3',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h3' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),
@@ -1098,4 +1099,3 @@ FLBuilder::register_module(
 		),
 	)
 );
-

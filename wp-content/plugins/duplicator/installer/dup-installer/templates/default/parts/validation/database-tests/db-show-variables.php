@@ -1,14 +1,14 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
-/* Variables */
-/* @var bool $pass */
+/**
+ * Variables
+ *
+ * @var bool $pass
+ */
 ?>
 <div class="sub-title">STATUS</div>
 <?php if ($pass) : ?>

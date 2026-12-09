@@ -1,13 +1,29 @@
 <?php
 /**
- *  UABB Star Ratting Module front-end CSS php file
+ *  UABB Star Rating Module front-end CSS php file
  *
- *  @package UABB Star Ratting Module
+ *  @package UABB Star Rating Module
  */
 
-$settings->title_color           = UABB_Helper::uabb_colorpicker( $settings, 'title_color' );
-$settings->rating_unmarked_color = UABB_Helper::uabb_colorpicker( $settings, 'rating_unmarked_color' );
-$settings->rating_color          = UABB_Helper::uabb_colorpicker( $settings, 'rating_color' );
+// Ensure $settings is defined and initialized.
+if ( ! isset( $settings ) ) {
+	$settings = new stdClass(); // Create an empty object to avoid undefined errors.
+}
+
+// Ensure $id is defined and initialized.
+if ( ! isset( $id ) ) {
+	$id = '';
+}
+
+// Ensure $global_settings is defined and initialized.
+if ( ! isset( $global_settings ) ) {
+	// Create an empty object to avoid undefined errors.
+	$global_settings = new stdClass();
+}
+
+$settings->title_color           = FLBuilderColor::hex_or_rgb( $settings->title_color );
+$settings->rating_unmarked_color = FLBuilderColor::hex_or_rgb( $settings->rating_unmarked_color );
+$settings->rating_color          = FLBuilderColor::hex_or_rgb( $settings->rating_color );
 
 if ( class_exists( 'FLBuilderCSS' ) ) {
 

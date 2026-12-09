@@ -1,13 +1,35 @@
-// eslint-disable-next-line no-undef
 UAGBTabs = {
 	init( $selector ) {
-		const tabsWrap = document.querySelector( $selector );
+		const tabsWrap = document.querySelectorAll( $selector );
 		if ( ! tabsWrap ) {
 			return;
 		}
+
+		for ( let i = 0; i < tabsWrap.length; i++ ) {
+			UAGBTabs.addEvents( tabsWrap[ i ], $selector );
+		}
+	},
+	addEvents( tabsWrap, $selector ) {
+		// Tabs wrap has two child elements, one is tabs list (.uagb-tabs__panel) and another is tabs body (.uagb-tabs__body-wrap).
+		const tabsWrapChildren = tabsWrap.children;
+
+		// Verify if tabsWrapChildren has two child elements.
+		if ( 2 !== tabsWrapChildren.length ) {
+			return;
+		}
+
 		const tabActive = tabsWrap.getAttribute( 'data-tab-active' );
-		const tabLi = tabsWrap.querySelectorAll( '.uagb-tabs__panel > li.uagb-tab' );
-		const tabBody = tabsWrap.querySelectorAll( '.uagb-tabs__body-container' );
+
+		// Select tabs list (.uagb-tabs__panel) from tabsWrapChildren.
+		const tabLi = tabsWrapChildren[0].querySelectorAll( 'li.uagb-tab' );
+
+		// Select tabs body (.uagb-tabs__body-wrap) from tabsWrapChildren and children will be tab body container (.uagb-tabs__body-container).
+		const tabBody = tabsWrapChildren[1].children;
+
+		for ( let i = 0; i < tabBody.length; i++ ) {
+			tabBody[ i ].setAttribute( 'tabindex', '0' );
+			tabBody[ i ].setAttribute( 'role', 'tabpanel' );
+		};
 
 		// Set initial active class to Tabs body.
 		tabBody[ tabActive ].classList.add( 'uagb-tabs-body__active' );
@@ -23,10 +45,14 @@ UAGBTabs = {
 
 			// Set initial aria attributes true for anchor tags.
 			tabsAnchor.setAttribute( 'aria-selected', true );
+			// Selected tab gets tabindex="0".
+			tabsAnchor.setAttribute( 'tabindex', '0' );
 
 			if ( ! tabLi[ i ].classList.contains( 'uagb-tabs__active' ) ) {
 				// Set aria attributes for anchor tags as false where needed.
 				tabsAnchor.setAttribute( 'aria-selected', false );
+				// Other non selected tabs get tabindex="-1".
+				tabsAnchor.setAttribute( 'tabindex', '-1' ); 
 			}
 
 			// Set initial data attribute for anchor tags.
@@ -35,35 +61,64 @@ UAGBTabs = {
 			tabsAnchor.mainWrapClass = $selector;
 			// Add Click event listener
 			tabsAnchor.addEventListener( 'click', function ( e ) {
-				UAGBTabs.tabClickEvent( e, this, this.parentElement ); // eslint-disable-line no-undef
+				UAGBTabs.tabClickEvent( e, this, this.parentElement );
 			} );
 		}
+
+		// Enable arrow navigation between tabs in the tab list
+		const tabsRole = tabsWrapChildren[0].querySelectorAll( '.uagb-tab a[role="tab"]' );
+		
+		tabsRole.forEach( tab => {
+			tab.addEventListener( 'keydown', function ( e ) {
+				let newIndex;
+				const currentIndex = Array.prototype.indexOf.call( tabsRole, e.target );
+
+				if ( e.key === 'ArrowRight' ) {
+					// Move to the next tab, loop back to the first if at the last
+					newIndex = ( currentIndex + 1 ) % tabsRole.length;
+					tabsRole[newIndex].focus();
+					tabsRole[currentIndex].setAttribute( 'aria-selected', 'false' );
+					tabsRole[newIndex].setAttribute( 'aria-selected', 'true' );
+					UAGBTabs.tabClickEvent( e, tabsRole[newIndex], tabsRole[newIndex].parentElement );
+					e.preventDefault();
+				} else if ( e.key === 'ArrowLeft' ) {
+					// Move to the previous tab, loop to the last if at the first
+					newIndex = ( currentIndex - 1 + tabsRole.length ) % tabsRole.length;
+					tabsRole[newIndex].focus();
+					tabsRole[currentIndex].setAttribute( 'aria-selected', 'false' );
+					tabsRole[newIndex].setAttribute( 'aria-selected', 'true' );
+					UAGBTabs.tabClickEvent( e, tabsRole[newIndex], tabsRole[newIndex].parentElement );
+					e.preventDefault();
+				}
+			} );
+		} );
 	},
 	tabClickEvent( e, tabName, selectedLi ) {
 		e.preventDefault();
 
-		const mainWrapClass = e.currentTarget.mainWrapClass;
 		const tabId = tabName.getAttribute( 'data-tab' );
 		const tabPanel = selectedLi.closest( '.uagb-tabs__panel' );
-		const tabSelectedBody = document.querySelector(
-			mainWrapClass + ' > .uagb-tabs__body-wrap > .uagb-inner-tab-' + tabId
-		);
-		const tabUnselectedBody = document.querySelectorAll(
-			mainWrapClass + ' > .uagb-tabs__body-wrap > .uagb-tabs__body-container:not(.uagb-inner-tab-' + tabId + ')'
-		);
+
+		const tabContainer = tabName.closest( '.uagb-tabs__wrap' );
+
+		const tabBodyWrap = tabContainer.querySelector( '.uagb-tabs__body-wrap' );
+		
+		const tabBodyChildren = tabBodyWrap.children;
+		const tabSelectedBody = UAGBTabs.getChildrenWithClass( tabBodyChildren, 'uagb-inner-tab-' + tabId );
+
 		const allLi = tabPanel.querySelectorAll( 'a.uagb-tabs-list' );
 
 		// Remove old li active class.
 		tabPanel.querySelector( '.uagb-tabs__active' )?.classList.remove( 'uagb-tabs__active' );
 
 		//Remove old tab body active class.
-		document
-			.querySelector( mainWrapClass + ' > .uagb-tabs__body-wrap > .uagb-tabs-body__active' )
-			?.classList.remove( 'uagb-tabs-body__active' );
+		UAGBTabs.getChildrenWithClass( tabBodyChildren, 'uagb-tabs-body__active' )?.classList.remove( 'uagb-tabs-body__active' );
 
-		// Set aria-selected attribute as flase for old active tab.
+		// Set aria-selected attribute as false for old active tab.
 		for ( let i = 0; i < allLi.length; i++ ) {
 			allLi[ i ].setAttribute( 'aria-selected', false );
+			// Other non selected tabs get tabindex="-1".
+			allLi[i].setAttribute( 'tabindex', '-1' ); 
 		}
 
 		// Set selected li active class.
@@ -72,6 +127,9 @@ UAGBTabs = {
 		// Set aria-selected attribute as true for new active tab.
 		tabName.setAttribute( 'aria-selected', true );
 
+		// Selected tab gets tabindex="0".
+		tabName.setAttribute( 'tabindex', '0' );
+
 		// Set selected tab body active class.
 		tabSelectedBody?.classList.add( 'uagb-tabs-body__active' );
 
@@ -79,8 +137,13 @@ UAGBTabs = {
 		tabSelectedBody?.setAttribute( 'aria-hidden', false );
 
 		// Set aria-hidden attribute true for all unselected tab body.
-		for ( let i = 0; i < tabUnselectedBody.length; i++ ) {
-			tabUnselectedBody[ i ].setAttribute( 'aria-hidden', true );
+		for ( let i = 0; i < tabBodyChildren.length; i++ ) {
+			// If tabBodyChildren[i] has .uagb-inner-tab-' + tabId + ' then continue.
+			if ( tabBodyChildren[ i ].classList.contains( 'uagb-inner-tab-' + tabId ) ) {
+				continue;
+			}
+
+			tabBodyChildren[ i ].setAttribute( 'aria-hidden', true );
 		}
 	},
 	anchorTabId( $selector ) {
@@ -117,8 +180,9 @@ UAGBTabs = {
 				.querySelector( mainWrapClass + ' > .uagb-tabs__body-wrap > .uagb-tabs-body__active' )
 				.classList.remove( 'uagb-tabs-body__active' );
 
-			// Set aria-selected attribute as flase for old active tab.
+			// Set aria-selected attribute as false for old active tab.
 			for ( let i = 0; i < allLi.length; i++ ) {
+				allLi[ i ].setAttribute( 'tabindex', '-1' );  // Old active tab gets tabindex="-1".
 				allLi[ i ].setAttribute( 'aria-selected', false );
 			}
 
@@ -127,6 +191,8 @@ UAGBTabs = {
 
 			// Set aria-selected attribute as true for new active tab.
 			selectedAnchor.setAttribute( 'aria-selected', true );
+
+			selectedAnchor.setAttribute( 'tabindex', '0' );  // New active tab gets tabindex="0".
 
 			// Set selected tab body active class.
 			tabSelectedBody.classList.add( 'uagb-tabs-body__active' );
@@ -140,4 +206,14 @@ UAGBTabs = {
 			}
 		}
 	},
+	getChildrenWithClass( children, className ) {
+		let child = null;
+		for ( let i = 0; i < children.length; i++ ) {
+			if ( children[ i ].classList.contains( className ) ) {
+				child = children[ i ];
+				break;
+			}
+		}
+		return child;
+	}
 };

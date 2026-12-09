@@ -17,7 +17,7 @@
 			};
 
 			// API endpoint
-			var api_endpoint = WPURLS.siteurlapi + '/feedfocal/v1/setup';
+			var api_endpoint = WPURLS.api_root + 'feedfocal/v1/setup';
 
 			// Ajax request to add new site
 			var response = jQuery.ajax( {
@@ -27,8 +27,9 @@
 				data       : JSON.stringify( data ),
 				dataType   : 'json',
 				method     : 'POST',
-				beforeSend : function() {
+				beforeSend : function( xhr ) {
 					$(this).attr('disabled');
+					xhr.setRequestHeader( 'X-WP-Nonce', WPURLS.api_nonce );
 				},
 			} );
 

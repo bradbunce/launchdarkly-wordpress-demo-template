@@ -1,4 +1,50 @@
-<div class="fl-form-field fl-builder-custom-field"<# if ( data.field.preview_text ) { #> data-preview-text="{{{data.field.preview_text}}}"<# } #>>
+<#
+var form = FLBuilderSettingsConfig.forms[ data.field.form ];
+var text = '';
+var preview = data.field.preview_text;
+var preview_img = data.field.preview_img || false;
+var previewData = null;
+
+function getPeviewData( form, preview, values ) {
+	var label = '';
+	var labels = [];
+	var prevData = {
+		key: '',
+		value: '',
+	}
+
+	if ( Array.isArray( preview ) ) {
+		labels = [...preview];
+	} else {
+		labels = [preview];
+		prevData.key = preview;
+	}
+
+	for( var i = 0; i < labels.length; i++ ) {
+		var s = labels[i];
+
+		for ( var tab in form.tabs ) {
+			for ( var section in form.tabs[ tab ].sections ) {
+				var fields = form.tabs[ tab ].sections[ section ].fields;
+				if ( s in fields ) {
+					if ( values[s] ) {
+						label = values[s];
+						prevData.key = s;
+						prevData.value =  values[s];;
+						return prevData;
+					}
+				}
+			}
+		}
+	}
+	return prevData;
+}
+
+previewData = getPeviewData( form, preview, data.value );
+text = previewData.value;
+
+#>
+<div class="fl-form-field fl-builder-custom-field"<# if ( previewData.key ) { #> data-preview-text="{{{data.field.preview_text}}}"<# } #>>
 	<div class="fl-form-field-preview-text">
 		<#
 
@@ -7,9 +53,6 @@
 		}
 
 		if ( data.field.preview_text && 'object' === typeof data.value ) {
-
-			var form = FLBuilderSettingsConfig.forms[ data.field.form ],
-				text = '';
 
 			for ( var tab in form.tabs ) {
 
@@ -23,25 +66,29 @@
 
 						if ( 'icon' === field.type ) {
 							if ( '' !== data.value[ data.field.preview_text ] ) {
-								text = '<i class="' + data.value[ data.field.preview_text ] + '"></i>';
+								text = '<i class="' + FLBuilderSettingsForms.escapeHTML( data.value[ data.field.preview_text ] ) + '"></i>';
 							}
 						} else if ( 'select' === field.type ) {
-							text = field.options[ data.value[ data.field.preview_text ] ];
+							text = FLBuilderSettingsForms.escapeHTML( field.options[ data.value[ data.field.preview_text ] ] );
 						} else if ( '' !== data.value[ data.field.preview_text ] && typeof data.value[ data.field.preview_text ] !== 'undefined' ) {
 							var tmp = document.createElement( 'div' );
 							text = data.value[ data.field.preview_text ].toString().replace( /&#39;/g, "'" );
 							tmp.innerHTML = text;
 							text = ( tmp.textContent || tmp.innerText || '' ).replace( /^(.{35}[^\s]*).*/, "$1" )  + '...';
+							text = FLBuilderSettingsForms.escapeHTML(text);
 						}
 					}
 					if( '' === text && 'filter_meta_label' === data.field.preview_text ) {
-						text = data.value['filter_meta_key'];
+						text = FLBuilderSettingsForms.escapeHTML( data.value['filter_meta_key'] );
 					}
 
 				}
 			}
 		}
-
+		if ( preview_img && '' !== preview_img ) {
+			img = data.value[preview_img]
+			text = '<img style="width:auto;height:40px" src="' + FLBuilderSettingsForms.escapeHTML( img ) + '" />&nbsp;&nbsp;' + text
+		}
 		#>
 		{{{text}}}
 	</div>

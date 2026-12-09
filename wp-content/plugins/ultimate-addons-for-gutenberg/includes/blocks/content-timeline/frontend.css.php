@@ -19,14 +19,16 @@ $bottom_margin = isset( $attr['bottomMargin'] ) ? $attr['bottomMargin'] : $attr[
 $left_margin   = isset( $attr['leftMargin'] ) ? $attr['leftMargin'] : $attr['horizontalSpace'];
 $right_margin  = isset( $attr['rightMargin'] ) ? $attr['rightMargin'] : $attr['horizontalSpace'];
 
-$top_padding    = isset( $attr['topPadding'] ) ? $attr['topPadding'] : $attr['bgPadding'];
-$bottom_padding = isset( $attr['bottomPadding'] ) ? $attr['bottomPadding'] : $attr['bgPadding'];
-$left_padding   = isset( $attr['leftPadding'] ) ? $attr['leftPadding'] : $attr['bgPadding'];
-$right_padding  = isset( $attr['rightPadding'] ) ? $attr['rightPadding'] : $attr['bgPadding'];
+$top_padding         = isset( $attr['topPadding'] ) ? $attr['topPadding'] : $attr['bgPadding'];
+$bottom_padding      = isset( $attr['bottomPadding'] ) ? $attr['bottomPadding'] : $attr['bgPadding'];
+$left_padding        = isset( $attr['leftPadding'] ) ? $attr['leftPadding'] : $attr['bgPadding'];
+$right_padding       = isset( $attr['rightPadding'] ) ? $attr['rightPadding'] : $attr['bgPadding'];
+$date_font_size      = '' !== $attr['dateFontSize'] ? $attr['dateFontSize'] : $attr['dateFontsize'];
+$date_font_size_type = '' !== $attr['dateFontSizeType'] ? $attr['dateFontSizeType'] : $attr['dateFontsizeType'];
 
 $selectors = array(
 	' .uagb-timeline__heading'                             => array(
-		'text-align'    => $attr['align'],
+		'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['align'] ),
 		'color'         => $attr['headingColor'],
 		'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpace'], 'px' ),
 	),
@@ -38,11 +40,11 @@ $selectors = array(
 		'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpace'], 'px' ),
 	),
 	' .uagb-timeline-desc-content'                         => array(
-		'text-align' => $attr['align'],
+		'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['align'] ),
 		'color'      => $attr['subHeadingColor'],
 	),
 	' .uagb-timeline__day-new'                             => array(
-		'text-align' => $attr['align'],
+		'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['align'] ),
 	),
 	' .uagb-timeline__day-right .uagb-timeline__arrow:after' => array(
 		'border-left-color'  => $attr['backgroundColor'],
@@ -94,20 +96,17 @@ $selectors = array(
 		'width'            => UAGB_Helper::get_css_value( $attr['separatorwidth'], 'px' ),
 	),
 	'.uagb-timeline__right-block .uagb-timeline__line'     => array(
-		'right' => 'calc( ' . $attr['connectorBgsize'] . 'px / 2 )',
+		'inset-inline-end' => 'calc( ' . $attr['connectorBgsize'] . 'px / 2 )',
 	),
 	'.uagb-timeline__left-block .uagb-timeline__line'      => array(
-		'left' => 'calc( ' . $attr['connectorBgsize'] . 'px / 2 )',
-	),
-	'.uagb-timeline__center-block .uagb-timeline__line'    => array(
-		'right' => 'calc( ' . $attr['connectorBgsize'] . 'px / 2 )',
+		'inset-inline-start' => 'calc( ' . $attr['connectorBgsize'] . 'px / 2 )',
 	),
 	' .uagb-timeline__marker'                              => array(
 		'background-color' => $attr['separatorBg'],
 		'min-height'       => UAGB_Helper::get_css_value( $attr['connectorBgsize'], 'px' ),
 		'min-width'        => UAGB_Helper::get_css_value( $attr['connectorBgsize'], 'px' ),
 		'line-height'      => UAGB_Helper::get_css_value( $attr['connectorBgsize'], 'px' ),
-		'border'           => $attr['borderwidth'] . 'px solid' . $attr['separatorBorder'],
+		'border'           => $attr['borderwidth'] . 'px solid ' . $attr['separatorBorder'],
 	),
 	'.uagb-timeline__left-block .uagb-timeline__left .uagb-timeline__arrow' => array(
 		'height' => UAGB_Helper::get_css_value( $attr['connectorBgsize'], 'px' ),
@@ -135,12 +134,12 @@ $selectors = array(
 	' .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
 		'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspace'], 'px' ),
 		'color'         => $attr['dateColor'],
-		'text-align'    => $attr['align'],
+		'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['align'] ),
 	),
 	' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array(
 		'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspace'], 'px' ),
 		'color'         => $attr['dateColor'],
-		'text-align'    => $attr['align'],
+		'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['align'] ),
 	),
 	'.uagb-timeline__right-block .uagb-timeline__day-new.uagb-timeline__day-left' => array(
 		'margin-right' => UAGB_Helper::get_css_value( $attr['horizontalSpace'], $attr['horizontalSpaceUnit'] ),
@@ -156,13 +155,13 @@ $selectors = array(
 	),
 	' .uagb-timeline__date-new'                            => array(
 		'color'     => $attr['dateColor'],
-		'font-size' => UAGB_Helper::get_css_value( $attr['dateFontsize'], $attr['dateFontsizeType'] ),
+		'font-size' => UAGB_Helper::get_css_value( $date_font_size, $date_font_size_type ),
 	),
 	'.uagb-timeline__right-block .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
-		'font-size' => UAGB_Helper::get_css_value( $attr['dateFontsize'], $attr['dateFontsizeType'] ),
+		'font-size' => UAGB_Helper::get_css_value( $date_font_size, $date_font_size_type ),
 	),
 	'.uagb-timeline__left-block .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
-		'font-size' => UAGB_Helper::get_css_value( $attr['dateFontsize'], $attr['dateFontsizeType'] ),
+		'font-size' => UAGB_Helper::get_css_value( $date_font_size, $date_font_size_type ),
 	),
 	' .uagb-events-new .uagb-timeline__events-inner-new'   => array(  // Old user CSS.
 		'padding' => UAGB_Helper::get_css_value( $attr['bgPadding'], 'px' ),
@@ -190,24 +189,24 @@ $selectors = array(
 
 	$m_selectors = array(
 		' .uagb-timeline__heading'                => array(
-			'text-align'    => $attr['alignMobile'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceMobile'], 'px' ),
 		),
 		' .uagb-timeline-desc-content'            => array(
-			'text-align' => $attr['alignMobile'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 		),
 		' .uagb-timeline__day-new'                => array(
-			'text-align' => $attr['alignMobile'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 		),
 		' .uagb-timeline__heading-text'           => array(
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceMobile'], 'px' ),
 		),
 		' .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
-			'text-align'    => $attr['alignMobile'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceMobile'], 'px' ),
 		),
 		' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array(
-			'text-align'    => $attr['alignMobile'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceMobile'], 'px' ),
 		),
 		'.uagb-timeline__center-block .uagb-timeline__day-right .uagb-timeline__arrow:after' => array(
@@ -241,7 +240,7 @@ $selectors = array(
 			'border-radius'  => UAGB_Helper::get_css_value( $attr['borderRadiusMobile'], 'px' ),
 		),
 		'.uagb-timeline__right'                   => array(
-			'text-align' => $attr['alignMobile'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignMobile'] ),
 		),
 		' .uagb-timeline__marker svg'             => array(
 			'width' => UAGB_Helper::get_css_value( $attr['iconSizeMobile'], 'px' ),
@@ -251,7 +250,7 @@ $selectors = array(
 			'min-height'       => UAGB_Helper::get_css_value( $attr['connectorBgsizeMobile'], 'px' ),
 			'min-width'        => UAGB_Helper::get_css_value( $attr['connectorBgsizeMobile'], 'px' ),
 			'line-height'      => UAGB_Helper::get_css_value( $attr['connectorBgsizeMobile'], 'px' ),
-			'border'           => $attr['borderwidth'] . 'px solid' . $attr['separatorBorder'],
+			'border'           => $attr['borderwidth'] . 'px solid ' . $attr['separatorBorder'],
 		),
 		'.uagb-timeline__left-block .uagb-timeline__left .uagb-timeline__arrow' => array(
 			'height' => UAGB_Helper::get_css_value( $attr['connectorBgsizeMobile'], 'px' ),
@@ -275,24 +274,24 @@ $selectors = array(
 			'width' => UAGB_Helper::get_css_value( $attr['iconSizeTablet'], 'px' ),
 		),
 		' .uagb-timeline__heading'                => array(
-			'text-align'    => $attr['alignTablet'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceTablet'], 'px' ),
 		),
 		' .uagb-timeline__heading-text'           => array(
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['headSpaceTablet'], 'px' ),
 		),
 		' .uagb-timeline-desc-content'            => array(
-			'text-align' => $attr['alignTablet'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 		),
 		' .uagb-timeline__day-new'                => array(
-			'text-align' => $attr['alignTablet'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 		),
 		' .uagb-timeline__date-hide.uagb-timeline__date-inner' => array(
-			'text-align'    => $attr['alignTablet'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceTablet'], 'px' ),
 		),
 		' .uagb-timeline__date-hide.uagb-timeline__inner-date-new' => array(
-			'text-align'    => $attr['alignTablet'],
+			'text-align'    => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 			'margin-bottom' => UAGB_Helper::get_css_value( $attr['dateBottomspaceTablet'], 'px' ),
 		),
 		'.uagb-timeline__center-block .uagb-timeline__day-right .uagb-timeline__arrow:after' => array(
@@ -326,7 +325,7 @@ $selectors = array(
 			'border-radius'  => UAGB_Helper::get_css_value( $attr['borderRadiusTablet'], 'px' ),
 		),
 		'.uagb-timeline__right'                   => array(
-			'text-align' => $attr['alignTablet'],
+			'text-align' => UAGB_Block_Helper::get_logical_text_align( $attr['alignTablet'] ),
 		),
 		' .uagb-timeline__marker svg'             => array(
 			'width' => UAGB_Helper::get_css_value( $attr['iconSizeTablet'], 'px' ),
@@ -336,7 +335,7 @@ $selectors = array(
 			'min-height'       => UAGB_Helper::get_css_value( $attr['connectorBgsizeTablet'], 'px' ),
 			'min-width'        => UAGB_Helper::get_css_value( $attr['connectorBgsizeTablet'], 'px' ),
 			'line-height'      => UAGB_Helper::get_css_value( $attr['connectorBgsizeTablet'], 'px' ),
-			'border'           => $attr['borderwidth'] . 'px solid' . $attr['separatorBorder'],
+			'border'           => $attr['borderwidth'] . 'px solid ' . $attr['separatorBorder'],
 		),
 		'.uagb-timeline__left-block .uagb-timeline__left .uagb-timeline__arrow' => array(
 			'height' => UAGB_Helper::get_css_value( $attr['connectorBgsizeTablet'], 'px' ),

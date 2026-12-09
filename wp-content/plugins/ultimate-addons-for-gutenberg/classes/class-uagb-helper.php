@@ -37,7 +37,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		 * UAG File Generation Flag
 		 *
 		 * @since 1.14.0
-		 * @var file_generation
+		 * @var string
 		 */
 		public static $file_generation = 'disabled';
 
@@ -45,7 +45,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		 * Store Json variable
 		 *
 		 * @since 1.8.1
-		 * @var instance
+		 * @var array
 		 */
 		public static $icon_json;
 
@@ -152,11 +152,54 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		 * Constructor
 		 */
 		public function __construct() {
-			require UAGB_DIR . 'classes/class-uagb-block-helper.php';
-			require UAGB_DIR . 'classes/class-uagb-block-js.php';
+			// Use require_once to make repeat instantiation safe (no "Cannot redeclare class" fatal).
+			require_once UAGB_DIR . 'classes/class-uagb-block-helper.php';
+			require_once UAGB_DIR . 'classes/class-uagb-block-js.php';
 
-			self::$block_list      = UAGB_Block_Module::get_blocks_info();
 			self::$file_generation = self::allow_file_generation();
+
+			// `initialize_block_list` continues to run on `init` (unchanged behaviour).
+			add_action( 'init', array( $this, 'initialize_block_list' ) );
+
+			// `reading_page` previously ran in the constructor and called `UAGB_Admin_Helper::update_admin_settings_option()`
+			// directly. If `UAGB_Helper::get_instance()` was first invoked before `UAGB_Admin_Helper` was loaded
+			// (e.g. on the Settings → Reading save request under a block theme), this produced a fatal
+			// `Class "UAGB_Admin_Helper" not found`. Hooking it to `admin_init` ensures all helper classes are
+			// already loaded before the option write runs.
+			add_action( 'admin_init', array( $this, 'reading_page' ) );
+		}
+
+		/**
+		 * Updates the asset version when the reading settings are updated in a block theme.
+		 *
+		 * This is needed because the reading settings affect the block layout and the asset version is used to cache the block CSS and JS assets.
+		 *
+		 * @since 2.19.5
+		 * @return void
+		 */
+		public function reading_page() {
+			// Check if it's a block theme and the appropriate POST data exists.
+			$is_block_theme         = function_exists( 'wp_is_block_theme' ) && wp_is_block_theme();
+			$is_reading_page_update = isset( $_POST['option_page'], $_POST['action'] ) && 'reading' === $_POST['option_page'] && 'update' === $_POST['action']; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verification is not needed here.
+
+			// Return early if the conditions are not met.
+			if ( ! $is_block_theme || ! $is_reading_page_update ) {
+				return;
+			}
+
+			// Update the asset version when the reading settings are updated.
+			UAGB_Admin_Helper::update_admin_settings_option( '__uagb_asset_version', time() );
+
+		}
+
+		/**
+		 * Initialize block list.
+		 *
+		 * @since 2.17.0
+		 * @return void
+		 */
+		public function initialize_block_list() {
+			self::$block_list = UAGB_Block_Module::get_blocks_info();
 		}
 
 		/**
@@ -185,16 +228,16 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 
 					if ( ! empty( $val ) || ( empty( $val ) && 'content' === $j ) || 0 === $val ) {
 						if ( 'font-family' === $j ) {
-							$css .= $j . ': "' . $val . '";';
+							$css .= $j . ': "' . self::sanitize_css_value( $val ) . '";';
 						} else {
 							if ( is_array( $val ) ) {
 								// Convert $val array property to string.
 								foreach ( $val as $index => $property ) {
 									$properties = is_string( $property ) ? $property : (string) $property;
-									$css       .= $j . ': ' . $properties . ';';
+									$css       .= $j . ': ' . self::sanitize_css_value( $properties ) . ';';
 								}
 							} else {
-								$css .= $j . ': ' . $val . ';';
+								$css .= $j . ': ' . self::sanitize_css_value( $val ) . ';';
 							}
 						}
 					}
@@ -208,6 +251,24 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 			}
 
 			return $styling_css;
+		}
+
+		/**
+		 * Sanitize a CSS property value to prevent rule injection.
+		 *
+		 * Strips characters that can break out of a CSS declaration block
+		 * ({ } ;) and HTML angle brackets that could be used for injection.
+		 * Applied centrally so every block style attribute is covered.
+		 *
+		 * @since 2.20.1
+		 * @param mixed $value Raw CSS value from block attributes.
+		 * @return mixed Sanitized value (string stripped; non-strings returned as-is).
+		 */
+		public static function sanitize_css_value( $value ) {
+			if ( ! is_string( $value ) ) {
+				return $value;
+			}
+			return str_replace( array( '{', '}', ';', '<', '>' ), '', $value );
 		}
 
 		/**
@@ -243,9 +304,9 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		/**
 		 * Adds Google fonts all blocks.
 		 *
-		 * @param array $load_google_font the blocks attr.
-		 * @param array $font_family the blocks attr.
-		 * @param array $font_weight the blocks attr.
+		 * @param bool       $load_google_font the blocks attr.
+		 * @param array      $font_family the blocks attr.
+		 * @param int|string $font_weight the blocks attr.
 		 */
 		public static function blocks_google_font( $load_google_font, $font_family, $font_weight ) {
 
@@ -266,6 +327,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 
 		/**
 		 * Get Json Data.
+		 * Customize and add icons via 'uagb_icons_chunks' filter.
 		 *
 		 * @since 1.8.1
 		 * @return array
@@ -284,8 +346,10 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 				}
 			}
 
-			if ( empty( $icons_chunks ) ) {
-				return array();
+			$icons_chunks = apply_filters( 'uagb_icons_chunks', $icons_chunks );
+
+			if ( ! is_array( $icons_chunks ) || empty( $icons_chunks ) ) {
+				$icons_chunks = array();
 			}
 
 			self::$icon_json = $icons_chunks;
@@ -296,20 +360,17 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		 * Generate SVG.
 		 *
 		 * @since 1.8.1
-		 * @param  array $icon Decoded fontawesome json file data.
+		 * @param  string $icon Decoded fontawesome json file data.
 		 */
 		public static function render_svg_html( $icon ) {
-			$icon = str_replace( 'far', '', $icon );
-			$icon = str_replace( 'fas', '', $icon );
-			$icon = str_replace( 'fab', '', $icon );
-			$icon = str_replace( 'fa-', '', $icon );
-			$icon = str_replace( 'fa', '', $icon );
 			$icon = sanitize_text_field( esc_attr( $icon ) );
 
 			$json = self::backend_load_font_awesome_icons();
 
 			if ( ! empty( $json ) ) {
-				if ( empty( $icon_array_merged ) ) {
+				// Previously checked an undefined local `$icon_array_merged`, so the cache was never read
+				// and the full merge loop ran on every call. Use the static property.
+				if ( empty( self::$icon_array_merged ) ) {
 					foreach ( $json as $value ) {
 						self::$icon_array_merged = array_merge( self::$icon_array_merged, $value );
 					}
@@ -318,7 +379,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 			}
 
 			// Load Polyfiller Array if needed.
-			$load_font_awesome_5 = UAGB_Admin_Helper::get_admin_settings_option( 'uag_load_font_awesome_5', ( 'yes' === get_option( 'uagb-old-user-less-than-2' ) ) ? 'enabled' : 'disabled' );
+			$load_font_awesome_5 = UAGB_Admin_Helper::get_admin_settings_option( 'uag_load_font_awesome_5' );
 
 			if ( 'disabled' !== $load_font_awesome_5 ) {
 				// If Icon doesn't need Polyfilling, use the Original.
@@ -360,13 +421,34 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		public static function get_query( $attributes, $block_type ) {
 			$fallback_for_posts_to_show = UAGB_Block_Helper::get_fallback_number( $attributes['postsToShow'], 'postsToShow', $attributes['blockName'] );
 			$fallback_for_offset        = UAGB_Block_Helper::get_fallback_number( $attributes['postsOffset'], 'postsOffset', $attributes['blockName'] );
+
+			// SECURITY: Validate post type against public post types to prevent information disclosure.
+			$post_type     = ( isset( $attributes['postType'] ) ) ? sanitize_text_field( $attributes['postType'] ) : 'post';
+			$allowed_types = get_post_types( array( 'public' => true ) );
+			if ( ! in_array( $post_type, $allowed_types, true ) ) {
+				$post_type = 'post';
+			}
+
+			// SECURITY: Validate orderBy against allowed WP_Query values.
+			$order_by        = ( isset( $attributes['orderBy'] ) ) ? sanitize_text_field( $attributes['orderBy'] ) : 'date';
+			$allowed_orderby = array( 'date', 'modified', 'ID', 'author', 'title', 'rand', 'menu_order', 'comment_count' );
+			if ( ! in_array( $order_by, $allowed_orderby, true ) ) {
+				$order_by = 'date';
+			}
+
+			// SECURITY: Validate order direction.
+			$order = ( isset( $attributes['order'] ) ) ? sanitize_text_field( $attributes['order'] ) : 'desc';
+			if ( ! in_array( strtolower( $order ), array( 'asc', 'desc' ), true ) ) {
+				$order = 'desc';
+			}
+
 			// Block type is grid/masonry/carousel/timeline.
 			$query_args = array(
 				'posts_per_page'      => $fallback_for_posts_to_show,
 				'post_status'         => 'publish',
-				'post_type'           => ( isset( $attributes['postType'] ) ) ? $attributes['postType'] : 'post',
-				'order'               => ( isset( $attributes['order'] ) ) ? $attributes['order'] : 'desc',
-				'orderby'             => ( isset( $attributes['orderBy'] ) ) ? $attributes['orderBy'] : 'date',
+				'post_type'           => $post_type,
+				'order'               => $order,
+				'orderby'             => $order_by,
 				'ignore_sticky_posts' => 1,
 				'paged'               => 1,
 			);
@@ -664,6 +746,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 			// Create empty files.
 			uagb_install()->create_files();
 			UAGB_Admin_Helper::create_specific_stylesheet();
+			do_action( 'uagb_delete_uag_asset_dir' );
 			return true;
 		}
 
@@ -754,7 +837,7 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 
 				// Remove query string from base URL since paginate_links() adds it automatically.
 				// This should also fix the WPML pagination issue that was added since 1.10.2.
-				if ( count( $_GET ) > 0 ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				if ( count( $_GET ) > 0 ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- $_GET does not provide nonce.
 					$base = strtok( $base, '?' );
 				}
 
@@ -893,13 +976,52 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		}
 
 		/**
+		 * Sets the selector to Global Block Styles Selector if applicable.
+		 *
+		 * @param string $selector Selector.
+		 * @param array  $gbs_attributes GBS attributes array.
+		 * @since 2.9.0
+		 * @return string $selector Updated selector.
+		 */
+		public static function add_gbs_selector_if_applicable( $selector, $gbs_attributes ) {
+			if ( empty( $gbs_attributes['globalBlockStyleId'] ) ) {
+				return $selector;
+			}
+
+			return self::get_gbs_selector( $gbs_attributes['globalBlockStyleId'] );
+		}
+
+		/**
+		 * Get the Global block styles CSS selector.
+		 *
+		 * @param string $style_name Style Name.
+		 *
+		 * @since 2.9.0
+		 * @return string $selector Styles Selector.
+		 */
+		public static function get_gbs_selector( $style_name ) {
+
+			if ( $style_name ) {
+				return '.spectra-gbs-' . $style_name;
+			}
+			return '';
+		}
+
+		/**
 		 * Parse CSS into correct CSS syntax.
 		 *
 		 * @param array  $combined_selectors The combined selector array.
 		 * @param string $id The selector ID.
+		 * @param string $gbs_class The GBS class as string.
+		 *
 		 * @since 1.15.0
+		 * @return array $css CSS.
 		 */
-		public static function generate_all_css( $combined_selectors, $id ) {
+		public static function generate_all_css( $combined_selectors, $id, $gbs_class = '' ) {
+
+			if ( ! empty( $gbs_class ) ) {
+				$id = $gbs_class;
+			}
 
 			return array(
 				'desktop' => self::generate_css( $combined_selectors['desktop'], $id ),
@@ -907,6 +1029,28 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 				'mobile'  => self::generate_css( $combined_selectors['mobile'], $id ),
 			);
 		}
+
+		/**
+		 * Merge and combine CSS arrays for devices.
+		 *
+		 * @param array $normal_css The normal CSS array with 'desktop', 'tablet', and 'mobile' keys.
+		 * @param array $rtl_css    The RTL CSS array with 'desktop', 'tablet', and 'mobile' keys.
+		 *
+		 * @since 2.18.0
+		 * @return array $merged_css The merged CSS array.
+		 */
+		public static function merge_css_arrays( $normal_css, $rtl_css ) {
+			$merged_css = array();
+
+			// Iterate through devices and combine the values.
+			foreach ( array( 'desktop', 'tablet', 'mobile' ) as $device ) {
+				$merged_css[ $device ] = ( isset( $normal_css[ $device ] ) ? $normal_css[ $device ] : '' )
+					. ( isset( $rtl_css[ $device ] ) ? $rtl_css[ $device ] : '' );
+			}
+
+			return $merged_css;
+		}
+		
 		/**
 		 * Get Post Assets Instance.
 		 */
@@ -1303,6 +1447,10 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		 */
 		public static function uagb_get_excerpt( $post_id, $content, $length_fallback ) {
 
+			if ( post_password_required( $post_id ) ) {
+				return __( 'There is no excerpt because this is a protected post.', 'ultimate-addons-for-gutenberg' );
+			}
+
 			// If there's an excerpt provided from meta, use it.
 			$excerpt = get_post_field( 'post_excerpt', $post_id );
 
@@ -1310,6 +1458,14 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 				$max_excerpt = 100;
 				// If the content present on post, then trim it and use that.
 				if ( ! empty( $content ) ) {
+					// Drop Spectra blocks hidden by their Display Conditions before trimming, so
+					// User State (and User Role/Browser/OS/Day) hidden content does not leak into
+					// the excerpt for logged-out visitors. This helper builds excerpts directly for
+					// the Post Grid, Post Carousel and Post Timeline blocks, which bypass the core
+					// get_the_excerpt pipeline that the render path is otherwise guarded on.
+					if ( class_exists( 'UAGB_Init_Blocks' ) ) {
+						$content = UAGB_Init_Blocks::get_instance()->remove_hidden_blocks( $content );
+					}
 					$excerpt = apply_filters( 'the_excerpt', wp_trim_words( $content, $max_excerpt ) );
 				}
 			}
@@ -1375,6 +1531,78 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 		}
 
 		/**
+		 * This function deletes the Page assets from the Page Meta Key.
+		 *
+		 * @param int $post_id Post Id.
+		 *
+		 * @return void
+		 * @since 1.23.0
+		 */
+		public static function delete_page_assets( $post_id ) {
+			// Autosaves and revisions are not user-facing saves, so skip them to
+			// avoid needless asset regeneration and host cache purges.
+			if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
+				return;
+			}
+
+			$current_post_type = get_post_type( $post_id );
+			if ( 'wp_template_part' === $current_post_type || 'wp_template' === $current_post_type ) {
+
+				// Delete all the TOC Post Meta on update of the template.
+				delete_post_meta_by_key( '_uagb_toc_options' );
+
+				UAGB_Admin_Helper::create_specific_stylesheet();
+
+				/* Update the asset version */
+				UAGB_Admin_Helper::update_admin_settings_option( '__uagb_asset_version', time() );
+				return;
+			}
+
+			// Bail for post types that never carry Spectra block assets but can
+			// be written many times in a single request. WordPress saves one
+			// nav_menu_item per menu item, so without this a large-menu save
+			// fires a full asset delete and host cache purge once per item and
+			// times out. See #6082. Filterable so other such types can opt out.
+			$skip_post_types = (array) apply_filters( 'uagb_delete_page_assets_skip_post_types', array( 'nav_menu_item' ) );
+			if ( in_array( $current_post_type, $skip_post_types, true ) ) {
+				return;
+			}
+
+			$unique_ids = get_option( '_uagb_fse_uniqids' );
+			if ( ! empty( $unique_ids ) && is_array( $unique_ids ) ) {
+				foreach ( $unique_ids as $id ) {
+					delete_post_meta( (int) $id, '_uag_page_assets' );
+				}
+			}
+
+			delete_post_meta( $post_id, '_uag_page_assets' );
+			delete_post_meta( $post_id, '_uag_css_file_name' );
+			delete_post_meta( $post_id, '_uag_js_file_name' );
+
+			/* Update the asset version */
+			UAGB_Admin_Helper::update_admin_settings_option( '__uagb_asset_version', time() );
+
+			do_action( 'uagb_delete_page_assets' );
+		}
+
+		/**
+		 * Does Post contains reusable blocks.
+		 *
+		 * @param int $post_id Post ID.
+		 *
+		 * @since 1.23.5
+		 *
+		 * @return boolean Wether the Post contains any Reusable blocks or not.
+		 */
+		public static function does_post_contain_reusable_blocks( $post_id ) {
+
+			$post_content = get_post_field( 'post_content', $post_id, 'raw' );
+			$tag          = '<!-- wp:block';
+			$flag         = strpos( $post_content, $tag );
+			return ( 0 === $flag || is_numeric( $flag ) );
+		}
+
+		/**
 		 * Set alignment css function.
 		 *
 		 * @param string $align passed.
@@ -1404,6 +1632,32 @@ if ( ! class_exists( 'UAGB_Helper' ) ) {
 					break;
 			}
 			return $align_css;
+		}
+
+		/**
+		 * Get allowed HTML title tag.
+		 *
+		 * @param string $title_Tag HTML tag of title.
+		 * @param array  $allowed_array Array of allowed HTML tags.
+		 * @param string $default_tag Default HTML tag.
+		 * @since 2.7.10
+		 * @return string $title_Tag | $default_tag.
+		 */
+		public static function title_tag_allowed_html( $title_Tag, $allowed_array, $default_tag ) {
+			return in_array( $title_Tag, $allowed_array, true ) ? sanitize_key( $title_Tag ) : $default_tag;
+		}
+
+		/**
+		 * Check if file exists and delete it.
+		 *
+		 * @param string $file_name File name.
+		 * @since 2.9.0
+		 * @return void
+		 */
+		public static function remove_file( $file_name ) {
+			if ( file_exists( $file_name ) ) {
+				wp_delete_file( $file_name );
+			}
 		}
 	}
 

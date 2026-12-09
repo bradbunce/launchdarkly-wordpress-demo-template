@@ -172,6 +172,11 @@ return array_merge(
 		'customHeightSetDesktop'      => false,
 		'customHeightSetTablet'       => false,
 		'customHeightSetMobile'       => false,
+		// For Global Block Styles.
+		'globalBlockStyleName'        => '',
+		'globalBlockStyleId'          => '',
+		'disableLazyLoad'             => false,
+		'imgRole'                     => 'img',
 	),
 	$image_attribute,
 	$overlay_attribute

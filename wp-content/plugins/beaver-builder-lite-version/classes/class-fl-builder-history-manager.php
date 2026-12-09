@@ -5,7 +5,11 @@
  */
 final class FLBuilderHistoryManager {
 
-	static private $states_cache = false;
+	/**
+	 * Format version for stored history states. Bumping this flushes every
+	 * layout's saved states once, on the next builder load.
+	 */
+	const HISTORY_VERSION = 2;
 
 	/**
 	 * Initialize hooks.
@@ -20,8 +24,9 @@ final class FLBuilderHistoryManager {
 		add_filter( 'fl_builder_main_menu', __CLASS__ . '::main_menu_config' );
 
 		// Actions
+		add_action( 'init', __CLASS__ . '::register_post_type' );
 		add_action( 'fl_builder_init_ui', __CLASS__ . '::init_states' );
-		add_action( 'template_redirect', __CLASS__ . '::clean_history_for_post' );
+		add_action( 'template_redirect', __CLASS__ . '::delete_states_for_request' );
 	}
 
 	/**
@@ -76,61 +81,75 @@ final class FLBuilderHistoryManager {
 			'template_applied'        => esc_attr__( 'Template Applied', 'fl-builder' ),
 			'row_template_applied'    => esc_attr__( 'Row Template Added', 'fl-builder' ),
 			'column_template_applied' => esc_attr__( 'Column Template Added', 'fl-builder' ),
-			'history_disabled'        => __( 'Undo/Redo history is currently disabled.', 'fl-builder' ),
+			'module_template_applied' => esc_attr__( 'Module Template Added', 'fl-builder' ),
+			'history_disabled'        => esc_attr__( 'Undo/Redo history is currently disabled.', 'fl-builder' ),
+
+			// Global nodes
+			'global_row_unlinked'     => esc_attr__( 'Row Unlinked', 'fl-builder' ),
+			'global_column_unlinked'  => esc_attr__( 'Column Unlinked', 'fl-builder' ),
+			/* translators: %s: Module name */
+			'global_module_unlinked'  => esc_attr__( '%s Unlinked', 'fl-builder' ),
 		);
 
 		$hooks = array(
 			// Layout
-			'didDiscardChanges'             => 'changes_discarded',
-			'didRestoreRevisionComplete'    => 'revision_restored',
+			'didDiscardChanges'              => 'changes_discarded',
+			'didRestoreRevisionComplete'     => 'revision_restored',
 
 			// Save settings
-			'didSaveRowSettingsComplete'    => 'row_edited',
-			'didSaveColumnSettingsComplete' => 'column_edited',
-			'didSaveModuleSettingsComplete' => 'module_edited',
-			'didSaveGlobalSettingsComplete' => 'global_settings_edited',
-			'didSaveLayoutSettingsComplete' => 'layout_settings_edited',
+			'didSaveRowSettingsComplete'     => 'row_edited',
+			'didSaveColumnSettingsComplete'  => 'column_edited',
+			'didSaveModuleSettingsComplete'  => 'module_edited',
+			'didSaveGlobalSettingsComplete'  => 'global_settings_edited',
+			'didSaveLayoutSettingsComplete'  => 'layout_settings_edited',
 
 			// Add nodes
-			'didAddRow'                     => 'row_added',
-			'didAddColumnGroup'             => 'columns_added',
-			'didAddColumn'                  => 'column_added',
-			'didAddModule'                  => 'module_added',
+			'didAddRow'                      => 'row_added',
+			'didAddColumnGroup'              => 'columns_added',
+			'didAddColumn'                   => 'column_added',
+			'didAddModule'                   => 'module_added',
 
 			// Delete nodes
-			'didDeleteRow'                  => 'row_deleted',
-			'didDeleteColumn'               => 'column_deleted',
-			'didDeleteModule'               => 'module_deleted',
+			'didDeleteRow'                   => 'row_deleted',
+			'didDeleteColumn'                => 'column_deleted',
+			'didDeleteModule'                => 'module_deleted',
 
 			// Duplicate nodes
-			'didDuplicateRow'               => 'row_duplicated',
-			'didDuplicateColumn'            => 'column_duplicated',
-			'didDuplicateModule'            => 'module_duplicated',
+			'didDuplicateRow'                => 'row_duplicated',
+			'didDuplicateColumn'             => 'column_duplicated',
+			'didDuplicateModule'             => 'module_duplicated',
 
 			// Move nodes
-			'didMoveRow'                    => 'row_moved',
-			'didMoveColumn'                 => 'column_moved',
-			'didMoveModule'                 => 'module_moved',
+			'didMoveRow'                     => 'row_moved',
+			'didMoveColumn'                  => 'column_moved',
+			'didMoveModule'                  => 'module_moved',
 
 			// Resize nodes
-			'didResizeRow'                  => 'row_resized',
-			'didResetRowWidth'              => 'row_resized',
-			'didResizeColumn'               => 'column_resized',
-			'didResetColumnWidthsComplete'  => 'columns_resized',
+			'didResizeRow'                   => 'row_resized',
+			'didResetRowWidth'               => 'row_resized',
+			'didResizeColumn'                => 'column_resized',
+			'didResetColumnWidthsComplete'   => 'columns_resized',
 
 			// Templates
-			'didApplyTemplateComplete'      => 'template_applied',
-			'didApplyRowTemplateComplete'   => 'row_template_applied',
-			'didApplyColTemplateComplete'   => 'column_template_applied',
+			'didApplyTemplateComplete'       => 'template_applied',
+			'didApplyRowTemplateComplete'    => 'row_template_applied',
+			'didApplyColTemplateComplete'    => 'column_template_applied',
+			'didApplyModuleTemplateComplete' => 'module_template_applied',
+
+			// Global Nodes
+			'didUnlinkGlobalRow'             => 'global_row_unlinked',
+			'didUnlinkGlobalColumn'          => 'global_column_unlinked',
+			'didUnlinkGlobalModule'          => 'global_module_unlinked',
 		);
 
 		$config['history'] = array(
-			'states'   => self::get_state_labels(),
+			'states'   => self::get_states_data(),
 			'position' => self::get_position(),
 			'hooks'    => $hooks,
 			'labels'   => $labels,
-			'enabled'  => (int) self::get_states_max() > 0 ? true : false,
+			'enabled'  => self::get_states_max() > 0 ? true : false,
 		);
+
 		return $config;
 	}
 
@@ -138,7 +157,6 @@ final class FLBuilderHistoryManager {
 	 * Adds history data to the main menu config.
 	 */
 	static public function main_menu_config( $config ) {
-
 		$config['main']['items'][36] = array(
 			'label' => __( 'History', 'fl-builder' ),
 			'type'  => 'view',
@@ -156,93 +174,282 @@ final class FLBuilderHistoryManager {
 	}
 
 	/**
+	 * Registers the post type for storing history.
+	 */
+	static public function register_post_type() {
+		register_post_type( 'fl-builder-history', [
+			'public'              => false,
+			'publicly_queryable'  => false,
+			'exclude_from_search' => true,
+			'show_in_rest'        => false,
+			'can_export'          => false,
+			'label'               => __( 'Builder History', 'fl-builder' ),
+		] );
+	}
+
+	/**
+	 * Inserts the fl-builder-history post that stores
+	 * this layout's history.
+	 */
+	static private function insert_history_post() {
+		$layout_post_id  = FLBuilderModel::get_post_id();
+		$history_post_id = wp_insert_post( array(
+			'post_title'  => $layout_post_id,
+			'post_type'   => 'fl-builder-history',
+			'post_status' => 'publish',
+		) );
+
+		update_post_meta( $history_post_id, '_fl_builder_layout_post_id', $layout_post_id );
+
+		return $history_post_id;
+	}
+
+	/**
+	 * Gets the post ID for the fl-builder-history post that
+	 * stores this layout's history.
+	 */
+	static private function get_history_post_id() {
+		$layout_post_id = FLBuilderModel::get_post_id();
+		$query          = new WP_Query( [
+			'post_type'  => 'fl-builder-history',
+			'meta_query' => [
+				[
+					'key'   => '_fl_builder_layout_post_id',
+					'value' => $layout_post_id,
+				],
+			],
+		] );
+
+		if ( empty( $query->posts ) ) {
+			return self::insert_history_post( $layout_post_id );
+		}
+
+		return $query->posts[0]->ID;
+	}
+
+	/**
 	 * Adds an initial state if no states exist
 	 * when the builder is active.
 	 */
 	static public function init_states() {
-		if ( (int) self::get_states_max() > 0 && ! isset( $_GET['nohistory'] ) ) {
-			$states = self::get_states();
-
-			if ( empty( $states ) ) {
+		if ( self::get_states_max() > 0 && ! isset( $_GET['nohistory'] ) ) {
+			self::flush_outdated_states();
+			if ( empty( self::get_states_data() ) ) {
 				self::save_current_state( 'draft_created' );
 			}
 		} else {
-			$post_id = FLBuilderModel::get_post_id();
-			self::delete_states( $post_id );
+			self::delete_states();
 		}
+		self::delete_legacy_states();
 	}
 
 	/**
-	 * Returns an array of saved layout states.
+	 * Returns the max states that can be saved.
 	 */
-	static public function get_states() {
+	static private function get_states_max() {
+		/**
+		 * Maximum number of history states that can be saved for undo/redo.
+		 */
+		return (int) apply_filters( 'fl_history_states_max', FL_BUILDER_HISTORY_STATES );
+	}
 
-		if ( self::$states_cache ) {
-			return self::$states_cache;
-		}
+	/**
+	 * Returns the saved layout for a single state.
+	 */
+	static public function get_state( $position ) {
+		$history_post_id = self::get_history_post_id();
+		return get_post_meta( $history_post_id, "_fl_builder_history_state_{$position}", true );
+	}
 
+	/**
+	 * Saves layout data for a single state.
+	 */
+	static public function set_state( $state, $position ) {
 		global $wpdb;
 
-		$post_id = FLBuilderModel::get_post_id();
-		$results = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id = %d ORDER BY meta_id", '%_fl_builder_history_state%', $post_id ) );
-		$states  = array();
+		$history_post_id = self::get_history_post_id();
+		$key             = "_fl_builder_history_state_{$position}";
+		$state           = FLBuilderModel::slash_settings( $state );
 
-		foreach ( $results as $result ) {
-			$value = maybe_unserialize( $result->meta_value );
-			if ( is_array( $value ) ) {
-				$states[] = $value;
-			}
+		// This guard must read the truth from the database, not the meta cache.
+		// renumber_states() renames state rows with raw SQL, so the cache can
+		// misreport whether a row exists, and update_metadata() unslashes object
+		// meta twice when it falls back to add_metadata() for a missing row,
+		// which silently strips every backslash from the layout.
+		$exists = (bool) $wpdb->get_var( $wpdb->prepare(
+			"SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1",
+			$history_post_id,
+			$key
+		) );
+
+		if ( ! $exists ) {
+			add_metadata( 'post', $history_post_id, $key, $state );
+		} else {
+			update_metadata( 'post', $history_post_id, $key, $state );
 		}
-		self::$states_cache = $states;
-		return $states;
 	}
 
 	/**
-	 * Saves an array of layout states to post meta.
+	 * Deletes a history state at the given position.
 	 */
-	static public function set_states( $states ) {
-		$post_id = FLBuilderModel::get_post_id();
-
-		self::delete_states( $post_id );
-		self::$states_cache = false;
-
-		foreach ( $states as $i => $state ) {
-			update_post_meta( $post_id, "_fl_builder_history_state_{$i}", $state );
-		}
+	static public function delete_state( $position ) {
+		$history_post_id = self::get_history_post_id();
+		delete_post_meta( $history_post_id, "_fl_builder_history_state_$position" );
+		self::delete_state_data( $position );
+		self::renumber_states();
 	}
 
 	/**
 	 * Deletes all history states for a post.
 	 */
-	static public function delete_states( $post_id ) {
+	static public function delete_states() {
 		global $wpdb;
 
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id = %d", '%_fl_builder_history_state%', $post_id ) );
+		$history_post_id = self::get_history_post_id();
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id = %d", '%_fl_builder_history_state%', $history_post_id ) );
+
+		// Raw SQL bypasses the metadata API, so the cache must be flushed by hand.
+		wp_cache_delete( $history_post_id, 'post_meta' );
 
 		self::set_position( 0 );
+		self::delete_states_data();
 	}
 
 	/**
-	 * Returns an array of saved layout states.
+	 * Deletes old history states that were stored in the layout's
+	 * post meta instead of a CPT.
 	 */
-	static public function get_state_labels() {
-		$states = self::get_states();
-		$labels = array();
-		foreach ( $states as $state ) {
-			$labels[] = array(
-				'label'      => $state['label'],
-				'moduleType' => isset( $state['module_type'] ) ? $state['module_type'] : null,
+	static public function delete_legacy_states() {
+		global $wpdb;
+
+		$layout_post_id = FLBuilderModel::get_post_id();
+
+		if ( metadata_exists( 'post', $layout_post_id, '_fl_builder_history_position' ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id = %d", '%_fl_builder_history%', $layout_post_id ) );
+		}
+	}
+
+	/**
+	 * Deletes history states saved before the current HISTORY_VERSION.
+	 *
+	 * Builds prior to the #5466 fix could write states with every backslash
+	 * stripped out of the layout, and stripped backslashes leave no signature
+	 * in plain text, so damaged states can't be detected after the fact.
+	 * Restoring one overwrites the draft irreversibly, so pre-fix states are
+	 * flushed once per layout instead of being left in place. This follows the
+	 * delete_legacy_states() precedent of a one-time lazy cleanup on load.
+	 */
+	static private function flush_outdated_states() {
+		$history_post_id = self::get_history_post_id();
+		$version         = get_post_meta( $history_post_id, '_fl_builder_history_version', true );
+
+		// get_post_meta() hands the stored int back as a string, so cast before comparing.
+		if ( self::HISTORY_VERSION === (int) $version ) {
+			return;
+		}
+
+		// Deleted unconditionally: state rows can outlive an empty states-data
+		// array, and those orphans are still reachable by position, so gating
+		// this on get_states_data() would leave them restorable. The delete is
+		// raw SQL and a cheap no-op when nothing matches.
+		self::delete_states();
+
+		update_post_meta( $history_post_id, '_fl_builder_history_version', self::HISTORY_VERSION );
+	}
+
+	/**
+	 * Deletes all history states for a "nohistory" request.
+	 */
+	static public function delete_states_for_request() {
+		if ( FLBuilderModel::is_builder_active() && isset( $_GET['nohistory'] ) && isset( $_GET['delete'] ) ) {
+			self::delete_states();
+		}
+	}
+
+	/**
+	 * Renumbers state entries in the database.
+	 */
+	static public function renumber_states() {
+		global $wpdb;
+
+		$history_post_id = self::get_history_post_id();
+		$states          = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id = %d ORDER BY meta_id", '%_fl_builder_history_state%', $history_post_id ) );
+
+		foreach ( $states as $i => $state ) {
+			$wpdb->update(
+				$wpdb->postmeta,
+				[
+					'meta_key' => "_fl_builder_history_state_{$i}",
+				],
+				[
+					'post_id' => $history_post_id,
+					'meta_id' => $state->meta_id,
+				],
+				[ '%s' ],
+				[ '%d', '%d' ]
 			);
 		}
-		return $labels;
+
+		// Raw SQL bypasses the metadata API, so the cache must be flushed by hand.
+		wp_cache_delete( $history_post_id, 'post_meta' );
+	}
+
+	/**
+	 * Updates state data for a single state. This is only the data
+	 * needed to show states in the UI. Not the layout data.
+	 */
+	static public function set_state_data( $state, $position ) {
+		$history_post_id = self::get_history_post_id();
+		$data            = array_slice( self::get_states_data(), 0, $position );
+
+		$data[] = [
+			'label'      => $state['label'],
+			'moduleType' => isset( $state['module_type'] ) ? $state['module_type'] : null,
+		];
+
+		update_post_meta( $history_post_id, '_fl_builder_history_data', $data );
+	}
+
+	/**
+	 * Deletes the state data for a single state.
+	 */
+	static public function delete_state_data( $position ) {
+		$history_post_id = self::get_history_post_id();
+		$data            = self::get_states_data();
+
+		unset( $data[ $position ] );
+		update_post_meta( $history_post_id, '_fl_builder_history_data', array_values( $data ) );
+	}
+
+	/**
+	 * Returns only the data necessary for working with history,
+	 * NOT the layout data itself.
+	 */
+	static public function get_states_data() {
+		$history_post_id = self::get_history_post_id();
+		$data            = get_post_meta( $history_post_id, '_fl_builder_history_data', true );
+
+		if ( ! $data ) {
+			return [];
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Deletes all the states data for this layout.
+	 */
+	static public function delete_states_data() {
+		$history_post_id = self::get_history_post_id();
+		update_post_meta( $history_post_id, '_fl_builder_history_data', [] );
 	}
 
 	/**
 	 * Returns the current history position.
 	 */
 	static public function get_position() {
-		$post_id  = FLBuilderModel::get_post_id();
-		$position = get_post_meta( $post_id, '_fl_builder_history_position', true );
+		$history_post_id = self::get_history_post_id();
+		$position        = get_post_meta( $history_post_id, '_fl_builder_history_position', true );
 		return $position ? $position : 0;
 	}
 
@@ -250,8 +457,8 @@ final class FLBuilderHistoryManager {
 	 * Saves the current history position to post meta.
 	 */
 	static public function set_position( $position ) {
-		$post_id = FLBuilderModel::get_post_id();
-		update_post_meta( $post_id, '_fl_builder_history_position', $position );
+		$history_post_id = self::get_history_post_id();
+		update_post_meta( $history_post_id, '_fl_builder_history_position', $position );
 	}
 
 	/**
@@ -260,9 +467,9 @@ final class FLBuilderHistoryManager {
 	 * the last state isn't the current.
 	 */
 	static public function save_current_state( $label, $module_type = null ) {
-		$position = self::get_position();
-		$states   = array_slice( self::get_states(), 0, $position + 1 );
-		$states[] = array(
+		$data     = self::get_states_data();
+		$position = count( array_slice( $data, 0, self::get_position() + 1 ) );
+		$state    = array(
 			'label'       => $label,
 			'module_type' => $module_type,
 			'nodes'       => FLBuilderModel::get_layout_data( 'draft' ),
@@ -272,15 +479,21 @@ final class FLBuilderHistoryManager {
 			),
 		);
 
-		if ( count( $states ) > (int) self::get_states_max() ) {
-			array_shift( $states );
+		if ( $position + 1 > self::get_states_max() ) {
+			$position -= 1;
+			self::delete_state( 0 );
+		} elseif ( $position < count( $data ) ) {
+			for ( $i = $position; $i < count( $data ); $i++ ) {
+				self::delete_state( $i );
+			}
 		}
 
-		self::set_states( $states );
-		self::set_position( count( $states ) - 1 );
+		self::set_state( $state, $position );
+		self::set_state_data( $state, $position );
+		self::set_position( $position );
 
 		return array(
-			'states'   => self::get_state_labels(),
+			'states'   => self::get_states_data(),
 			'position' => self::get_position(),
 		);
 	}
@@ -289,24 +502,25 @@ final class FLBuilderHistoryManager {
 	 * Renders the layout for the state at the given position.
 	 */
 	static public function render_state( $new_position = 0 ) {
-		$states   = self::get_states();
 		$position = self::get_position();
+		$data     = self::get_states_data();
 
 		if ( 'prev' === $new_position ) {
 			$position = $position <= 0 ? 0 : $position - 1;
 		} elseif ( 'next' === $new_position ) {
-			$position = $position >= count( $states ) - 1 ? count( $states ) - 1 : $position + 1;
+			$position = $position >= count( $data ) - 1 ? count( $data ) - 1 : $position + 1;
 		} else {
 			$position = $new_position < 0 || ! is_numeric( $new_position ) ? 0 : $new_position;
 		}
 
-		if ( ! isset( $states[ $position ] ) ) {
+		$state = self::get_state( $position );
+
+		if ( ! $state ) {
 			return array(
 				'error' => true,
 			);
 		}
 
-		$state = $states[ $position ];
 		self::set_position( $position );
 		FLBuilderModel::save_global_settings( (array) $state['settings']['global'] );
 		FLBuilderModel::update_layout_settings( (array) $state['settings']['layout'], 'draft' );
@@ -322,17 +536,6 @@ final class FLBuilderHistoryManager {
 			),
 			'newNodes' => FLBuilderModel::get_layout_data(),
 		);
-	}
-
-	static private function get_states_max() {
-		return apply_filters( 'fl_history_states_max', FL_BUILDER_HISTORY_STATES );
-	}
-
-	static public function clean_history_for_post() {
-		if ( FLBuilderModel::is_builder_active() && isset( $_GET['nohistory'] ) && isset( $_GET['delete'] ) ) {
-			global $post;
-			self::delete_states( $post->ID );
-		}
 	}
 }
 

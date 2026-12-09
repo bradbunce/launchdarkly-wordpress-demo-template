@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Ultimate Addons for Beaver Builder - Lite
  * Plugin URI: http://www.ultimatebeaver.com/
- * Description: Ultimate Addons is a free extension for Beaver Builder that adds 10 modules, and works on top of any Beaver Builder Package. (Free, Standard, Pro & Agency) You can use it with on any WordPress theme.
- * Version: 1.5.7
+ * Description: Ultimate Addons is a free extension for Beaver Builder that adds 13 modules, and works on top of any Beaver Builder Package. (Free, Standard, Pro & Agency) You can use it with any WordPress theme.
+ * Version: 1.6.13
  * Author: Brainstorm Force
  * Author URI: http://www.brainstormforce.com
  * Text Domain: uabb
@@ -18,7 +18,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 
 	define( 'BB_ULTIMATE_ADDON_DIR', plugin_dir_path( __FILE__ ) );
 	define( 'BB_ULTIMATE_ADDON_URL', plugins_url( '/', __FILE__ ) );
-	define( 'BB_ULTIMATE_ADDON_LITE_VERSION', '1.5.7' );
+	define( 'BB_ULTIMATE_ADDON_LITE_VERSION', '1.6.13' );
 	define( 'BSF_REMOVE_UABB_FROM_REGISTRATION_LISTING', true );
 	define( 'BB_ULTIMATE_ADDON_FILE', trailingslashit( dirname( __FILE__ ) ) . 'bb-ultimate-addon.php' );// @codingStandardsIgnoreLine.
 	define( 'BB_ULTIMATE_ADDON_LITE', true );
@@ -38,9 +38,10 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 		 *
 		 * @since 1.0
 		 */
-		function __construct() {
+		public function __construct() {
 
 			register_activation_hook( __FILE__, array( $this, 'activation_reset' ) );
+			register_deactivation_hook( __FILE__, array( $this, 'deactivation_cleanup' ) );
 
 			// UABB Initialize.
 			require_once 'classes/class-uabb-init.php';
@@ -51,16 +52,28 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 		 *
 		 * @Since 1.0
 		 */
-		function activation_reset() {
+		public function activation_reset() {
 
 			$no_memory = $this->check_memory_limit();
 
-			if ( true == $no_memory && ! defined( 'WP_CLI' ) ) {
+			if ( true === $no_memory && ! defined( 'WP_CLI' ) ) {
 
-				$msg = sprintf( __( 'Unfortunately, plugin could not be activated as the memory allocated by your host has almost exhausted. UABB plugin recommends that your site should have 15M PHP memory remaining. <br/><br/>Please check <a target="_blank" href="https://www.ultimatebeaver.com/docs/increase-memory-limit-site/">this</a> article for solution or contact <a target="_blank" href="http://store.brainstormforce.com/support">support</a>.<br/><br/><a class="button button-primary" href="%s">Return to Plugins Page</a>', 'uabb' ), network_admin_url( 'plugins.php' ) ); // @codingStandardsIgnoreLine.
+				$msg = sprintf( __( 'Unfortunately, plugin could not be activated as the memory allocated by your host has almost exhausted. Plugin recommends that your site should have 15M PHP memory remaining. <br/><br/>Please check <a target="_blank" href="https://www.ultimatebeaver.com/docs/increase-memory-limit-site/">this</a> article for solution or contact <a target="_blank" href="http://store.brainstormforce.com/support">support</a>.<br/><br/><a class="button button-primary" href="%s">Return to Plugins Page</a>', 'uabb' ), network_admin_url( 'plugins.php' ) ); // @codingStandardsIgnoreLine.
 
 				deactivate_plugins( plugin_basename( __FILE__ ) );
-				wp_die( $msg );
+				wp_die(
+					wp_kses(
+						$msg,
+						array(
+							'a'  => array(
+								'href'   => array(),
+								'target' => array(),
+								'class'  => array(),
+							),
+							'br' => array(),
+						)
+					)
+				);
 			}
 
 			delete_option( 'uabb_hide_branding' );
@@ -71,11 +84,24 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 		}
 
 		/**
+		 * Clean up cron events on plugin deactivation.
+		 *
+		 * @since 1.6.8
+		 * @return void
+		 */
+		public function deactivation_cleanup() {
+			$timestamp = wp_next_scheduled( 'uabb_module_usage_cron' );
+			if ( $timestamp ) {
+				wp_unschedule_event( $timestamp, 'uabb_module_usage_cron' );
+			}
+		}
+
+		/**
 		 * Memory Limit function that checks for memory limit for the UABB plugin
 		 *
 		 * @Since 1.0
 		 */
-		function check_memory_limit() {
+		public function check_memory_limit() {
 
 			$memory_limit  = ini_get( 'memory_limit' );       // Total Memory.
 			$peak_memory   = memory_get_peak_usage( true );   // Available Memory.
@@ -112,6 +138,9 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 	new BB_Ultimate_Addon();
 } else {
 	if ( ! function_exists( 'uabb_lite_admin_notices' ) ) {
+		/**
+		 * Display an admin notice when two versions of Ultimate Addon for Beaver Builder are active.
+		 */
 		function uabb_lite_admin_notices() {
 			$deactivate_url = admin_url( 'plugins.php' );
 			if ( is_plugin_active_for_network( 'ultimate-addons-for-beaver-builder-lite/bb-ultimate-addon.php' ) ) {
@@ -129,10 +158,22 @@ if ( ! class_exists( 'BB_Ultimate_Addon' ) ) {
 				$deactivate_url
 			);
 			echo '<div class="notice notice-error"><p>';
-			echo sprintf( __( "You currently have two versions of <strong>Ultimate Addon for Beaver Builder</strong> active on this site. Please <a href='%s'>deactivate one</a> before continuing.", 'uabb' ), $deactivate_url );
+			echo wp_kses(
+				sprintf(
+					// Translators: %s is the URL to deactivate one of the Ultimate Addon for Beaver Builder versions.
+					__( "You currently have two versions of <strong>Ultimate Addon for Beaver Builder</strong> active on this site. Please <a href='%s'>deactivate one</a> before continuing.", 'uabb' ),
+					$deactivate_url
+				),
+				array(
+					'strong' => array(),
+					'a'      => array(
+						'href' => array(),
+					),
+				)
+			);
 			echo '</p></div>';
 		}
-		// Display admin notice for activating beaver builder
+		// Display admin notice for activating beaver builder.
 		add_action( 'admin_notices', 'uabb_lite_admin_notices' );
 		add_action( 'network_admin_notices', 'uabb_lite_admin_notices' );
 	}

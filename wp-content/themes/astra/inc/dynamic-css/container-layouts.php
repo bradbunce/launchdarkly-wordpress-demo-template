@@ -22,6 +22,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 function astra_check_any_page_builder_is_active( $post_id ) {
 	$post = get_post( $post_id );
 
+	if ( ! $post ) {
+		return false; // Prevent further execution if $post is null.
+	}
+
 	if ( class_exists( '\Elementor\Plugin' ) ) {
 		/** @psalm-suppress UndefinedClass */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 		$document = Elementor\Plugin::$instance->documents->get( $post_id ); // phpcs:ignore PHPCompatibility.LanguageConstructs.NewLanguageConstructs.t_ns_separatorFound
@@ -77,18 +81,85 @@ function astra_check_any_page_builder_is_active( $post_id ) {
 function astra_container_layout_css() {
 	$container_layout = astra_get_content_layout();
 
-	$page_container_css        = '';
+	$page_container_css = '
+		.ast-single-post-featured-section + article {
+			margin-top: 2em;
+		}
+		.site-content .ast-single-post-featured-section img {
+			width: 100%;
+			overflow: hidden;
+			object-fit: cover;
+		}
+	';
+
+	$tab_one_max_breakpoint = astra_get_tablet_breakpoint( '', 1 );
+	/** @psalm-suppress InvalidOperand */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+	$tab_one_max_breakpoint = '@media (min-width: ' . $tab_one_max_breakpoint . 'px)';
+	/** @psalm-suppress InvalidOperand */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
+
+	$current_post_type = strval( get_post_type() );
+	$layout_type       = astra_get_option( 'ast-dynamic-single-' . $current_post_type . '-layout', 'layout-1' );
+	$image_position    = astra_get_option( 'ast-dynamic-single-' . $current_post_type . '-article-featured-image-position-layout-1', 'behind' );
+
+	if ( 'layout-1' === $layout_type && 'behind' === $image_position ) {
+		$page_container_css .= '
+			.ast-separate-container .site-content .ast-single-post-featured-section + article {
+				margin-top: -80px;
+				z-index: 9;
+				position: relative;
+				border-radius: 4px;
+			}
+			' . $tab_one_max_breakpoint . ' {
+				.ast-no-sidebar .site-content .ast-article-image-container--wide {
+					margin-left: -120px;
+					margin-right: -120px;
+					max-width: unset;
+					width: unset;
+				}
+				.ast-left-sidebar .site-content .ast-article-image-container--wide, .ast-right-sidebar .site-content .ast-article-image-container--wide {
+					margin-left: -10px;
+					margin-right: -10px;
+				}
+				.site-content .ast-article-image-container--full {
+					margin-left: calc( -50vw + 50%);
+					margin-right: calc( -50vw + 50%);
+					max-width: 100vw;
+					width: 100vw;
+				}
+				.ast-left-sidebar .site-content .ast-article-image-container--full,
+				.ast-right-sidebar .site-content .ast-article-image-container--full {
+					margin-left: -10px;
+					margin-right: -10px;
+					max-width: inherit;
+					width: auto;
+				}
+			}
+		';
+	}
+
 	$customizer_default_update = astra_check_is_structural_setup();
-	$page_title_header_padding = ( true === $customizer_default_update ) ? '2em' : '4em';
+	$page_title_header_padding = true === $customizer_default_update ? '2em' : '4em';
 	// Transparent Header.
 	$display_title = get_post_meta( absint( astra_get_post_id() ), 'site-post-title', true );
 	/** @psalm-suppress InvalidCast */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 	$tablet_breakpoint = (string) astra_get_tablet_breakpoint();
 	/** @psalm-suppress InvalidCast */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 
+	$page_container_css .= '
+		.site > .ast-single-related-posts-container {
+			margin-top: 0;
+		}
+		@media (min-width: ' . strval( astra_get_tablet_breakpoint( '', 1 ) ) . 'px) {
+			.ast-desktop .ast-container--narrow {
+				max-width: var(--ast-narrow-container-width);
+				margin: 0 auto;
+			}
+		}
+	';
+
 	if ( 'page-builder' === $container_layout ) {
 
-		$page_container_css = '
+		$page_container_css .= '
         .ast-page-builder-template .hentry {
             margin: 0;
           }
@@ -96,7 +167,7 @@ function astra_container_layout_css() {
             max-width: 100%;
             padding: 0;
           }
-          .ast-page-builder-template .site-content #primary {
+          .ast-page-builder-template .site .site-content #primary {
             padding: 0;
             margin: 0;
           }
@@ -126,6 +197,8 @@ function astra_container_layout_css() {
             max-width: 100%;
           }';
 
+		$astra_blog_improvements  = Astra_Dynamic_CSS::astra_4_6_0_compatibility();
+		$post_navigation_selector = $astra_blog_improvements ? ', .ast-page-builder-template .post-navigation' : '';
 		if ( true === $customizer_default_update ) {
 			$page_container_css .= '
 				.ast-page-builder-template .entry-header {
@@ -137,8 +210,7 @@ function astra_container_layout_css() {
 			/** @psalm-suppress InvalidArgument */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
 			if ( 'disabled' !== $display_title && true === apply_filters( 'astra_stretched_layout_with_spacing', true ) && false === astra_check_any_page_builder_is_active( astra_get_post_id() ) ) {
 				/** @psalm-suppress InvalidArgument */ // phpcs:ignore Generic.Commenting.DocComment.MissingShort
-				$page_container_css .= '
-					.ast-single-post.ast-page-builder-template .site-main > article, .woocommerce.ast-page-builder-template .site-main {
+				$page_container_css .= astra_parse_selector( '.ast-single-post.ast-page-builder-template .site-main > article, .woocommerce.ast-page-builder-template .site-main' . $post_navigation_selector, 'wc' ) . ' {
 						padding-top: 2em;
 						padding-left: 20px;
 						padding-right: 20px;
@@ -175,7 +247,8 @@ function astra_container_layout_css() {
 					margin-left: 0;
 					margin-right: 0;
 				}
-				.single.ast-page-builder-template .entry-header + .entry-content {
+				.single.ast-page-builder-template .entry-header + .entry-content,
+				.single.ast-page-builder-template .ast-single-entry-banner + .site-content article .entry-content {
 					margin-bottom: 2em;
 				}
 				@media(min-width: ' . $tablet_breakpoint . 'px) {

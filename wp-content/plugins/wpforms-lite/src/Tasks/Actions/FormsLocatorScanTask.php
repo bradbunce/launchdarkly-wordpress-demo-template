@@ -115,6 +115,24 @@ class FormsLocatorScanTask extends Task {
 	private $interval;
 
 	/**
+	 * IDs, as keys, of posts whose Elementor data contains a WPForms widget, filled by search_in_posts().
+	 *
+	 * @since 2.0.4
+	 *
+	 * @var array
+	 */
+	private $elementor_post_ids = [];
+
+	/**
+	 * Log title.
+	 *
+	 * @since 1.9.1
+	 *
+	 * @var string
+	 */
+	protected $log_title = 'Forms Locator';
+
+	/**
 	 * Class constructor.
 	 *
 	 * @since 1.7.4
@@ -132,10 +150,10 @@ class FormsLocatorScanTask extends Task {
 	 */
 	public function init() {
 
-		$this->locator = wpforms()->get( 'locator' );
+		$this->locator = wpforms()->obj( 'locator' );
 
 		/**
-		 * Give developers an ability to modify task interval.
+		 * Allow developers to modify the task interval.
 		 *
 		 * @since 1.7.4
 		 *
@@ -145,7 +163,7 @@ class FormsLocatorScanTask extends Task {
 
 		$this->hooks();
 
-		$this->tasks = wpforms()->get( 'tasks' );
+		$this->tasks = wpforms()->obj( 'tasks' );
 
 		// Do not add a new one if scheduled.
 		if ( $this->tasks->is_scheduled( self::SCAN_ACTION ) !== false ) {
@@ -239,7 +257,7 @@ class FormsLocatorScanTask extends Task {
 			return;
 		}
 
-		// Bail out if scan is already in progress.
+		// Bail out if the scan is already in progress.
 		if ( self::SCAN_STATUS_IN_PROGRESS === (string) get_option( self::SCAN_STATUS ) ) {
 			return;
 		}
@@ -250,11 +268,12 @@ class FormsLocatorScanTask extends Task {
 		$this->log( 'Forms Locator scan action started.' );
 
 		// This part of the scan shouldn't take more than 1 second even on big sites.
-		$post_ids            = $this->search_in_posts();
-		$post_locations      = $this->get_form_locations( $post_ids );
-		$widget_locations    = $this->locator->search_in_widgets();
-		$locations           = array_merge( $post_locations, $widget_locations );
-		$form_location_metas = $this->get_form_location_metas( $locations );
+		$post_ids             = $this->search_in_posts();
+		$post_locations       = $this->get_form_locations( $post_ids );
+		$widget_locations     = $this->locator->search_in_widgets();
+		$standalone_locations = $this->search_in_standalone_forms();
+		$locations            = array_merge( $post_locations, $widget_locations, $standalone_locations );
+		$form_location_metas  = $this->get_form_location_metas( $locations );
 
 		/**
 		 * This part of the scan can take a while.
@@ -321,7 +340,7 @@ class FormsLocatorScanTask extends Task {
 
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->query(
 			$wpdb->prepare(
 				"DELETE FROM $wpdb->postmeta WHERE meta_key = %s",
@@ -356,6 +375,8 @@ class FormsLocatorScanTask extends Task {
 	/**
 	 * Search form in posts.
 	 *
+	 * Also fills the Elementor post IDs that get_form_locations_from_posts() reads.
+	 *
 	 * @since 1.7.4
 	 *
 	 * @return int[]
@@ -367,7 +388,7 @@ class FormsLocatorScanTask extends Task {
 		$post_statuses = wpforms_wpdb_prepare_in( $this->locator->get_post_statuses() );
 		$post_types    = wpforms_wpdb_prepare_in( $this->locator->get_post_types() );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$ids = $wpdb->get_col(
 			"SELECT p.ID
 					FROM (SELECT ID
@@ -376,14 +397,59 @@ class FormsLocatorScanTask extends Task {
 						INNER JOIN $wpdb->posts as p ON ids.ID = p.ID
 					WHERE p.post_content REGEXP '\\\[wpforms|wpforms/form-selector'"
 		);
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		return array_map( 'intval', $ids );
+		$content_ids              = array_map( 'intval', $ids );
+		$elementor_ids            = $this->search_in_elementor_data();
+		$this->elementor_post_ids = array_flip( $elementor_ids );
+
+		return array_values( array_unique( array_merge( $content_ids, $elementor_ids ) ) );
+	}
+
+	/**
+	 * Search for the WPForms widget in the Elementor data of posts.
+	 *
+	 * @since 2.0.4
+	 *
+	 * @return int[]
+	 */
+	private function search_in_elementor_data(): array {
+
+		if ( ! defined( 'ELEMENTOR_VERSION' ) ) {
+			return [];
+		}
+
+		$meta_query = [ 'relation' => 'OR' ];
+
+		foreach ( Locator::ELEMENTOR_WIDGET_NEEDLES as $needle ) {
+			$meta_query[] = [
+				'key'     => '_elementor_data',
+				'value'   => $needle,
+				'compare' => 'LIKE',
+			];
+		}
+
+		// Filters are suppressed so multilingual plugins do not narrow the set the content query never narrows.
+		$query = new WP_Query(
+			[
+				'post_type'              => $this->locator->get_post_types(),
+				'post_status'            => $this->locator->get_post_statuses(),
+				'fields'                 => 'ids',
+				'posts_per_page'         => -1,
+				'no_found_rows'          => true,
+				'suppress_filters'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+				'meta_query'             => $meta_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			]
+		);
+
+		return array_map( 'intval', $query->posts );
 	}
 
 	/**
 	 * Filters the SELECT clause of the query.
-	 * Get minimal set of fields from the post record.
+	 * Get a minimal set of fields from the post record.
 	 *
 	 * @since 1.7.4
 	 *
@@ -467,7 +533,15 @@ class FormsLocatorScanTask extends Task {
 
 		foreach ( $posts as $post ) {
 
-			$form_ids = $this->locator->get_form_ids( $post->post_content );
+			// Only posts matched by the Elementor meta query load their Elementor data, the rest stay content-only.
+			if ( isset( $this->elementor_post_ids[ (int) $post->ID ] ) ) {
+				$form_ids = $this->locator->get_form_ids_from_post( $post );
+
+				// The meta read above primed the whole post meta cache, which this one-off scan never reuses.
+				wp_cache_delete( $post->ID, 'post_meta' );
+			} else {
+				$form_ids = $this->locator->get_form_ids( $post->post_content );
+			}
 
 			if ( ! $form_ids ) {
 				continue;
@@ -493,6 +567,52 @@ class FormsLocatorScanTask extends Task {
 	}
 
 	/**
+	 * Search in standalone forms.
+	 *
+	 * @since 1.8.7
+	 *
+	 * @return array
+	 */
+	private function search_in_standalone_forms(): array {
+
+		global $wpdb;
+
+		$location_types = [];
+
+		foreach ( Locator::STANDALONE_LOCATION_TYPES as $location_type ) {
+			$location_types[] = '"' . $location_type . '_enable":"1"';
+		}
+
+		$regexp = implode( '|', $location_types );
+
+		$post_statuses = wpforms_wpdb_prepare_in( $this->locator->get_post_statuses() );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$standalone_forms = $wpdb->get_results(
+			"SELECT ID, post_content, post_status
+					FROM $wpdb->posts
+					WHERE post_status IN ( $post_statuses ) AND
+					      post_type = 'wpforms' AND
+					      post_content REGEXP '$regexp';"
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$locations = [];
+
+		foreach ( $standalone_forms as $standalone_form ) {
+			$form_data = json_decode( $standalone_form->post_content, true );
+
+			$locations[] = $this->locator->build_standalone_location(
+				(int) $standalone_form->ID,
+				$form_data,
+				$standalone_form->post_status
+			);
+		}
+
+		return $locations;
+	}
+
+	/**
 	 * Get form location metas.
 	 *
 	 * @param array $locations Locations.
@@ -506,27 +626,14 @@ class FormsLocatorScanTask extends Task {
 		$metas = [];
 
 		foreach ( $locations as $location ) {
+
+			if ( empty( $location['form_id'] ) ) {
+				continue;
+			}
+
 			$metas[ $location['form_id'] ][] = $location;
 		}
 
 		return $metas;
-	}
-
-	/**
-	 * Log message to WPForms logger and standard debug.log file.
-	 *
-	 * @since 1.7.4
-	 *
-	 * @param string $message The error message that should be logged.
-	 *
-	 * @noinspection ForgottenDebugOutputInspection
-	 */
-	private function log( $message ) {
-
-		if ( defined( 'WPFORMS_DEBUG' ) && WPFORMS_DEBUG ) {
-			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-			error_log( $message );
-			wpforms_log( 'Forms Locator', $message, [ 'type' => 'log' ] );
-		}
 	}
 }

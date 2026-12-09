@@ -194,7 +194,7 @@ class FLbuilder_WPCLI_Command extends WP_CLI_Command {
 
 		$current_options->{$assoc_args['id']} = $assoc_args['value'];
 
-		$result = FLBuilderUtils::update_option( '_fl_builder_settings', $current_options );
+		$result = FLBuilderUtils::update_option( '_fl_builder_settings', $current_options, true );
 		if ( $result ) {
 			/* translators: %s: global option key */
 			WP_CLI::success( sprintf( __( "Global option '%s' updated", 'fl-builder' ), $assoc_args['id'] ) );
@@ -234,9 +234,10 @@ class FLbuilder_WPCLI_Command extends WP_CLI_Command {
 /**
  * WP Cli commands for Beaver Themer.
  */
+// phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
 class FLThemer_List_WPCLI_Command extends WP_CLI_Command {
 
-	var $fields = array(
+	public $fields = array(
 		'id',
 		'name',
 		'status',
@@ -452,7 +453,7 @@ class FLThemer_List_WPCLI_Command extends WP_CLI_Command {
 	 * [--location]
 	 * Status to use, publish or draft
 	 *
-	 * [--postion] (Optional)
+	 * [--position] (Optional)
 	 * Position in location array to insert new location
 	 *
 	 * ## EXAMPLES

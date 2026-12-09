@@ -1,9 +1,6 @@
 <?php
 
-/**
- *
- * @package templates/default
- */
+
 
 defined('ABSPATH') || defined('DUPXABSPATH') || exit;
 
@@ -33,7 +30,7 @@ $paramsManager = PrmMng::getInstance();
 
         let retryAttemp = 0;
 
-        DUPX.StandardJsonAjaxWrapper(
+        DUPX.StandarJsonAjaxWrapper(
                 action,
                 token,
                 {},
@@ -59,7 +56,8 @@ $paramsManager = PrmMng::getInstance();
                                 'message': 'DB INSTALL ERROR: ' + data.actionData.error_msg,
                                 'errorContent': {
                                     'pre': '',
-                                    'html': status
+                                    'html': status,
+                                    'iframe': ''
                                 },
                                 'actionData': null
                             };
@@ -79,7 +77,7 @@ $paramsManager = PrmMng::getInstance();
                 DUPX.ajaxErrorDisplayHideError,
                 {
                     retryOnFailure: true,
-                    numberOfAttempts: 2,
+                    numberOfAttempts: <?php echo (int) (DUPX_Ctrl_ajax::DEPLOY_ATTEMPTS - 1); ?>,
                     delayRetryOnFailure: 5000,
                     callbackOnRetry: function (data, textStatus, jqXHR, options) {
                         retryAttemp++;

@@ -59,34 +59,38 @@ if ( ! class_exists( 'UAGB_Google_Map' ) ) {
 				'uagb/google-map',
 				array(
 					'attributes'      => array(
-						'block_id'     => array(
+						'block_id'            => array(
 							'type' => 'string',
 						),
-						'address'      => array(
+						'address'             => array(
 							'type'    => 'string',
 							'default' => 'Brainstorm Force',
 						),
-						'height'       => array(
+						'height'              => array(
 							'type'    => 'number',
 							'default' => 300,
 						),
-						'heightTablet' => array(
+						'heightTablet'        => array(
 							'type'    => 'number',
 							'default' => 300,
 						),
-						'heightMobile' => array(
+						'heightMobile'        => array(
 							'type'    => 'number',
 							'default' => 300,
 						),
-						'zoom'         => array(
+						'zoom'                => array(
 							'type'    => 'number',
 							'default' => 12,
 						),
-						'language'     => array(
+						'language'            => array(
 							'type'    => 'string',
 							'default' => 'en',
 						),
-						'isPreview'    => array(
+						'isPreview'           => array(
+							'type'    => 'boolean',
+							'default' => false,
+						),
+						'enableSatelliteView' => array(
 							'type'    => 'boolean',
 							'default' => false,
 						),
@@ -155,19 +159,40 @@ if ( ! class_exists( 'UAGB_Google_Map' ) ) {
 				$tab_class,
 				$mob_class,
 				$zindex_extention_enabled ? 'uag-blocks-common-selector' : '',
+				( is_array( $attributes ) && isset( $attributes['className'] ) ) ? $attributes['className'] : '',
 			);
 
-			$address  = ! empty( $attributes['address'] ) ? rawurlencode( $attributes['address'] ) : rawurlencode( 'Brainstorm Force' );
-			$zoom     = ! empty( $attributes['zoom'] ) ? $attributes['zoom'] : 12;
-			$language = ! empty( $attributes['language'] ) ? $attributes['language'] : 'en';
+			$address = ! empty( $attributes['address'] ) ? rawurlencode( $attributes['address'] ) : rawurlencode( 'Brainstorm Force' );
+			$zoom    = ! empty( $attributes['zoom'] ) ? $attributes['zoom'] : 12;
+			// Fall back to the current site/WPML language instead of forcing English, so the
+			// embedded map matches the page language. The 'language' attribute defaults to 'en',
+			// so treat 'en' (and empty) as "not explicitly set" and follow the current language
+			// when one is available. Keeps 'en' as the final fallback (e.g. WPML inactive).
+			$current_language = apply_filters( 'wpml_current_language', null );
+			// 'all' is WPML's "All languages" context (feeds/REST/some archives), not a valid
+			// Google Maps hl value, so ignore it and keep the existing fallback.
+			if ( 'all' === $current_language ) {
+				$current_language = '';
+			}
+			$map_language = ! empty( $attributes['language'] ) ? $attributes['language'] : '';
+			if ( ( '' === $map_language || 'en' === $map_language ) && ! empty( $current_language ) ) {
+				$map_language = $current_language;
+			}
+			$language = ! empty( $map_language ) ? $map_language : 'en';
 			$height   = ! empty( $attributes['height'] ) ? $attributes['height'] : 300;
+			$map_type = 'm';
+
+			if ( is_array( $attributes ) && isset( $attributes['enableSatelliteView'] ) ) {
+				$map_type = $attributes['enableSatelliteView'] ? 'k' : 'm';
+			}
+
 
 			$updated_url = add_query_arg(
 				array(
 					'q'      => $address,
 					'z'      => $zoom,
 					'hl'     => $language,
-					't'      => 'm',
+					't'      => $map_type,
 					'output' => 'embed',
 					'iwloc'  => 'near',
 				),
@@ -178,14 +203,14 @@ if ( ! class_exists( 'UAGB_Google_Map' ) ) {
 			<div 
 			class="<?php echo esc_attr( implode( ' ', $main_classes ) ); ?>"
 			style="<?php echo esc_attr( implode( '', $zindex_wrap ) ); ?>" >
-				<iframe
+				<embed
 					class="uagb-google-map__iframe"
 					title="<?php _e( 'Google Map for ', 'ultimate-addons-for-gutenberg' ) . $address; ?>"
 					src="<?php echo esc_url_raw( $updated_url ); ?>"
 					width="640"
 					height="<?php echo floatval( $height ); ?>"
 					loading="lazy"
-				></iframe>
+				></embed>
 			</div>
 			<?php
 			return ob_get_clean();

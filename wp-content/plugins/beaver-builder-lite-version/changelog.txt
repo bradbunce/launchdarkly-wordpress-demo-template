@@ -1,71 +1,1403 @@
-<h4>2.7.2 - 08/24/2023</h4>
-<strong>Requirements</strong>
+<h4>2.11.2.3 (Lite Only) - 12/04/2026</h4>
+<p><strong>Hotfix</strong></p>
 <ul>
-	<li>PHP 7 now required for this and future updates of Beaver Builder.  WordPress dropped support for PHP 5.6 in WordPress 6.3 and we are following that(#2767)<li>
+	<li>Security: Fixed possible XSS issue when duplicating rows, columns and modules (#5481)</li>
+</ul>
+
+<h4>2.11.2.2 (Lite Only) - 11/16/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fixed unpublished layout drafts being visible to any logged-in user through ?fl_builder_preview. Draft previews now require permission to edit the page (#5888)</li>
+</ul>
+
+<h4>2.11.2.1 - 11/05/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fixed revision preview and restore accepting any post ID, which could expose another post's layout (#5838)</li>
+	<li>Security: Fixed applying a saved template accepting any post ID, which could expose another post's layout. Props to Aaron - WellKnown for reporting. (#5903)</li>
+	<li>Security: Fixed the <code>[fl_builder_insert_layout]</code> shortcode rendering non-public content to users who can't edit it. Props to Aaron - WellKnown for reporting. (#5904)</li>
+	<li>Fixed a fatal error when a module template reassigns <code>$module</code>, such as the Ultimate Addons Business Reviews module (#5923)</li>
+	<li>Debug Mode: Fixed the module debug attribute reporting every module as overridden, with a full file path, on Windows (#5907)</li>
+</ul>
+
+<h4>2.11.2 - 10/29/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Debug Mode: Show each module's version and whether it's overridden, with the path to the override file (#4524)</li>
+	<li>License Settings: Beaver Builder AI now has install, activate and re-install handling in the Available Downloads list (#5525)</li>
+</ul>
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed Save As on a child node while editing a component creating an empty template and deleting the node from the component (#5835)</li>
+	<li>Components: Fixed a fatal error when saving a component instance with stored field connections (#5793)</li>
+	<li>Subscribe Form: Fixed the Constant Contact list dropdown emptying about 24 hours after connecting because the access token was never refreshed (#5811)</li>
+	<li>Accessibility: Fixed modules outputting a prohibited <code>aria-label</code> on front-end markup that overrode real accessible names (#5615)</li>
+	<li>Accessibility: Fixed the Search module outputting a malformed closing tag (#5164)</li>
+	<li>Responsive Editing: Fixed multiple columns being set to 0% width when returning to desktop mode (#5702)</li>
+	<li>Custom Attributes: Fixed custom targets not working with heading tag selectors such as <code>h2</code> (#5757)</li>
+	<li>Fixed tags added with the <code>fl_builder_node_container_element_options</code> filter falling back to <code>div</code> when they aren't in the allowed tags list (#5517)</li>
+	<li>Fixed a PHP 8 fatal error in <code>get_user_templates()</code> when a <code>WP_Error</code> is returned (#5661)</li>
+	<li>Field Connections: Fixed an undefined property <code>$post_type</code> warning when the main query post isn't a <code>WP_Post</code> (#5630)</li>
+	<li>Fixed an "Attempt to read property ID on null" warning when the main query returns no posts (#5523)</li>
+	<li>Fixed asset cache writes failing silently on network filesystems such as Pantheon (#5421)</li>
+	<li>Box Module: Fixed an undefined property warning for the <code>link_download</code> setting (#5611)</li>
+	<li>Popup Module: Fixed the popup position resetting to top left on the published page (#5563)</li>
+	<li>Photo Module: Fixed the lightbox opening on top of the settings panel in the builder (#5550)</li>
+	<li>Photo Module: Fixed cropped image writes not being atomic, which could serve a truncated file (#5510)</li>
+	<li>Icon Module: Fixed the icon background not shrinking with responsive icon sizes (#5555)</li>
+	<li>Button Module: Fixed the font family not updating in the live preview (#5412)</li>
+	<li>Video Module: Fixed extra space below embedded Vimeo videos (#5111)</li>
+	<li>Posts Module: Fixed Load More pagination failing because of unstable node IDs (#4901)</li>
+	<li>Content Slider and Testimonials Modules: Fixed swiping with a single slide on mobile devices (#920)</li>
+	<li>UI: Fixed unfocused select text being too dark to read in dark mode (#5556)</li>
+	<li>Translations: Fixed untranslatable strings in the Export/Import settings fields and the Outline panel context menu (#5488)</li>
+</ul>
+
+<h4>2.11.1.2 - 10/08/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Search Module: Fixed AJAX search returning empty results for every visitor except the one whose page load rebuilt the layout cache (#5614)</li>
+	<li>Multisite: Fixed Network Admin settings not saving for Modules, Blocks, Post Types, Icons and Templates (#5603)</li>
+	<li>Layout Settings: Fixed saving clearing a page's Parent Page when the suggest field hasn't finished initializing (#5748)</li>
+	<li>Popup Module: Fixed the Delay trigger never firing when Show Delay is 0, its default value (#5729)</li>
+	<li>Maintenance Mode: An incomplete schedule Start or End date now shows an error instead of failing silently, and no longer wipes the stored date when another setting is saved (#5761)</li>
+	<li>Maintenance Mode: The preview link is now hidden while maintenance mode is off, with the Regenerate control kept available to revoke a previously shared link (#5641, #5762)</li>
+</ul>
+
+<h4>2.11.1.1 - 09/30/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fixed possible SQL injection in the Posts Modules autosuggest field (#5704)</li>
+	<li>Security: Fixed possible arbitrary shortcode execution in Sidebar module widget output (#5662)</li>
+	<li>Fixed a fatal error on the front end when stripping stale link notices from large modules (#5689)</li>
+	<li>Popup Module: Fixed a fatal error on sites without Beaver Themer active (#5643)</li>
+	<li>Gallery and Slideshow Modules: Fixed SmugMug feeds returning empty on servers with <code>allow_url_fopen</code> enabled (#5694)</li>
+	<li>Text Editor: Fixed clicking a linked image in the builder navigating the canvas away or opening the theme lightbox (#5698)</li>
+	<li>Translations: Translation update checks are now cached instead of running on every request (#5671)</li>
+</ul>
+
+<h4>2.11.1 - 09/17/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Maintenance Mode: Add a "Hide theme header & footer" option and a secret URL bypass for previewing the site while maintenance mode is on (#5391)</li>
+	<li>Patterns: Add an option to opt an individual Pattern instance back into shortcode rendering, for WooCommerce block checkout sub-flows that fall back to the classic checkout shortcode (#5539)</li>
+	<li>Outline Panel: Auto scroll the active item into view when a node is selected in the canvas (#5183)</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Accessibility: Fixed the "(opens in new tab)" screen reader text appearing as visible text on archives, excerpts and feeds, where the builder's stylesheet is not loaded (#5609)</li>
+	<li>Fixed builder history states stripping every backslash once the undo limit is reached, which could corrupt unpublished drafts (#5466)</li>
+	<li>Layout Settings: Fixed saving silently clearing a page's Parent Page (#5587)</li>
+	<li>Copy/Paste Settings: Fixed "Import Error!" when pasting settings onto a module that had already been saved (#5588)</li>
+	<li>Fixed responsive color and size settings not rendering when the default breakpoint is left blank (#5312)</li>
+	<li>Rows: Fixed border radius not applying on the published page when multiple backgrounds are used (#5213)</li>
+	<li>Rows: Fixed background video not being horizontally centered on mobile in custom-height rows (#5388)</li>
+	<li>Fixed the row hover and selection overlay spanning the full window width on fixed-width rows (#5542)</li>
+	<li>Fixed the actions header offset on overlays for modules placed directly in the layout (#5543)</li>
+	<li>Color Picker: Fixed saved presets stored as bare hex rendering blank and applying invalid CSS (#5541)</li>
+	<li>Color Picker: Fixed theme color variables not always rendering correctly when Load Theme Colors is enabled (#4639)</li>
+	<li>Color Picker: Fixed long global color names without spaces overflowing their swatch (#5379)</li>
+	<li>Globals: Fixed global rows, columns and modules rendering the wrong content on sites where more than one saved template post shares a template ID (#5627)</li>
+	<li>Components: Fixed the Photo module size setting reverting to Full Size when the photo field is linked in a component (#5387)</li>
+	<li>Menu Module: Fixed the submenu toggle rendering an invalid <code>aria-control</code> attribute instead of <code>aria-controls</code> (#5483)</li>
+	<li>Content Slider Module: Fixed the button icon not following the selected hover color (#4739)</li>
+	<li>Module Blocks: Fixed Tabs module active-tab styling and spacing not matching between the block editor and the published page (#4684)</li>
+	<li>WooCommerce: Fixed the Product Tabs module settings panel auto-opening when editing a Themer Singular Product layout (#5449)</li>
+	<li>Licensing: Fixed a false "license expired" notice for Beaver Builder AI on license tiers that don't include it (#5526)</li>
+	<li>Admin Settings: Fixed the Beaver Themer upsell button label being invisible on the license settings page (#5546)</li>
+	<li>Code Editor: Fixed the CSS validator flagging <code>aspect-ratio</code> as an unknown property (#5291)</li>
+	<li>User Access: Fixed globals and components being editable via the Outline Panel context menu and Saved tab when global and component editing is disabled (#4538)</li>
+	<li>Performance: Fixed the Version Control extension running a transient query on every frontend page load (#5389)</li>
+	<li>Debug Mode: Fixed an undefined variable warning on sites with no builder history states, plus general improvements to the debug report (#5371)</li>
+	<li>Debug Mode: Fixed the Builder CSS/JS metabox disabling WordPress 7.0 Visual Revisions (#5195)</li>
+	<li>Fixed a <code>utf8_encode()</code> deprecation notice on PHP 8.2+ when exporting (#4891)</li>
+	<li>Fixed a conflict with the Horizontal Slider with Scroll plugin that prevented color pickers from rendering (#5404)</li>
+	<li>Fixed a conflict with Themify themes that prevented selecting a video in the Video module (#4712)</li>
+</ul>
+
+<h4>2.11.0.4 - 09/01/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fixed sr-only opens in a new tab script firing in the classic editor (#5564)</li>
+	<li>Translations installation/updates will now only be for the needed locales instead of all locales (#5535)</li>
+	<li>Components: Fixes needed to support AI generated modules being saved as components in the future (#5433)</li> 
+	<li>Fixed <code>_removeOverlay</code> causing a TypeError in some instances (#5558)</li>
+</ul>
+
+<h4>2.11.0.3 - 08/20/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Content Slider: Fixed outgoing slide not hidden after the Fade transition completes (#5537)</li>
+	<li>Fixed some instances of background colors rendering as invalid CSS (#5519)</li>
+</ul>
+
+<h4>2.11.0.2 - 08/12/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fixed possible XSS issue in Button module code field (#5429)</li>
+	<li>Security: Fixed possible arbitrary shortcode execution in foreign module render output (#5438)</li>
+	<li>Security: Fixed possible XSS issue in Search module no results field (#5455)</li>
+	<li>Popup Module: Fixed corrupt serialization in module templates (#5397)</li>
+	<li>MultiSite: Fixed <code>flush_rewrite_rules</code> firing on every <code>admin_init</code> after a version change (#5442)</li>
+	<li>MultiSite: Fixed <code>run_multisite</code> writing the version only after a full loop (#5443)</li>
+	<li>UI: Fixed overlays when using an RTL language (#5413)</li>
+	<li>UI: Fixed overlays never showing for a global column (#5418)</li>
+	<li>History: Only fire didAddModule for new modules in the settings preview callback (#5501)</li>
+</ul>
+
+<h4>2.11.0.1 - 07/23/2026</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fixed possible XSS issue with poster_src field in the Video module and circle_width in the Number Counter module (#5394)</li>
+	<li>Menu module: Fixed responsive submenu toggle throwing TypeError (#5385)</li>
+	<li>Fixed Global button module overlay rendering as component overlay instead of global (#5414)</li>
+</ul>
+
+<h4>2.11 "Kariba" - 07/07/2026</h4>
+<p>Beaver Builder 2.11 is here! This is a major update and will be released as the official download on the My Account page first. Remote updates to all existing sites will begin soon.</p>
+<p>Please check out the <a href="https://www.wpbeaverbuilder.com/beaver-builder-2-11" target="_blank" rel="noopener">Release Post</a> for highlights of what's new or the <a href="https://docs.wpbeaverbuilder.com/beaver-builder/introduction/about-release" target="_blank" rel="noopener">"About this Release"</a> doc for all of the details.</p>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Popup Module: New container module for creating a variety of popups, flyouts, and interstitials. <a href="https://vimeo.com/1134022900">See this video</a> for more info.</li>
+	<li>Popup Module: Added support for using within the Loop Module</li>
+	<li>Popup Module: Add 9 pre-built module templates</li>
+	<li>Add integration hooks and surfaces for bb-ai-design-system</li>
+	<li>Global colors are now available in the Multiple Background field and refresh is no longer required after adding new Global Colors</li>
+	<li>Overlays: Show parent container overlays similar to rows when there is enough space. <a href="https://vimeo.com/1134028241">See this video</a> for more info.</li>
+	<li>Overlays: Render in the body instead of layout markup to prevent styling conflicts with the design panel coming in 3.0.</li>
+	<li>Updated FontAwesome to FontAwesome 7.2</li>
+	<li>Add WordPress (7.0+) Font Library support to typography fields</li>
+	<li>Rename Layout CSS/JS menu item to Layout Settings and add Post Settings tab to be able to edit post/page info inside the UI</li>
+	<li>a11y: Every link that opens a new tab has a screen reader text to notify users</li>
+	<li>a11y: Add new option for styling outlines in Global Styles for interactive elements</li>
+	<li>a11y: Accessibility improvements to the HTML structure of the Accordion Module. This uses module deprecation to ensure backwards compatibility. Buttons now have unique accessible names</li>
+	<li>Advanced Tab: Add controls to add custom HTML attributes to every node</li>
+	<li>Add hooks before rendering the custom attributes</li>
+	<li>Performance: Add filter <code>fl_builder_remove_orphaned_nodes</code> to clean up any orphaned nodes when saving a layout</li>
+	<li>Add <code>didUpdateLayoutExternally</code> JS hook so external integrations can mark the layout as needing publish</li>
+	<li>Field Connections: Add support to select post ID</li>
+	<li>Add Prepend option when applying a Template</li>
+	<li>WP Admin Settings pages design refresh, add Settings snapshots and a Maintenance Mode option</li>
+	<li>Optimization: Serve translations from translate.wpbeaverbuilder.com</li>
+	<li>Enable field connection support in icon fields</li>
+	<li>Rows: Text, Link, Link Hover, Heading and Background color fields and Overlay fields are now responsive</li>
+	<li>Global Styles: Add padding, gradient and width options for buttons</li>
+	<li>Outline Panel: Add Save As option to context menu</li>
+	<li>Outline Panel: Add ability to directly export Globals/Components to context menu</li>
+	<li>Box Module: Fix force download option for the link field not working</li>
+	<li>Button Module: Add support to trigger any existing Popup module</li>
+	<li>Button Group Module: Width, Text, Background, and Border Colors are now responsive</li>
+	<li>Icon Module: Text Spacing, Text Color, Icon Color & Hover Color, Icon Background & Icon Background Hover fields are now responsive</li>
+	<li>Icons: Add support for Pro Styles, and add extra classes field to support animations and other features that can be used by adding a class</li>
+	<li>List Module: Ensure more fields are responsive</li>
+	<li>Number Counter Module: Wrap number Prefix/Suffix in SPANs. This uses module deprecation to ensure backwards compatibility</li>
+	<li>Photo Module: Added ability to add <code>no-lazy</code> class to the module to disable lazy load on a per module/image basis</li>
+	<li>Popup Module: Added various accessibility enhancements including keyboard navigation for arrow keys with keyboard focus, a new modal popup type with focus lock, fallback accessibility support for all triggering links and more</li>
+	<li>Pricing Table Module: Add options to choose tooltip display on hover or click and add 2 new styles for tooltips</li>
+	<li>Search Module: Added the ability to limit the search results by post type when displaying results via AJAX</li>
+	<li>Search Module: Add new reveal layout and proper attributes for accessibility</li>
+	<li>Slideshow Module: height field is now responsive</li>
+	<li>Testimonials Module: Add typography field and make text and arrow color fields responsive</li>
+	<li>Testimonials Module: Add an option to control looping</li>
+	<li>Added a new module type registry to support rendering of static HTML, CSS, and JavaScript</li>
+	<li>When exporting Saved Nodes, add label for what type of Saved Node it is</li>
+	<li>Performance: optimizations to reduce database queries, repeated object cloning and repeated work during builder loads</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>PHP 8.5 compatibility: Fix PHP deprecation notices</li>
+	<li>Fire a preview refresh when removing values to fix inconsistent behavior with empty values</li>
+	<li>Fixed CSS keyword none incorrectly wrapped in url() for background-image property</li>
+	<li>Fixed Row Text colors overriding Box Module text color</li>
+	<li>Add missing module dependencies</li>
+	<li>Fixed <code>max_input_vars</code> causing silent save failures across the builder</li>
+	<li>Box Module: Fix link field not working properly</li>
+	<li>Fixed node changes not being saved when done immediately before importing styles</li>
+	<li>Fixed SVG backgrounds in Box module breaking due to insufficient data URI encoding and CSS minification</li>
+	<li>Fixed fatal TypeError in Box module link attributes when using v1 of the module</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Required WP version is now 6.8+</li>
+	<li>Updated welcome page for 2.11 release</li>
+	<li>Rename Content tab in Post Modules to Query for consistency with Components</li>
+	<li>Add admin notice for sites that have the iFrame UI disabled</li>
+	<li>When looping is disabled remove navigation at the end for Content Slider, Post Slider, Post Carousel modules and add aria-hidden when needed</li>
+	<li>Advanced Settings: Enable shortcodes in CSS/JS by default and remove toggle</li>
+	<li>Visibility: For breakpoint icons, put a line through when a node is not visible at that breakpoint</li>
+	<li>Modularize the BxSlider plugin wrapper margins property</li>
+	<li>Update fl-builder/layout block to API v3</li>
+	<li>Remove redundant logic in the Pricing Table module</li>
+	<li>Add Beaver Builder menu item to WordPress importer and it now respects the Content Options setting</li>
+	<li>Adjust wording in admin notice when legacy UI is enabled to clarify it is no longer supported</li>
+	<li>Addons installer script is no longer enqueued on every admin page</li>
+	<li>Updated stale URLs in core templates</li>
+	<li>Inline editing is now skipped for fields containing shortcodes to prevent shortcode content rendering inside text modules when clicking the shortcode</li>
+	<li>Synced status indicator on <code>didUpdateLayoutExternally</code> hook</li>
+	<li>Debug Mode: Added a Database section with a table AUTO_INCREMENT check</li>
+</ul>
+
+<h4>2.11-beta.rc1 - 07/02/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Photo Module: Added ability to add <code>no-lazy</code> class to the module to disable lazy load on a per module/image basis</li>
+	<li>Popup Module: Added various accessibility enhancements including keyboard navigation for arrow keys with keyboard focus, a new modal popup type with focus lock, fallback accessibility support for all triggering links and more</li>
+	<li>Button Module: Add support to trigger any existing Popup module</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Maintenance Mode: Fixed various issues including a conflict with block based themes and issues with the bypass roles option</li>
+	<li>Fixed Prepend template placing content after popups and box module templates</li>
+	<li>Fixed Cloud icon missing from UI Toolbar</li>
+	<li>Fixed fatal error <code>cannot use object of type stdClass as array</code> with typography field</li>
+	<li>Fixed <code>_moduleClicked isTrusted</code> guard skipping <code>stopPropagation/preventDefault</code></li>
+	<li>Fixed branding leaks and branding reset button resetting even when cancel was selected</li>
+	<li>Color Picker: Increased contrast on the preset labels</li>
+	<li>Fixed content panel search crashing when a widget is registered with a null name</li>
+	<li>Developer: Fixed set modifier not working for dimension fields</li>
+	<li>Components: Fixed PHP warning when a child node had a per-instance connections override but no connections property of its own</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Addons installer script is no longer enqueued on every admin page</li>
+	<li>Updated stale URLs in core templates</li>
+	<li>Inline editing is now skipped for fields containing shortcodes to prevent shortcode content rendering inside text modules when clicking the shortcode</li>
+	<li>Synced status indicator on <code>didUpdateLayoutExternally</code> hook</li>
+	<li>Updated welcome page for 2.11 release</li>
+	<li>Debug Mode: Added a Database section with a table AUTO_INCREMENT check</li>
+</ul>
+
+<h4>2.11-beta.4 - 06/10/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Popup Module: Add 9 pre-built module templates</li>
+	<li>Add integration hooks and surfaces for bb-ai-design-system</li>
+	<li>Global colors are now available in the Multiple Background field and refresh is no longer required after adding new Global Colors</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Popup Module: Fixed a popup in a Header layout preventing editing of a Themer popup and ensure close button works in Themer layouts</li>
+	<li>Popup Module: Fixed popup centering positions being overridden by module margin CSS</li>
+	<li>Popup Module: Fixed loop navigation arrows not always rendering properly</li>
+	<li>Fixed fatal TypeError in Box module link attributes when using v1 of the module</li>
+	<li>Color Picker: fixed rendering issues in Preset tab when on a Multiple Background field</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Update notices when license is expired or not entered</li>
+</ul>
+
+<h4>2.11-beta.3 - 05/29/2026</h4>
+<strong>Fixes</strong>
+<ul>
+ 	<li>Popup Module: Fixed delay trigger when no Schedule dates are set</li>
+ 	<li>Fixed nested form connections being wiped by orphan preview-save</li>
+ 	<li>Button module: Fixed malformed closing tag and code optimization</li>
+ 	<li>Fixed Prepend Template option not working properly</li>
+ 	<li>Additional tweaks for Font Library integration</li>
+ 	<li>Various admin settings page styling tweaks and fixes to make things more consistent across tabs</li>
+</ul>
+<strong>Changes</strong>
+<ul>
+ 	<li>Required WP version is now 6.8+</li>
+	<li>Adjust wording in admin notice when legacy UI is enabled to clarify it is no longer supported</li>
+</ul>
+
+<h4>2.11-beta.2 - 05/22/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add WordPress (7.0+) Font Library support to typography fields</li>
+	<li>Rename Layout CSS/JS menu item to Layout Settings and add Post Settings tab to be able to edit post/page info inside the UI</li>
+	<li>Testimonials Module: Add an option to control looping</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Fixed SVG backgrounds in Box module breaking due to insufficient data URI encoding and CSS minification</li>
+	<li>Fixed plugin translations re-queued on every Updates page visit</li>
+	<li>Fixed Row overlay overhang click opens settings for the wrong node</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Visibility: For breakpoint icons, put a line through when a node is not visible at that breakpoint</li>
+	<li>Modularize the BxSlider plugin wrapper margins property</li>
+	<li>Update fl-builder/layout block to API v3</li>
+	<li>Remove redundant logic in the Pricing Table module</li>
+	<li>Add Beaver Builder menu item to WordPress importer and it now respects the Content Options setting</li>
+</ul>
+
+<h4>2.11-beta.1 - 05/08/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add hooks before rendering the custom attributes</li>
+	<li>Performance: Add filter <code>fl_builder_remove_orphaned_nodes</code> to clean up any orphaned nodes when saving a layout</li>
+	<li>Add <code>didUpdateLayoutExternally</code> JS hook so external integrations can mark the layout as needing publish</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Box Module: Fix force download option for the link field not working</li>
+	<li>Tweak performance optimizations to prevent a fatal error when creating globals or components and to prevent rendering issues with the Loop module</li>
+</ul>
+
+<h4>2.11-alpha.3 - 04/24/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>BB Settings: Add setting snapshots and a new Maintenance Mode option</li>
+	<li>Added a new module type registry to support rendering of static HTML, CSS, and JavaScript</li>
+	<li>Icon Fields: Improvements to the Extra classes field and add field it to all icon fields</li>
+	<li>Button Group Module: Width, Text, Background, and Border Colors are now responsive</li>
+	<li>Testimonials Module: Add typography field and make text and arrow color fields responsive</li>
+	<li>Popup Module: Add option for navigation arrows in a Loop Module</li>
+	<li>Search Module: Add new reveal layout and proper attributes for accessibility</li>
+	<li>a11y: Add new option for styling outlines in Global Styles for interactive elements</li>
+	<li>a11y: Accessibility improvements to the HTML structure of the Accordion Module. This uses module deprecation to ensure backwards compatibility. Buttons now have unique accessible names</li>
+	<li>Rows: Text, Link, Link Hover, Heading and Background color fields and Overlay fields are now responsive</li>
+	<li>When exporting Saved Nodes, add label for what type of Saved Node it is</li>
+	<li>Performance: optimizations to reduce database queries, repeated object cloning and repeated work during builder loads</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Box Module: Fix link field not working properly</li>
+	<li>Fixed node changes not being saved when done immediately before importing styles</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>When looping is disabled remove navigation at the end for Content Slider, Post Slider, Post Carousel modules and add aria-hidden when needed</li>
+	<li>Advanced Settings: Enable shortcodes in CSS/JS by default and remove toggle</li>
+</ul>
+
+<h4>2.11-alpha.2 - 03/31/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Update FontAwesome to 7.2</li>
+	<li>Pricing Table Module: Add options to choose tooltip display on hover or click and add 2 new styles for tooltips</li>
+	<li>Outline Panel: Add ability to directly export Globals/Components to context menu</li>
+	<li>Add Prepend option when applying a Template</li>
+	<li>New WP Admin Settings pages design refresh</li>
+	<li>Optimization: Serve translations from translate.wpbeaverbuilder.com</li>
+	<li>Enable field connection support to icon fields</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Fixed Row Text colors overriding Box Module text color</li>
+	<li>Popup Module: Various fixes while editing</li>
+	<li>Add missing module dependencies</li>
+	<li>Fixed <code>max_input_vars</code> causing silent save failures across the builder</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Rename Content tab in Post Modules to Query for consistency with Components</li>
+	<li>Add admin notice for sites that have the iFrame UI disabled</li>
+</ul>
+
+<h4>2.11-alpha.1 - 02/12/2026</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>a11y: Every link that opens a new tab has a screen reader text to notify users</li>
+	<li>Advanced Tab: Add controls to add custom HTML attributes to every node</li>
+	<li>Icons: Add support for FontAwesome 7.1, Pro Styles, and add extra classes field to support animations and other features that can be used by adding a class</li>
+	<li>Outline Panel: Add Save As option to context menu</li>
+	<li>List Module: Ensure more fields are responsive</li>
+	<li>Number Counter Module: Wrap number Prefix/Suffix in SPANs. This using module deprecation to ensure backwards compatibility</li>
+	<li>Popup Module: Added support for using within the Loop Module</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Fix recursion in <code>FLBuilderModel::get_categorized_child_nodes</code> causing timeout on large pages</li>
+	<li>Popups: Fixed popup not opening when clicked with settings panel open</li>
+	<li>Fixed overlays in the legacy UI</li>
+	<li>Fixed tiptips rendering below overlays and popups</li>
+	<li>Prevent default on node settings click handlers to stop link navigation</li>
+	<li>Fixed new overlays with nested globals and components</li>
+	<li>Fixed saved module templates dropped into popup losing parent on refresh</li>
+	<li>Fire a preview refresh when removing values to fix inconsistent behavior with empty values</li>
+	<li>Fixed CSS keyword none incorrectly wrapped in url() for background-image property</li>
+</ul>
+
+<h4>2.11-dev.2 - 12/19/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Popup Module: Added date settings to schedule when the popup should render.</li>
+	<li>Popup Module: Added layout selector icons.</li>
+	<li>Field Connections: Add support to select post ID</li>
+	<li>Global Styles: Add padding, gradient and width options for buttons</li>
+	<li>Slideshow Module: height field is now responsive</li>
+</ul>
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Popup Module: Fixed trigger buttons causing the page to scroll to the top.</li>
+	<li>Popup Module: Fixed clearing the backdrop background not previewing correctly.</li>
+	<li>Popup Module: Fixed popup background color not rendering after save.</li>
+	<li>Popup Module: Fixed Themer layout selector showing when editing regular layouts.</li>
+	<li>Popup Module: Prevent popups from being dropped into other popups.</li>
+</ul>
+
+<h4>2.11-dev.1 - 11/07/25</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Popup Module: New container module for creating a variety of popups, flyouts, and interstitials. <a href="https://vimeo.com/1134022900">See this video</a> for more info.</li>
+	<li>Overlays: Show parent container overlays similar to rows when there is enough space. <a href="https://vimeo.com/1134028241">See this video</a> for more info.</li>
+	<li>Overlays: Render in the body instead of layout markup to prevent styling conflicts with the design panel coming in 3.0.</li>
+	<li>Search Module: Added the ability to limit the search results by post type when displaying results via AJAX</li>
+	<li>Updated FontAwesome to FontAwesome 7</li>
+	<li>Icon Module: Text Spacing, Text Color, Icon Color & Hover Color, Icon Background & Icon Background Hover fields are now responsive</li>
+	<li>PHP 8.5 compatibility: Fix PHP deprecation notices</li>
+</ul>
+
+<h4>2.10-rc.1- 09/30/2025</h4>
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Update the welcome page for the 2.10 release</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Fixed update notice still showing immediately aftering updating</li>
+	<li>Box Module: additional fixes for the grid guide overlay icon disappearing in some circumstances</li>
+	<li>Box Module: Add some default CSS to ensure child modules size properly</li>
+	<li>Accordion Module: Fixed tabbing to a link in accordion content closing the accordion</li>
+	<li>Content Slider Module: Fixed play button not working after pausing</li>
+	<li>Heading Module: Fixed label being affected by module typography</li>
+</ul>
+
+<h4>2.10-beta.3- 09/19/2025</h4>
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed box module container field values not inheriting from the main component.</li>
+	<li>Components: Fixed field connections being unset when saving a component instance.</li>
+	<li>Components: Fixed duplicating static rows attempting to convert modules into components.</li>
+	<li>Box Module: Fixed Grid Guide Overlay icon disappearing after save</li>
+	<li>Menu Module: Fix fly out menu close button not working</li>
+</ul>
+
+<h4>2.10-beta.2- 09/10/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Components: Enabled query settings for components</li>
+	<li>Pre-Built Modules: Made the back button sticky</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Pre-Built Modules: Fixed content templates not loading</li>
+</ul>
+
+<h4>2.10-beta.1- 08/28/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>WP Admin: Add convert to component action for global templates</li>
+	<li>Tweak position of overlay tooltips so they do not go off the screen</li>
+	<li>Components: Add ability to add labels to instances of a component in the Outline Panel</li>
+	<li>Added prebuilt node templates to the templates tab</li>
+	<li>Login Form Module: Add styling controls for form labels</li>
+	<li>Subscribe Form Module: Add styling controls for form labels</li>
+	<li>Contact Form Module: Add styling controls for form labels</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed fatal error after duplicating a component instance</li>
+	<li>Components: Fixed compound fields on child nodes not being picked correctly in form settings</li>
+	<li>Components: Fixed enabled fields not always showing</li>
+	<li>Components: Fixed name sometimes showing as a number</li>
+	<li>Components: Fixed name showing as module name showing instead of the component name after duplicating</li>
+	<li>Replace references to the term global templates to components where applicable</li>
+	<li>Ensure legacy PHP settings are rendered before settings forms initialize</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Synchronize the button module deprecation with other modules that render it</li>
+</ul>
+
+<h4>2.10-alpha.3- 08/08/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Subscribe Module: Added support for MailChimp tags</li>
+	<li>Button & Button Group Modules: Added option for button as a click action which will render an actual button tag powered by custom click logic</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: fixed photo fields not working properly after saving</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Advanced Settings: The iFrame UI toggle is not visible unless debug mode is enabled</li>
+	<li>Button Group Module: Ensure it uses the proper version of the Button module when rendering. Changes in markup tags use the module deprecation API and only applies to new modules dropped on the page.</li>
+	<li>Contact Form Module: Added proper role attributes for alerts and ensured that the proper version of the Button module is rendered when used. Changes in markup tags use the module deprecation API and only applies to new modules dropped on the page.</li>
+	<li>Login Form Module: Ensured use of proper semantic tags and aria attributes and that the proper version of the Button module is rendered when used.  Changes in markup tags use the module deprecation API and only applies to new modules dropped on the page.</li>
+	<li>Subscribe Form Module: Ensured use of proper semantic tags and aria attributes and that the proper version of the Button module is rendered when used.  Changes in markup tags use the module deprecation API and only applies to new modules dropped on the page.</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li>Added new <code>fl_builder_filter_settings_form</code> filter that runs on the wp action to allow modifying the form based on the post type</li>
+</ul>
+
+<h4>2.10-alpha.2- 08/04/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Components: Organized sections into Content and Container tabs</li>
+	<li>Components: Use component title in the outline panel instead of node label</li>
+	<li>Components: Hide nodes in the builder with visibility set to none.</li>
+	<li>Components: Open all sections by default</li>
+	<li>Box Module: Prevent nesting links in box module to prevent markup errors</li>
+	<li>Box Module: Grid Guide overlay is now responsive and is now semi-transparent</li>
+	<li>Testimonials Module: Implement validation check to make sure transition is less than the delay</li>
+	<li>Photo Module: add fallback ARIA attributes to deprecated module version</li>
+	<li>Update jquery validate script and move external libraries into their own folder (#4286)</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed outline panel settings link for modules.</li>
+	<li>Components: Various backend fixes and improvements.</li>
+	<li>Overlays: Fixed parent menu settings link opening child settings instead of parent</li>
+	<li>Box Module: Fixed child box module background color getting overridden by Bootstrap</li>
+	<li>Posts Module: fix numbered pagination not being center aligned</li>
+	<li>Fix Row/Column link color being overridden by Global link color during preview</li>
+	<li>Ensure modules using Menu and Photo modules within them are using the module deprecations as needed</li>
+	<li>Fix node breakpoints showing as all deselected by default (#4240)</li>
+	<li>Fix fatal error when using <code>FLBuilder::register_layout_styles_scripts</code></li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Global Templates: Reverted UI color back to orange.</li>
+	<li>Button Module: A button tag is now used when lightbox option is chosen. This uses the module deprecation API so the markup changes only affect new modules dropped on the page. Old versions of the module will now render ARIA attributes on the link tags to provide proper accessibility support.</li>
+	<li>Posts Module:  The rendered version of the button module will now take into account module deprecation of the the button module to ensure the right version is rendered</li>
+	<li>Slideshow Module: various accessibility improvements including replacing all link tags with button tags and some minor tweaks. The markup changes use the module deprecation API so the markup changes only affect new modules dropped on the page  </li>
+	<li>Revision limit for BB designed posts/pages is now enabled by default</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li>SET field modifier now works with compound fields</li>
+</ul>
+
+<h4>2.10-alpha.1 - 06/24/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Box Module: Added a global setting for applying global row spacing to top-level boxes. This will be enabled by default on new sites and disabled for existing 2.9 sites updating to 2.10 to ensure backward compatibility.</li>
+	<li>Box Module: Added an icon for toggling a grid guidelines overlay when building grids.</li>
+	<li>Components: When saving new components, open them in a new window to edit.</li>
+	<li>Button Module: Enable responsive behavior on additional fields: custom width, text color, background colors and border color (#4029)</li>
+	<li>Outline Panel: add copy and paste options to the context menu</li>
+	<li>Menu Module: Add width option for flyout menu</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed the Visibility > Display setting not saving or working properly.</li>
+	<li>Components: Fixed settings that are toggled by other settings not rendering when the main setting is used in components.</li>
+	<li>Components: Fixed the margin field not showing on components when enabled.</li>
+	<li>Components: Fixed default text rendering instead of an empty string in components when text inputs are empty.</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Accordion Module: Ensure proper ARIA attributes are used, replace the .fl-menu-mobile-toggle with the generic class .fl-content-ui-button so those buttons are excluded from Global Styles button styling, implement closing accordion tabs with Escape key, ensure event handlers only target interactive buttons, close all items when focus is outside of the accordion</li>
+	<li>Posts Modules: Ensure if there are redundant links, they are hidden from screen readers and are not used by keyboard navigation (#3687)</li>
+	<li>Tabs Module: Ensure proper ARIA attributes are in place and replace link and div tags with button tags. This uses the module deprecation API so the markup changes only affect new modules dropped on the page (#4120)</li>
+	<li>Testimonials Module: Changed HTML tag from div to blockquote. This uses the module deprecation API so the markup changes only affect new modules dropped on the page. Also support the reduced-motion preference, added option for showing play/pause button.</li>
+</ul>
+
+<h4>2.10-dev.3 - 05/28/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Settings: Improved the time it takes for settings to initially render when first opened.</li>
+	<li>Components: Enabled field connections on component settings.</li>
+	<li>Components: Use the Label field when set for section headings in component forms.</li>
+	<li>Components: Reworked the "Type" select in the "Save As" form to include Template, Global, and Component.</li>
+	<li>Components: Added the ability to create components in wp-admin under Beaver Builder > Add New.</li>
+	<li>Components: Reworked wp-admin list table to show "Global" or "Component" label.</li>
+	<li>Components: Reworked user access settings to allow editing per-page component settings but not the component itself.</li>
+	<li>Photo Module: add option to choose image size in lightbox</li>
+	<li>Assistant Integration: Added new cloud icon to the toolbar for connecting to the cloud and saving templates.</li>
+	<li>Assistant Integration: Added new user access setting for enabling or disabling cloud access based on user role.</li>
+	<li>Debug Mode: Add version control tab when it is enabled</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Content Slider: various accessibility fixes including deprecating old HTML markup in favor of list tags and button tags. This uses the module deprecation API so the markup changes only affect new modules dropped on the page.</li>
+	<li>Gallery Module: various accessibility improvements including deprecating div tags in favor of list tags and adding ARIA roles for the deprecated div tags. This uses the module deprecation API so the markup changes only affect new modules dropped on the page. </li>
+	<li>Menu Module: various accessibility improvements including enhancements for keyboard navigation, using appropriate aria attributes and roles, adjusted some markup and sizing of sub-menu icon as well. This uses the module deprecation API so the markup changes only affect new modules dropped on the page.</li>
+	<li>Icon Module: adjust CSS tor text to display: inline</li>
+	<li>Photo Module: change markup to use figcaption for caption per accessibility recommendations. This uses the module deprecation API so the markup changes only affect new modules dropped on the page.</li>
+	<li>Posts Module: various accessibility improvements including deprecating the div container tag in favor of a unordered list and added a new option in the post container field. This uses the module deprecation API so the markup changes only affect new modules dropped on the page.</li>
+	<li>Tabs Module: various accessibility fixes including using button tags for any buttons instead of links or divs. This uses the module deprecation API so the markup changes only affect new modules dropped on the page.</li>
+	<li>Add generic title/desc to row shapes for accessibility</li>
+	<li>In modules that display excerpts, change default read more text to provide more context per accessibilityrecommendations.  This affects the following modules: Post Carousel, Post Slider, Posts, Accordion, Tabs</li>
+</ul>
+
+<p><strong>Fixes</strong></p>
+<ul>
+	<li>Components: Fixed nested components showing the full settings instead of selected component settings.</li>
+	<li>Components: Fixed the Multiple Backgrounds field not working with components.</li>
+	<li>Components: Fixed components showing the "Global" label in various places.</li>
+	<li>Components: Fixed component editing icon rendering for globals.</li>
+	<li>Components: Fixed edit and unlink actions showing for globals and components in the outline panel when editing the main instance.</li>
+	<li>Box Module: Fix incorrect values for grid-auto-flow and justify-item.</li>
+	<li>Menu Module: fix some issues with Mega Menus not updating after right click</li>
+	<li>Performance: do not render assets for nodes if they are not rendering on page</li>
+</ul>
+
+<h4>2.10-dev.2 - 05/06/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Post Slider & Post Carousel: Many accessibility improvements including using list tags for slides, button tags for navigation and pagination, proper aria attributes and making sure focus is visible on all controls (#3816)</li>
+	<li>Content Slider: Several accessibility fixes including improvements to keyboard navigation, adding focus to slider dot navigation (#3684)</li>
+	<li>Components: Renamed "Dynamic Global Templates" to "Components."</li>
+	<li>Components: Added a new "Type" select in the "Save As" form for choosing to save a component or template.</li>
+	<li>Components: Added a "Save As" action to the settings dropdown on overlays.</li>
+	<li>Components: Added "Edit Settings", "Edit Component", and "Unlink Component" actions to the settings dropdown on component overlays and context menu in the outline panel.</li>
+	<li>Components: Change the component overlay color to purple to differentiate them from global templates and static content.</li>
+	<li>Components: Added a "Type" filter to the "Saved" panel for filtering components, global templates, and static templates.</li>
+	<li>Components: Fixed issues with nesting components multiple levels deep.</li>
+	<li>Components: 30+ commits with various fixes and improvements. Please let us know if you run into any issues!</li>
+	<li>Global Templates: Added "Edit Template" and "Unlink Template" actions to the settings dropdown on global template overlays and context menu in the outline panel.</li>
+	<li>Global Templates: Duplicating a global template now retains the connection to the global template. To unlink a template, use the new "Unlink Template" action.</li>
+	<li>Global Templates: Change the global template overlay color to green for better contrast with white text and icons.</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Disable widgets for new installations (#3988)</li>
+</ul>
+
+<h4>2.10-dev.1 - 04/07/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Dynamic Global Templates: Added the ability to select fields that can be edited per-page for global templates, allowing you to override the global defaults on a per-page basis.</li>
+	<li>Added 60+ pre-built Box module templates.</li>
+	<li>Added a new Star Rating module.</li>
+	<li>Added a more layouts link to the Box module section.</li>
+	<li>Reworked the pre-built rows and modules panels to show categories instead of a dropdown.</li>
+	<li>Added the ability to collapse the sections in the Saved panel.</li>
+	<li>Subscribe Module: Add support for ConvertKit custom fields</li>
+	<li>List Module: Add option to populate list in bulk</li>
+</ul>
+
+<p><strong>Accessibility Improvements</strong></p>
+<ul>
+	<li>Search Module: Changes when using button only layout to fix links not having a discernible name issue</li>
+	<li>Accordion Module: changes to HTML tags used for elements for new modules dropped on the page, increase focus ring size and change key event listener from keypress to keydown</li>
+	<li>Content Slider: Various improvements including making sure focus ring shows for links, add support for reduced-motion preference, prevent auto play on focus in or out, add aria-label and role attributes and more</li>
+</ul>
+
+<h4>2.9 "Coyote" - 03/19/2025</h4>
+<p>Beaver Builder 2.9 is here! This is a major update and will be released as the official download on the My Account page first. Remote updates to all existing sites will begin soon.</p>
+
+<p>Please check out the <a href="https://www.wpbeaverbuilder.com/beaver-builder-2-9" target="_blank" rel="noopener">Release Post</a> for highlights of what's new or the <a href="https://docs.wpbeaverbuilder.com/beaver-builder/about-this-release" target="_blank" rel="noopener">"About this Release"</a> doc for all of the details.</p>
+
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Box Module: Added new multi-layer background field</li>
+	<li>New re-written color/gradient pickers added to color fields</li>
+	<li>Outline Panel: Added a search/filter option and the ability to add/edit labels inline</li>
+	<li>Container modules such as Box are no longer wrapped in a row when dropping into the layout</li>
+	<li>All Basic modules no longer have module wrapper divs</li>
+	<li>Add new advanced setting to force module wrappers (#3744)</li>
+	<li>Added the ability to use a selection of modules as blocks in the block editor</li>
+	<li>ACF: Add ACF URL fields to Video Module embed field connections (#1518)</li>
+	<li>Box Module: Add background color field (#3973)</li>
+	<li>Box Module: Add auto option for aspect ratio (#3174)</li>
+	<li>Box Module: Add additional tooltips for some fields, set grid rows to 1 track (#3919)</li>
+	<li>Countdown Module: Add field connection support to time field (#3743)</li>
+	<li>Subscribe Module: Constant Contact integration has been upgraded to use v3 of their API.  V2 of their API has been deprecated (#1899)</li>
+	<li>List Module: Allow rendering of basic HTML tags in the Heading field (#3862)</li>
+	<li>Nofications Center: revamp it and change it to What's New (#3049)</li>
+	<li>Posts Module: Add option for enabling equal height of Posts Featured Images for Masonry and Column layouts (#534)</li>
+	<li>Posts Module: Add aspect ratio as an option for images when Equal Height Images are used</li>
+	<li>Add sanitization to node attributes (#1654)</li>
+	<li>Outline Panel: Add title and change position of panel when content panel is pinned to the right (#3793)</li>
+	<li>Row Settings: make width responsive (#733)</li>
+	<li>Saved Nodes: Enable some information in the Publish metabox that was previously hidden (#3846)</li
+	<li>(a11y)Content Slider: Add aria-current for current item in dot navigation (#3583) </li>
+	<li>Add support for auto sizes for lazy loaded images in WP 6.7 (#3735)</li>
+	<li>Add Global Colors to Block Editor colors (#3188)</li>
+	<li>Icon & Icon Group Module: Adjust default spacing of new modules dropped on the page</li>
+	<li>Update code field script (Ace)</li>
+	<li>Show a modal when you've been logged out of WordPress(#2585)</li>
+	<li>Global Colors: when duplicating a color, add copy to label (#3567)</li>
+	<li>Subscribe Module: Add support for tags in the Active Campaign integration (#3198)</li>
+	<li>Performance: make sure expensive query doesn't run when Themer is not active (#3616)</li>
+	<li>Performance: debug mode query optimizations (#3334)</li>
+	<li>Add a modal when issues are detected that would interfere with the iFrame UI (#2736)</li>
+	<li>Debug Mode: Add menu counts (#3623)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>(a11y) Video Module: fix tabbing to video when lightbox is in use (#2987)</li>
+	<li>Accordion Module: Fix label text color being overridden by Global Styles link color (#3642)</li>
+	<li>ACF Blocks: Fix issues with display of prepending/appending text in our UI (#2775)</li>
+	<li>Box Module: Fix issue with units not working at different breakpoints (#3504)</li>
+	<li>Box Module: fix setting visibility to never display breaking preview (#3698)</li>
+	<li>Box Module: fix setting min width on empty children not working (#3103)</li>
+	<li>Fix fatal error when using global colors in some compound fields with PHP 8+ (#3952)</li>
+	<li>Box Module: Fix flex layout getting broken when column uses center vertical alignment (#3801)</li>
+	<li>Menu Module: Fix tabbing/focus issue with the Flyout Menu (#3672)</li>
+	<li>Customizer: prevent internal post type and taxonomies from showing in the menu editor (#3915)</li>
+	<li>Gallery Module: Fix smooth scroll when used in a row with animation (#3548)</li>
+	<li>Heading Module: Increase specificity for text-transform styling (#1657)</li>
+	<li>HTML Module: adjust spacing of field connection icon</li>
+	<li>Outline Panel: adjust color of title when using dark mode (#3948)</li>
+	<li>Outline Panel: Fix not being able to drag a row below the last row if that last row is expanded and not collapsed (#3860)</li>
+	<li>Outline Panel: Don't show colon if option deselected in Box Module (#3819)</li>
+	<li>Photo Module: Fix notice when using cropping (#3824)</li>
+	<li>Posts Module: Fix layout not previewing correctly when used as a block (#3564)</li>
+	<li>Posts Module: Fix fatal error if Themer is inactive</li>
+	<li>Photo Module: Fix enable link to Photo page not working (#3769)</li>
+	<li>TEC: Fix Posts Module ignoring the TEC setting for "number of events to show per page" (#1858)</li>
+	<li>Fix conflict with Search & Filter plugin query interfering with query on WooCommerce Shop/Product Archive (#3923)</li>
+	<li>Fixed incorrect position when dropping container module node templates into a row position</li>
+	<li>Fix conflict with Estatik Pro  when dropping modules on the page (#3945)</li>
+	<li>Hide "Add New" button for Saved Columns in the WP Admin (#3942)</li>
+	<li>Smooth Scrolling: fix smooth scrolling when there's a gallery module above the target section (#1403)</li>
+	<li>Fix PHP warnings if a theme does not register color names (3956)</li>
+	<li>Fix PHP warning for null post_type on class-fl-theme-builder-rules-location.php (#3917)</li>
+	<li>Fix rendering of node attributes when using non-string scalar values (#3920)</li>
+	<li>Fix PHP warning for feeds (#3917)</li>
+	<li>Fix Global Box modules being empty when inside another node (#3871)</li>
+	<li>Fix templates being exposed in WP Sitemaps (#3864)</li>
+	<li>Fix bxSlider compatibility with FSE themes (#3788)</li>
+	<li>Fix link field field connection covering checkboxes (#3671)</li>
+	<li>Fix row styles not live previewing (#3599)</li>
+	<li>Fix pinned builder class remaining after publishing layout (#1455)</li>
+	<li>Fix global columns settings not opening in the parent menu (#3886)</li>
+	<li>Various fixes for dragging and dropping container modules and dropping modules inside container modules</li>
+	<li>Fix settings panel when pinned not being stacked at max width (#3590)</li>
+	<li>Box Module: fix split header preset to avoid nested photo modules (#3604)</li>
+	<li>Subscribe Module: add some default headers (#1431)</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Adjustments to the plugin action links in the WP Admin (#3950)</li>
+	<li>Various API changes for container modules to support Beaver Themer's new Loop module.</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li>Update PHPCS for WPCS 3 (#3395)</li>
+	<li>Add filter <code>fl_builder_loop_terms_args</code> for <code>terms_query</code> and add <code>$settings</code> to args (#3901)</li>
+	<li>Add filter to disable minification <code>fl_builder_minify</code> (#3867)</li>
+	<li>Global Styles: Add <code>fl_builder_before_generate_global_css</code> hook to add CSS selectors</li>
+ 	<li>White Labeling: Add <code>fl_builder_theme_branding</code> filter for theme branding</li>
+ 	<li>Photo Module: Add <code>fl_builder_photo_classes</code> filter for image classes</li>
+	<li>Add support for preview of an image to repeater fields (#3208)</li>
+</ul>
+
+<h4>2.9-rc.1 - 03/07/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Update the welcome page (#3876)</li>
+	<li>Box Module: Add background color field (#3973)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Box Module: Fix parent flyout menu not displaying when editing global box modules (#3966)</li>
+	<li>Box Module: Fix issues when upgrading from 2.8 if using a field connection on background color (#3973)</li>
+	<li>HTML Module: adjust spacing of field connection icon</li>
+</ul>
+
+<h4>2.9-beta.5 - 02/28/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>List Module: Allow rendering of basic HTML tags in the Heading field (#3862)</li>
+	<li>Box Module: Add auto option for aspect ratio (#3174)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Box Module: Fix issue with units not working at different breakpoints (#3504)</li>
+	<li>Box Module: fix setting visibility to never display breaking preview (#3698)</li>
+	<li>Box Module: fix setting min width on empty children not working (#3103)</li>
+	<li>Fix transparency being reset in shadow color picker fields (#3914)</li>
+	<li>Fix fatal error when using global colors in some compound fields with PHP 8+ (#3952)</li>
+	<li>Outline Panel: adjust color of title when using dark mode (#3948)</li>
+	<li>Fix conflict with Search & Filter plugin query interfering with query on WooCommerce Shop/Product Archive (#3923)</li>
+	<li>Fixed issue when dropping a widget onto the page</li>
+	<li>Fixed incorrect position when dropping container module node templates into a row position</li>
+	<li>Fix conflict with Estatik Pro  when dropping modules on the page (#3945)</li>
+	<li>Hide "Add New" button for Saved Columns in the WP Admin (#3942)</li>
+	<li>ACF Blocks: Fix issues with display of prepending/appending text in our UI (#2775)</li>
+	<li>Smooth Scrolling: fix smooth scrolling when there's a gallery module above the target section (#1403)</li>
+	<li>Fix PHP warnings if a theme does not register color names (3956)</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Adjustments to the plugin action links in the WP Admin (#3950)</li>
+	<li>Box Module: Remove default flex grow being set to 1</li>
+	<li>Add a modal when issues are detected that would interfere with the iFrame UI (#2736)</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li>Update PHPCS for WPCS 3 (#3395)</li>
+</ul>
+
+<h4>2.9-beta.4 - 02/07/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Box Module: Add additional tooltips for some fields, set grid rows to 1 track and change default flex grow to 1 (#3919)</li>
+	<li>Subscribe Module: Constant Contact integration has been upgraded to use v3 of their API.  V2 of their API has been deprecated (#1899)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Outline Panel: Fix not being able to drag a row below the last row if that last row is expanded and not collapsed (#3860)</li>
+	<li>Loop Module: fix rendering with multiple query types on the same layout (#3908)</li>
+	<li>(a11y) Video Module: fix tabbing to video when lightbox is in use (#2987)</li>
+	<li>Fix order by meta value not working in modules with a loop field (#3904)</li>
+	<li>Fix PHP warning for null post_type on class-fl-theme-builder-rules-location.php (#3917)</li>
+	<li>Fix rendering of node attributes when using non-string scalar values (#3920)</li>
+	<li>Fix PHP warning for feeds (#3917)</li>
+	<li>Customizer: prevent internal post type and taxonomies from showing in the menu editor (#3915)</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li>Add filter <code>fl_builder_loop_terms_args</code> for <code>terms_query</code> and add <code>$settings</code> to args (#3901)</li>
+</ul>
+
+<h4>2.9-beta.3 - 01/24/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add sanitization to node attributes (#1654)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Color Picker: Various bug fixes</li>
+	<li>Background Field: ensure field has a non-null value</li>
+</ul>
+
+<h4>2.9-beta.2 - 01/17/2025</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Color Picker: Add support in Global Colors and in repeater fields</li>
+	<li>Outline Panel: Add title and change position of panel when content panel is pinned to the right (#3793)</li>
+	<li>Add filter to disable minification <code>fl_builder_minify</code> (#3867)</li>
+	<li>Row Settings: make width responsive (#733)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Loop Module: Fix output with ACF relationship fields (#3858)</li>
+	<li>Fix Global Box modules being empty when inside another node (#3871)</li>
+	<li>Fix templates being exposed in WP Sitemaps (#3864)</li>
+	<li>Box Module: Fix flex layout getting broken when column uses center vertical alignment (#3801)</li>
+	<li>Fix bxSlider compatibility with FSE themes (#3788)</li>
+	<li>Fix link field field connection covering checkboxes (#3671)</li>
+	<li>Accordion Module: Fix label text color being overridden by Global Styles link color (#3642)</li>
+	<li>Fix row styles not live previewing (#3599)</li>
+	<li>Fix pinned builder class remaining after publishing layout (#1455)</li>
+	<li>ACF: Add ACF URL fields to Video Module embed field connections (#1518)</li>
+	<li>TEC: Fix Posts Module ignoring the TEC setting for "number of events to show per page" (#1858)</li>
+	<li>Color Picker: Fix various bugs</li>
+	<li>Fix global columns settings not opening in the parent menu (#3886)</li>
+	<li>Various fixes for dragging and dropping container modules and dropping modules inside container modules</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Do not open What's New by default if there are new notifications (#3861)</li>
+</ul>
+
+<h4>2.9-beta.1 - 12/10/2024</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Color Picker: it is now available for compound fields (Typography, Box Shadow, Border, Shadow etc and Gradients</li>
+	<li>Debug Mode: Add menu counts (#3623)</li>
+	<li>Conditional Logic: New empty options appear higher in the list in dropdown (#942)</li>
+	<li>Outline Panel: Don't show colon if options deselected in Box Module (#3819)</li>
+	<li>Countdown Module: Add field connection support to time field (#3743)</li>
+	<li>Saved Nodes: Enable some information in the Publish metabox that was previously hidden (#3846)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Tweaks to the change to make sure an expensive Themer doesn't run when Themer is not active (#3826)</li>
+	<li>Photo Module: Fix notice when using cropping (#3824)</li>
+	<li>Post Module: Fix layout not previewing correctly when used as a block (#3564)</li>
+	<li>Posts Module: Add aspect ratio as an option for images when Equal Height Images are used</li>
+	<li>Photo Module: Fix enable link to Photo page not working (#3769)</li>
+	<li>Gallery Module: Fix smooth scroll when used in a row with animation (#3548)</li>
+	<li>Heading Module: Increase specificity for text-transform styling (#1657)</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Remove Menu accessibility changes for now</li>
 </ul>
 
 
-<strong>Enhancements</strong>
+<h4>2.9-alpha.2 - 11/06/2024</h4>
+<p><strong>Enhancements</strong></p>
 <ul>
-	<li>When shortcodes in CSS/JS is enabled, enable for node CSS/JS also (#2832)</li>
-	<li>Developer: Add new hooks <code>fl_builder_before_render_column</code> & <code>fl_builder_after_render_column</code> (#1647)</li>
-	<li>Prevent redirect to ?fl_builder when iFrame is disabled and you try to load the iFrame UI builder UI via direct URL (#2764)</li>
-	<li>Rename Reusable Blocks group to WordPress Patterns due to rename in WP 6.3 (#2761)</li>
-	<li>Accessibility: You can now escape out of submenus in Menu Module (#2496)</li>
-	<li>Row BackGround Videos: Show fallback photo while Vimeo video loads (#151)</li>
+	<li>Add new advanced setting to force module wrappers (#3744)</li>
+	<li>Content Slider: Add aria-current for current item in dot navigation (#3583) </li>
+	<li>Add support for auto sizes for lazy loaded images in WP 6.7 (#3735)</li>
+	<li>Nofications Center: revamp it and change it to What's New (#3049)</li>
+	<li>Posts Module: Add option for enabling equal height of Posts Featured Images for Masonry and Column layouts (#534)</li>
+	<li>Add Global Colors to Block Editor colors (#3188)</li>
+	<li>Icon & Icon Group Module: Adjust default spacing of new modules dropped on the page</li>
+	<li>Updated color picker configuration</li>
+	<li>Update code field script (Ace)</li>
+	<li>Show a modal when you've been logged out of WordPress(#2585)</li>
+	<li>Menu Module: Refactor keyboard navigation and separate sub-menu icon toggle (#3754)</li>
+	<li>Menu Module: use aria-hasexpanded for submenus/dropdowns (#2196)</li>
 </ul>
 
-<strong>Bug Fixes</strong>
+<p><strong>Bug Fixes</strong></p>
 <ul>
-	<li>Fix UI freezing after adding a custom row shape (#2841)</li>
-	<li>Fix conflicts with Appointment Hour Booking and LearnDash when iFrame UI enabled (#2837 & 2743)</li>
-	<li>Fix dragging a saved node when search in content panel is active (#2799)</li>
-	<li>Hide Advanced settings in WP Admin for Network Admin (#2762)</li>
-	<li>Posts Module: Fix loading text not being translatable (#2770)</li>
-	<li>Fix font family select scrolling down the page when iFrame UI is disabled (#2747)</li>
-	<li>Fix images going outside the container on small devices when reverse stacking is set (#2754)</li>
-	<li>Video Module: Fix lightbox when using YouTube Privacy Enhanced Mode (#2688)</li>
-	<li>ACF: Fix ACF Text editors not loading correctly in ACF Blocks used in our UI (#2823)</li>
-	<li>Fix scroll bar freezing when clicked in Content panel (#2875)</li>
+	<li>Posts Module: Fix fatal error if Themer is inactive</li>
+	<li>Menu Module: Fix tabbing/focus issue with the Flyout Menu (#3672)</li>
+	<li>Outline Panel: Fix inline labels when filtering in the Outline Panel (#3652)</li>
+	<li>Fix settings panel when pinned not being stacked at max width (#3590)</li>
+	<li>Box Module: fix split header preset to avoid nested photo modules (#3604)</li>
+	<li>Subscribe Module: add some default headers (#1431)</li>
 </ul>
 
-<h4>2.7.1.1 - 07/27/2023</h4>
-<strong>Hotfix</strong>
+<p><strong>Developer</strong></p>
 <ul>
-	<li>Fix fatal error with Pricing Table module when using PHP 8+ (#2790)</li>
-	<li>Fix selecting visibility for XL breakpoint only also selecting Large when you re-open settings (#2800)</li>	
+	<li>Global Styles: Add <code>fl_builder_before_generate_global_css</code> hook to add CSS selectors</li>
+ 	<li>White Labeling: Add <code>fl_builder_theme_branding</code> filter for theme branding</li>
+ 	<li>Photo Module: Add <code>fl_builder_photo_classes</code> filter for image classes</li>
 </ul>
 
-<h4>2.7.1 - 07/06/2023</h4>
-<strong>Enhancements</strong>
+<h4>2.9-alpha.1 - 10/01/2024</h4>
+<p><strong>Enhancements</strong></p>
 <ul>
-	<li>Remove the word "Settings" from Row and Column settings to be consistent with modules (#2698)</li>
- 	
+	<li>Loop Module: Changes to support Taxonomy queries (#929)</li>
+	<li>Color Picker: Global colors now are available to select</li>
+	<li>Added Multi-Background support to Rows and Columns</li>
+	<li>Performance: make sure expensive query doesn't run when Themer is not active (#3616)</li>
+	<li>Performance: debug mode query optimizations (#3334)</li>
+	<li>BB Lite: Show Global Styles item greyed out (#3594)</li>
+	<li>Global Colors: when duplicating a color, add copy to label (#3567)</li>
+	<li>Subscribe Module: Add support for tags in the Active Campaign integration (#3198)</li>
+	<li>Google Fonts: Add option for enabling real-time checking for updates to the Google Fonts (#3050)</li>
+	<li>Enable Slim data mode for new core templates (#3639)</li>
+	<li>A11y: Separate the menu link and sub-menu icon in the Menu Module (#1328)</li>
+	<li>A11y: various improvements for magnific pop-up for accessibility (#3589)</li>
+	<li>A11y: Add option in Accordion for user to select heading level for label (#3582)</li>
+	<li>A11y: Add focus missing on selected tab in Tabs Module (#3540)</li>
 </ul>
 
-<strong>Bug Fixes</strong>
+<p><strong>Bug Fixes</strong></p>
 <ul>
-	<li>Fix edits to global modules in global rows not rendering properly (#2579)</li>
-	<li>Fix not being able to drag modules into global rows</li>
-	<li>Fix CSS not loading in the iFrame UI when WordPress folder name is the same as theme folder name (#2759)</li>
-	<li>Dark Mode: Global Node label text color isn't using the correct color (#2666)</li>
-	<li>Changing the URL causes a fatal error until refresh in Beaver Builder Lite (#2744)</li>
-	<li>Fix an issue when upgrading from 2.6 -> 2.7 where the breakpoint icons could have none selected (#2716)</li>
-	<li>Fix icon search when capitalizing search words (#2729)</li>
-	<li>Fix conflict with the 3rd party BB plugin, Dashboard Welcome (#2607)</li>
-	<li>Accordion Module: Fix more link showing when Post Content is selected (#2693)</li>
-	<li>Fix overlays being clipped in the iFrame UI when you have more than two columns on small devices (#2711)</li>
-	<li>Fix settings panel scrollbar freezing when directly clicked (#2701)</li>
-	<li>Fix Order by meta value not working when filtering by a different custom field (#2652)</li>
-	<li>Fix some PHP 8.2 warnings when saving modules as global (#2641)</li>
-	<li>Fix labels interfering with overlays (#2508)</li>
+	<li>Color picker: various bug fixes</li>
+	<li>Outline Panel: Fix editing labels inline not working on all nodes (#3607)</li>
+	<li>Box Module: Fix overlays not working properly after moving item in Outline Panel (#3473)</li>
 </ul>
 
-<h4>2.7.0.5 - 06/08/2023</h4>
-<strong>Hot Fix</strong>
+<p><strong>Developer</strong></p>
 <ul>
-	<li>Fix negative margin not working on rows (#2726)</li>
-	<li>Prevent dependent scripts/styles from loading in the iFrame UI (#2718)</li>
+	<li>Add support for preview of an image to repeater fields (#3208)</li>
+</ul>
+
+<h4>2.9-dev.2 - 08/02/2024</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Box Module: Added new multi-layer background field</li>
+	<li>New re-written color/gradient pickers to nearly all color fields (exceptions: Global Colors, border & box shadow fields)</li>
+	<li>Outline Panel: Added a search/filter option and the ability to add/edit labels inline</li>
+</ul>
+
+<h4>2.9-dev.1 - 06/25/2024</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Container modules such as Box are no longer wrapped in a row when dropping into the layout.</li>
+	<li>All Basic modules no longer have module wrapper divs.</li>
+	<li>Added the ability to use modules as blocks in the block editor.</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Various API changes for container modules to support Beaver Themer's new Loop module.</li>
+</ul>
+
+<h4>2.8.0.7 - 04/01/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+    <li>Fix XSS issue in Button & Button Group Modules when using lightbox (#3306)</li>
+</ul>
+
+<h4>2.8.0.6 - 03/20/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fix a JS error when saving Global Settings if Row Shapes are disabled (#3284)</li>
+	<li>Fix various drag and drop issues with container modules (#3290)</li>
+	<li>Fix dropping saved columns into the main layout causing a fatal error (#3290)</li>
+	<li>Various builder and overlay improvements (#3278)</li>
+	<li>Fix global modules rendering twice when dropping in a new row (#3290)</li>
+	<li>Fix nested box modules in the main layout having zero margins when box modules are present in a Themer layout (#3264)</li>
+</ul>
+
+<h4>2.8.0.5 - 03/19/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fix a fatal error when using BB Lite (#3286)</li>
+</ul>
+
+<h4>2.8.0.4 - 03/13/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Security: Fix Authenticated(Contributor+) Stored Cross-Site Scripting via module container elements (#3240)</li>
+	<li>Add move action to the parent menu (#3256)</li>
+	<li>Fix not being able to open columns settings in parent menu when editing a Global Row (#3229)</li>
+	<li>Fix gradient for row background failing when using a Global Color (#3252)</li>
+	<li>Fix not being able to use flyout menu with small columns (#3258)</li>
+	<li>Fix JS error in outline panel with nodes like column groups that have no settings (#3262)</li>
+	<li>Fix the rare issue of null for a module instance (#3253)</li>
+</ul>
+
+<h4>2.8.0.3 - 03/06/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fix spacing not being correct on mobile (#3246)</li>
+	<li>UI: Fix flyout menu for nodes overlapping for the mobile Breakpoint (#3248)</li>
+	<li>UI: Make dropzone for Box module larger (#3190)</li>
+	<li>PopUp Maker Integration: Fix content being missing when logged out (#3217)</li>
+	<li>Icon Module: Fix shortcode not working when displaying text with the icon (#3231)</li>
+</ul>
+
+<h4>2.8.0.2 - 02/29/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fix moving nodes in FireFox requiring a click after drag and drop (#3191)</li>
+	<li>Fix Global Styles menu option showing when using an incompatible version of Themer (#3202)</li>
+	<li>Fix upgrading/downgrading from License tab in WP Admin settings stalling(#3181)</li>
+	<li>Fix Box Module settings not opening if used in a global saved row or column (#3173)</li>
+	<li>Fix PHP warning with PHP 8.3 if Themer is active(#3160)</li>
+	<li>Fix default padding for rows and columns not working at the small breakpoint(#3172)</li>
+	<li>Performance: Fix deleting a parent node causing a request for each child (#3204)</li>
+	<li>Fix preview issue with Box module presets (#3167)</li>
+	<li>Tweak previous link field fixes to auto-sanitize link field input to protect against XSS(#3175)</li>
+	<li>Add fixes for CPTs using core taxonomy not showing in Themer location options (#3215)</li>
+	<li>Reworked parent select menu to show actions for each node (#3212)</li>
+	<li>Fix issues with UI when WP Widgets are disabled or when moving a module that has been disabled (#3219)</li>
+</ul>
+
+<h4>2.8.0.1 - 02/09/2024</h4>
+<p><strong>Hotfix</strong></p>
+<ul>
+	<li>Fix shortcodes not rendering properly in link fields</li>
+</ul>
+
+<h4>2.8 "Alpine" - 02/08/2024</h4>
+<p>Beaver Builder 2.8 is here! This is a major update and will be released as the official download on the My Account page first. Remote updates to all existing sites will begin soon.</p>
+
+<p>Please check out the <a href="https://www.wpbeaverbuilder.com/beaver-builder-2-8" target="_blank" rel="noopener">Release Post</a> for highlights of what's new or the <a href="https://docs.wpbeaverbuilder.com/beaver-builder/about-this-release" target="_blank" rel="noopener">"About this Release"</a> doc for all of the details.</p>
+
+<p><strong>Security</strong></p>
+<ul>
+	<li>Security: Add additional sanitization and escaping when rendering URLs to prevent XSS</li>
+	<li>Security: Fix Reflected (DOM-Based) XSS issue</li>
+	<li>Security: Fix issues with shortcodes potentially rendering protected content to those without access (#3116)</li>
+</ul>
+
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>NEW: Box Module lets you easily create flexbox and CSS grid layouts. Also new are some Box module presets to get you going faster!</li>
+	<li>NEW: Global Styles and Global Colors are here. Access via new Global Styles option in the Tools Menu</li>
+	<li>NEW: Install other licensed products right from the License tab in the BB settings (#2816)</li>
+	<li>Photo Module: Add object fit and position option to the style tab</li>
+	<li>Add integration for <a href="https://wordpress.org/plugins/popup-maker/">Popup Maker Plugin</a> so you can use BB to create the pop-ups and select popups in link fields</li>
+	<li>Added the new move menu to overlays for moving rows, columns, and modules with a click</li>
+	<li>Added the new select parent menu to overlays for selecting the parent node of columns and modules.</li>
+	<li>Added column groups to the outline panel with the ability to move and delete them</li>
+	<li>Improved the overall drag and drop experience in the outline panel</li>
+	<li>Add new <a href="https://northcommerce.com/">NorthCommerce Module</></a> that lets you display the results of NorthCommerce shortcodes</li>
+	<li>Exclude History Manager data when exporting (#2795)</li>
+	<li>Performance improvement for the Advanced tab options in the BB WP Admin Settings (#3057)</li>
+	<li>Add missing translations for strings in JS (#3121)</li>
+	<li>Add sr only text for Menu Module search icon(#3119)</li>
+	<li>Menu Module: Make link padding responsive and add new option for responsive toggle padding</li>
+	<li>Post Carousel & Post Slider: Add excerpt length option</li>
+	<li>Add notice to Icons section in WP Admin settings regarding FontAwesome</li>
+	<li>Tools Menu: Add option to open Media Library</li>
+	<li>Performance: Remove needless AJAX requests</li>
+	<li>Export/Import: Add options for what to export</li>
+	<li>CSS variables can now be used in the color picker</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Standardized overlays for rows, columns, and modules so they all look and work the same</li>
+	<li>Move the row actions overlay menu to the row settings menu</li>
+	<li>Removed the column menu on modules in favor of the select parent menu</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix issue with new modules not being enabled when upgrading (#3144)</li>
+	<li>Fix JS error when clicking in color picker after using Publish keyboard shortcut (#2489)</li>
+	<li>List Module: fix preview text not working (#2813)</li>
+	<li>Fix Tools menu title being sticky when scrolled (#3070)</li>
+	<li>Fix fatal error with "Theme My Login" plugin on their dynamically generated pages (#3078)</li>
+	<li>Fix issue with row background gradients when small data mode is enabled (#3074)</a>
+	<li>Escape HTML in UI for saved nodes/templates (#3065)</li>
+	<li>Fix PHP 8.2 deprecation notice in jsmin class (#3062)</li>
+	<li>Increase contrast on Icon Picker search placeholder in Dark Mode (#3059)</li>
+	<li>Video Module: Fix a fatal error in PHP 8+ when video width is 0 (#3072)</li>
+	<li>Fix issue with cache helper hiding hosts if you disable it (#3030)</li>
+	<li>Post Carousel Module: Fix PHP Warning when there's no featured image (#3046)</li>
+	<li>Text Editor Module: Adjust styling for active tab</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li><code>preview_text</code> parameter now accepts an array of values (#2813)</li>
+	<li>Add filters to modify settings before rendering CSS: <code>fl_builder_before_render_css_row</code>, <code>fl_builder_before_render_css_col</code>, <code>fl_builder_before_render_css_module</code> (#3109)</li>
+	<li>Fix callbacks not firing in the iFrame UI</li>
+	<li>Add category as a class to all saved node's HTML in the UI (#3087)</li>
+	<li>Add filter <code>fl_builder_global_colors_json</code> to control whether the WP colors are shown in the color picker as options</li>
+</ul>
+
+<h4>2.8-beta.8 - 02/06/2024</h4>
+<p><strong>Security</strong></p>
+<ul>
+	<li>Security: Rework fix for shortcodes potentially rendering protected content to those without access so that it does not hide content for logged out users (#3153)</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix nodes with visibility rules not respecting those rules in Responsive Editing(#3147)</li>
+</ul>
+
+<h4>2.8-beta.7 - 02/02/2024</h4>
+<p><strong>Security</strong></p>
+<ul>
+	<li>Security: Add additional sanitization and escaping when rendering URLs to prevent XSS</li>
+	<li>Security: Fix Reflected (DOM-Based) XSS issue</li>
+	<li>Security: Fix issues with shortcodes potentially rendering protected content to those without access (#3116)</li>
+</ul>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add missing translations for strings in JS (#3121)</li>
+	<li>Add sr only text for Menu Module search icon(#3119)</li>
+</ul>
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix Google Font preview on hover not working in Global Styles (#3137)</li>
+	<li>Fix missing color field connections in Icon Group Module, Search Module and Menu Module (#3129, #3130, #3122)</li>
+	<li>Fix custom width in Photo module not rendering when using Small Data Mode(#3124)</li>
+	<li>Fix PHP deprecation error when using a Global Color (#3123)</li>
+	<li>Fix button advanced gradients not working properly with the BB Theme (#3114)</li>
+	<li>Box Module: fix preview issues with Min Height setting (#3104)</li>
+	<li>Fix issue with new modules not being enabled when upgrading (#3144)</li>
+	<li>Pricing Table Module: Fix JS Error if button icon is changed</li>
+	<li>Fix unclosed element on BB Settings page in the WP Admin</li>
+	<li>Fix Box Module Layers mode not working properly</li>
+	<li>Fix equal column height alignment not working with some layouts with photo modules(#3076)</li>
+	<li>Box Module: Fix not being able to de-select alignment once selected(#2860)</li>
+	<li>Box Module: fix margins on nested box modules not working properly (#3149)</li>
+</ul>
+
+<h4>2.8-beta.6 - 01/26/2024</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>NEW: Install other licensed products right from the License tab in the BB settings (#2816)</li>
+	<li>Add new options when saving a node for reuse: select a category, featured image and add internal notes (#3098)</li>
+	<li>Exclude History Manager data when exporting (#2795)</li>
+	<li>Performance improvement for the Advanced tab options in the BB WP Admin Settings (#3057)</li>
+	<li>Box Module labels in Outline Panel now consistent with the Settings labels (#3101)</li>
+	<li>Add placeholder images to Photo Grid preset</li>
+	<li>Add menu modules and placeholder image to split header preset</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix JS error when clicking in color picker after using Publish keyboard shortcut (#2489)</li>
+	<li>List Module: fix preview text not working (#2813)</li>
+	<li>Fix Tools menu title being sticky when scrolled (#3070)</li>
+	<li>Fix fatal error with "Theme My Login" plugin on their dynamically generated pages (#3078)</li>
+	<li>Fix Button Module Advanced Gradient not working with the BB Theme (#3114)</li>
+	<li>Fix incorrect preview when switching between flex and grid display</li>
+</ul>
+
+<p><strong>Developer</strong></p>
+<ul>
+	<li><code>prevew_text</code> parameter now accepts an array of values (#2813)</li>
+	<li>Add filters to modify settings before rendering CSS: <code>fl_builder_before_render_css_row</code>, <code>fl_builder_before_render_css_col</code>, <code>fl_builder_before_render_css_module</code> (#3109)</li>
+	<li>Fix callbacks not firing in the iFrame UI</li>
+	<li>Add category as a class to all saved node's HTML in the UI (#3087)</li>
+</ul>
+
+<h4>2.8-beta.5 - 01/11/2024</h4>
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix issue with row background gradients when small data mode is enabled (#3074)</a>
+	<li>Escape HTML in UI for saved nodes/templates (#3065)</li>
+	<li>Fix PHP 8.2 deprecation notice in jsmin class (#3062)</li>
+	<li>Increase contrast on Icon Picker search placeholder in Dark Mode (#3059)</li>
+	<li>Fix inconsistent content panel width</li>
+	<li>Video Module: Fix a fatal error in PHP 8+ when video width is 0 (#3072)</li>
+	<li>Fix issue with cache helper hiding hosts if you disable it (#3030)</li>
+	<li>Post Carousel Module: Fix PHP Warning when there's no featured image (#3046)</li>
+</ul>
+
+<h4>2.8-beta.4 - 12/15/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add Photo Grid Box Preset</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix pinned settings not using variables</a>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Rename Horizontal Stack Box preset to Flex Columns</li>
+</ul>
+
+<h4>2.8-beta.3 - 12/08/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>NorthCommerce Module: Add button hover styles</li>
+	<li>Text Editor Module: Adjust styling for active tab</li>
+	<li>Menu Module: Make link padding responsive and add new option for responsive toggle padding</li>
+	<li>Post Carousel & Post Slider: Add excerpt length option</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix Export styles not copying Global Color</a>
+	<li>Box Module: Various bug fixes</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Add notice to Icons section in WP Admin settings regarding FontAwesome</li>
+	<li>Box Module: Remove scrolling section for now</li>
+</ul>
+
+<h4>2.8-beta.2 - 11/17/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Box Module: Simplify display options, add type labels to the Outline Panel & add row/column gap support</li>
+	<li>Tools Menu: Add option to open Media Library</li>
+	<li>Performance: Remove needless AJAX requests</li>
+	<li>Photo Module: Add object fit and position option to the style tab</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Move services and compat classes to separate folders</li>
+	<li>Move box module custom field types into the box module folder</li>
+</ul>
+
+<h4>2.8-beta.1 - 11/06/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Add global color support to border fields, box shadow, and text shadow</li>
+	<li>Remove color in global color variable name</li>
+	<li>Add new <a href="https://northcommerce.com/">NorthCommerce Module</></a> that lets you display the results of NorthCommerce shortcodes</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix a compound field styling glitch</li>
+	<li>Fix Advanced Gradient styling</li>
+</ul>
+
+<h4>2.8-alpha.2 - 10/20/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Export/Import: Add options for what to export</li>
+	<li>Popup Maker Integration: You can now select a popup in link fields to trigger a popup when a link is clicked</li>
+	<li>Box Module: Simplify auto flow field and other minor enhancements</li>
+	<li>Modules inside a Box module will have their margins set to 0 unless explicitly set in the settings after this update</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Adjust icon used for copy in Global Colors</li>
+	<li>Fix being able to drop modules into shortcode rendered layouts</li>
+</ul>
+
+<h4>2.8-alpha.1 - 9/29/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Popup Maker integration: Render popup inside BB while editing</li>
+	<li>Add option to filter by current author and current logged in user in Loop settings</li>
+	<li>Make sure all Grid Area fields are responsive</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Fix Text Global Styles overriding Heading settings</li>
+	<li>Fix PHP warning from Global Styles when a block theme is active</li>
+	<li>Tabs Module: Fix module styles not overriding Global Styles</li>
+	<li>Fix inconsistent styling issue with font family dropdown</li>
+	<li>Fix Global Styles affecting Module names when dropping them onto the canvas</li>
+</ul>
+
+<h4>2.8-dev.2 - 9/15/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Global Colors: are now selectable in the color picker</li>
+	<li>Global Colors: choose your own variable prefix and add a copy button for the variable</li>
+	<li>CSS variables can now be used in the color picker</li>
+	<li>Add filter <code>fl_builder_global_colors_json</code> to control whether the WP colors are shown in the color picker as options</li>
+	<li>Add integration for <a href="https://wordpress.org/plugins/popup-maker/">Popup Maker Plugin</a> so you can use BB to create the pop-ups</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Only load Global Styles extension if Themer is active if version 1.4.7+ is detected</li>
+	<li>Remove background blur and blending mode from Box Module for now</li>
+	<li>Show confirmation if Global Colors are not saved first after being modified</li>
+</ul>
+
+<p><strong>Bug Fixes</strong></p>
+<ul>
+	<li>Button Group: Fix individual button settings rendering blank</li>
+</ul>
+
+<h4>2.8-dev.1 - 8/17/2023</h4>
+<p><strong>Enhancements</strong></p>
+<ul>
+	<li>Added the new box module with flexbox and CSS grid support.</li>
+	<li>Added the new global styles panel with global styling and global color definitions.</li>
+	<li>Added the new move menu to overlays for moving rows, columns, and modules with a click.</li>
+	<li>Added the new select parent menu to overlays for selecting the parent node of columns and modules.</li>
+	<li>Added column groups to the outline panel with the ability to move and delete them.</li>
+	<li>Added CSS variable support to the color picker.</li>
+	<li>Added support for building popups with the <a href="https://wordpress.org/plugins/popup-maker/" target="_blank" rel="noopener">Popup Maker plugin</a>.</li>
+	<li>Improved the overall drag and drop experience in the outline panel.</li>
+</ul>
+
+<p><strong>Changes</strong></p>
+<ul>
+	<li>Standardized overlays for rows, columns, and modules so they all look and work the same.</li>
+	<li>Move the row actions overlay menu to the row settings menu.</li>
+	<li>Removed the column menu on modules in favor of the select parent menu.</li>
 </ul>
 
 <h4>2.7.0.4 - 05/18/2023</h4>
@@ -692,7 +2024,7 @@
 	<li>Fix PHP Notice for $tabs undefined variable</li>
 	<li>Remove Google font from Recently Used list if that font is no longer available in the API</li>
 	<li>Content Slider: Fix slides not displaying styling properly when shuffle is enabled</li>
-	<li>Content Slider: Remove clicable areas if navigation is disabled</li>
+	<li>Content Slider: Remove clickable areas if navigation is disabled</li>
 	<li>Menu Module: Fix alignment not working when using horizontal alignment and wrapping items</li>
 	<li>Testimonial Module: Fix partial second slide displaying during responsive editing</li>
 	<li>Style hardening for TwentyTwentyOne Theme</li>
@@ -716,7 +2048,7 @@
 <p><strong>Bug Fixes</strong></p>
 <ul>
 	<li>Fix Saved templates not appearing after import when overriding Templates on a Multi-Site/Network Setup</li>
-	<li>Fix Outline Panel showing empty when you save a module for re-use on a layout and then open it up for editing from the content panel</li>
+	<li>Fix Outline Panel showing empty when you save a module for reuse on a layout and then open it up for editing from the content panel</li>
 	<li>TEC: Fix the BB UI not working on Events when the Block Editor is enabled for Events and the Default Events Template is used in TEC settings</li>
 </ul>
 
@@ -1583,11 +2915,11 @@ Fixed default text still appearing even after being removed</li>
  	<li>Touch Support: Use BB on a mobile device.</li>
  	<li>Module Copy/Paste Settings (in Advanced tab)</li>
  	<li>New BigCommerce module to display content from BigCommerce (<strong>BigCommerce plugin required</strong>)</li>
- 	<li>Body classes added based on device size <code>fl-builder-breakpoint-small</code></li>
- 	<li>New filter to completely disable modules from loading <code>is_module_disable_enabled</code></li>
+ 	<li>Body classes added based on device size <code>fl-builder-breakpoint-small</code></li>
+ 	<li>New filter to completely disable modules from loading <code>is_module_disable_enabled</code></li>
  	<li>Visibility icon now shows what rule is active (e.g. logged in / out)</li>
  	<li>FontAwesome: Update FontAwesome icons and Enable Pro in settings as well as added support for Kits and the DuoTone icon set</li>
- 	<li>Added new filter to enable shortcodes in layout/global CSS and JS <code>fl_enable_shortcode_css_js</code></li>
+ 	<li>Added new filter to enable shortcodes in layout/global CSS and JS <code>fl_enable_shortcode_css_js</code></li>
  	<li>Decreased page load by approximately 20% by caching internal variables.</li>
 </ul>
 <strong>Bug Fixes</strong>
@@ -1916,7 +3248,7 @@ Fixed default text still appearing even after being removed</li>
 	<li>Removed references to Font Awesome 4, if its still needed by a module or the theme a shim will load to map icons to FA5.</li>
 	<li>Added option to set placeholder text in Subscribe Module.</li>
 	<li>Added order by random option to Content Slider Module.</li>
-	<li>Added santization to global settings on save.</li>
+	<li>Added sanitization to global settings on save.</li>
 	<li>New filter <code>fl_post_grid_disable_schema</code> to disable all schema in Post Grid Module.</li>
 	<li>When restoring a layout revision the JS and CSS are now included in the revision.</li>
 	<li>Added general post counts to debug info page.</li>
@@ -1941,7 +3273,7 @@ Fixed default text still appearing even after being removed</li>
 	<li>Fixed text editor module styles overriding individual styles set in TinyMCE.</li>
 	<li>Fixed functions being stripped from tiny_mce_before_init because of JSON.Stringify().</li>
 	<li>Fixed jQuery migrate warning in _initTimezoneField().</li>
-	<li>Make sure submenu icon won’t display on mobile if sets to None in Menu Module.</li>
+	<li>Make sure submenu icon won't display on mobile if sets to None in Menu Module.</li>
 	<li>Removed all frameborder=0 as it is not needed in modern browsers.</li>
 	<li>Removed focus CSS from tinymce textarea.</li>
 	<li>Removed Caldera Forms Widget fix added in 2.2.1.5, Caldera Forms 1.8.4 fixed the issue.</li>
@@ -2365,7 +3697,7 @@ Fixed default text still appearing even after being removed</li>
 	<li>Added more entrance animations from animate.css.</li>
 	<li>Added live preview for editing entrance animations.</li>
 	<li>Added alpha slider to all color picker settings and removed old opacity settings.</li>
-	<li>Added live preview to more module settings so changes don’t require a refresh.</li>
+	<li>Added live preview to more module settings so changes don't require a refresh.</li>
 	<li>Added popup slider control to various unit and dimension settings.</li>
 	<li>Added the ability to link values for all dimension settings.</li>
 	<li>Added new align setting to various modules in place of the old align selects.</li>
@@ -2610,7 +3942,7 @@ Fixed default text still appearing even after being removed</li>
   <li>Added caption on lightbox of the Photo Module.</li>
   <li>More fl_builder_render_assets_inline fixes.</li>
   <li>Changed delete_users capability to manage_options for builder UI and added <code>fl_builder_admin_settings_capability</code> filter.</li>
-  <li>Changed connections type to photo for row’s background fallback photo.</li>
+  <li>Changed connections type to photo for row's background fallback photo.</li>
   <li>Added aria-hidden attribute to icons for better screenreader experience.</li>
   <li>Added placeholder support for link field type.</li>
   <li>New filter <code>fl_builder_google_fonts_pre_enqueue</code> makes it possible to dequeue any fonts added by modules.</li>
@@ -2768,12 +4100,12 @@ Fixed default text still appearing even after being removed</li>
 	<li>Fixed responsive editing mode not scrolling to the active node when switched.</li>
 	<li>Fixed missing icon is Tabs module when responsive.</li>
 	<li>Added logic that resets color picker when clicking an empty color field.</li>
-	<li>If nodes are hidden using the visibility setting they shouldn’t show after you publish out of the builder.</li>
+	<li>If nodes are hidden using the visibility setting they shouldn't show after you publish out of the builder.</li>
 	<li>Fixed MailChimp Subscribe with multiple last names.</li>
 	<li>Fixed compatibility issue with Fusion Builder by namespacing the color picker code to FLBuilderColor.</li>
 	<li>Fixed more icon issues when fa4 and fa5 css are both loaded in a page.</li>
 	<li>Fixed an issue where the combining of Google fonts could result in 2 calls to the font css.</li>
-	<li>Fixed loop delays in Row’s Youtube background.</li>
+	<li>Fixed loop delays in Row's Youtube background.</li>
 	<li>Fixed shortcodes with single quotes around attrs breaking in nested form fields.</li>
 	<li>Fixed color issue with code highlighting when using the dark UI mode.</li>
 	<li>Fixed a PHP undefined var in Gallery module when using SmugMug.</li>
@@ -3441,7 +4773,7 @@ Fixed default text still appearing even after being removed</li>
 
 <h4>2.0-alpha.3 - 08/07/2017</h4>
 <ul>
-	<li>Settings forms now load instantly! We've completely rewritten the settings forms in JavaScript so they donâ€™t need to be loaded from the server anymore. The only time something needs to load is if youâ€™re using a third party add-on that introduces legacy PHP fields. Weâ€™ll have docs on the new JavaScript settings APIs when 2.0 is released and hope that all major add-on authors will convert their fields to JavaScript so everything loads instantly! :)</li>
+	<li>Settings forms now load instantly! We've completely rewritten the settings forms in JavaScript so they dont need to be loaded from the server anymore. The only time something needs to load is if you're using a third party add-on that introduces legacy PHP fields. We'll have docs on the new JavaScript settings APIs when 2.0 is released and hope that all major add-on authors will convert their fields to JavaScript so everything loads instantly! :)</li>
 	<li>Added an initial set of core row templates.</li>
 	<li>Various bug fixes and style tweaks.</li>
 </ul>
@@ -3648,8 +4980,8 @@ Fixed default text still appearing even after being removed</li>
 </ul>
 <p><strong>Bug Fixes</strong></p>
 <ul>
-    <li>Removed the new core media widgets from the builder since they donâ€™t work in the builder and we have modules that do the same thing.</li>
-    <li>Fixed the core text widget form in the builder so the legacy form loads since the new form in 4.8 doesnâ€™t. The text widget is also removed from the module list in favor of the Text Editor and HTML modules. Sites previously using the text widget will still render and they can still be edited, they just wonâ€™t be able to add new text widgets.</li>
+    <li>Removed the new core media widgets from the builder since they dont work in the builder and we have modules that do the same thing.</li>
+    <li>Fixed the core text widget form in the builder so the legacy form loads since the new form in 4.8 doesn't. The text widget is also removed from the module list in favor of the Text Editor and HTML modules. Sites previously using the text widget will still render and they can still be edited, they just won't be able to add new text widgets.</li>
     <li>Fixed Slideshow module not showing in the Tabs module.</li>
     <li>Fixed JS error in Row > Background > Slideshow  on touch-enabled devices.</li>
     <li>Increased the video ratio to 16:9 to fix the top/bottom black border on responsive layout.</li>
@@ -3799,15 +5131,15 @@ Fixed default text still appearing even after being removed</li>
 </ul>
 <p><strong>Post Module Enhancements</strong></p>
 <ul>
-	<li>Added â€œcolumnsâ€ layout to the layout setting.</li>
+	<li>Added "columns" layout to the layout setting.</li>
 	<li>Added more layout and styling settings.</li>
-	<li>The â€œno resultsâ€ message is now shown when no posts are found.</li>
+	<li>The "no results" message is now shown when no posts are found.</li>
 	<li>Added a setting to show a search form if no posts are found.</li>
 	<li>Added the ability to exclude posts in the content filter for the query.</li>
 </ul>
 <p><strong>Menu Module Enhancements</strong></p>
 <ul>
-	<li>Added â€œbelow row" option for mobile menu position.</li>
+	<li>Added "below row" option for mobile menu position.</li>
 	<li>Added font family setting.</li>
 	<li>Misc CSS improvements.</li>
 </ul>
@@ -3851,7 +5183,7 @@ Fixed default text still appearing even after being removed</li>
 <h4>1.9.5.1 - 3/21/2017</h4>
 <p><strong>Bug Fixes</strong></p>
 <ul>
-	<li>Rolled back change in 1.9.5 that fixed some photos not going full width on mobile. That was causing all photos to go full width on mobile even when not intended. Weâ€™ll revisit that fix in 1.10.</li>
+	<li>Rolled back change in 1.9.5 that fixed some photos not going full width on mobile. That was causing all photos to go full width on mobile even when not intended. We'll revisit that fix in 1.10.</li>
 </ul>
 
 <h4>1.9.5 - 3/20/2017</h4>

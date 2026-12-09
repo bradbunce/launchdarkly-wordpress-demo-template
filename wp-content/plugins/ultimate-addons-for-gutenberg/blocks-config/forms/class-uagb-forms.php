@@ -69,6 +69,7 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 				$content = get_post_field( 'post_content', $reusable_ref_id );
 				return parse_blocks( $content );
 			}
+			return array();
 		}
 
 		/**
@@ -98,8 +99,8 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 		/**
 		 * Return array of validated attributes.
 		 *
-		 * @param array $block_attr of Block.
-		 * @param int   $block_id of Block.
+		 * @param array  $block_attr of Block.
+		 * @param string $block_id of Block.
 		 * @since 2.6.2
 		 * @return array
 		 */
@@ -124,8 +125,8 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 		 * @since 2.3.5
 		 * @access private
 		 *
-		 * @param  array $blocks_array Block Array.
-		 * @param  int   $block_id of Block.
+		 * @param  array  $blocks_array Block Array.
+		 * @param  string $block_id of Block.
 		 *
 		 * @return mixed $recursive_inner_forms inner blocks Array.
 		 */
@@ -199,7 +200,7 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 			if ( function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) {
 				$wp_query_args        = array(
 					'post_status' => array( 'publish' ),
-					'post_type'   => 'wp_template',
+					'post_type'   => array( 'wp_template', 'wp_template_part' ),
 				);
 				$template_query       = new WP_Query( $wp_query_args );
 				$template_query_posts = $template_query->posts;
@@ -216,6 +217,9 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 						$template_content      = parse_blocks( $template_post_content );
 						if ( get_template() === $template->theme && ! empty( $template_content ) && is_array( $template_content ) ) {
 							$current_block_attributes = $this->recursive_inner_forms( $template_content, $block_id );
+							if ( is_array( $current_block_attributes ) && $current_block_attributes['block_id'] === $block_id ) {
+								break;
+							}
 						}
 					}
 				}
@@ -236,19 +240,20 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 				}
 			}
 
-			if ( defined( 'ASTRA_ADVANCED_HOOKS_POST_TYPE' ) ) {
-				
+			// Check for $current_block_attributes is not set and check for Advanced Hooks.
+			if ( empty( $current_block_attributes ) && defined( 'ASTRA_ADVANCED_HOOKS_POST_TYPE' ) ) {
+
 				$option = array(
 					'location'  => 'ast-advanced-hook-location',
 					'exclusion' => 'ast-advanced-hook-exclusion',
 					'users'     => 'ast-advanced-hook-users',
 				);
-				
+
 				$result = Astra_Target_Rules_Fields::get_instance()->get_posts_by_conditions( ASTRA_ADVANCED_HOOKS_POST_TYPE, $option );
 
 				if ( ! empty( $result ) && is_array( $result ) ) {
 					$post_ids = array_keys( $result );
-					
+
 					foreach ( $post_ids as $post_id ) {
 
 						$custom_post = get_post( $post_id );
@@ -260,88 +265,100 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 						$post_content = $custom_post->post_content;
 						if ( has_block( 'uagb/forms', $post_content ) ) {
 							$blocks = parse_blocks( $post_content );
-							if ( ! empty( $blocks[0]['attrs']['block_id'] ) ) {
-								$block_id                 = $blocks[0]['attrs']['block_id'];
+							if ( ! empty( $blocks ) && is_array( $blocks ) ) {
 								$current_block_attributes = $this->recursive_inner_forms( $blocks, $block_id );
+								if ( is_array( $current_block_attributes ) && $current_block_attributes['block_id'] === $block_id ) {
+									break;
+								}
 							}
 						}
-					}               
+					}
 				}
 			}
 
 			if ( empty( $current_block_attributes ) ) {
 				wp_send_json_error( 400 );
 			}
-			if ( ! isset( $current_block_attributes['reCaptchaType'] ) ) {
-				$current_block_attributes['reCaptchaType'] = 'v2';
-			}
-			// bail if recaptcha is enabled and recaptchaType is not set.
-			if ( ! empty( $current_block_attributes['reCaptchaEnable'] ) && empty( $current_block_attributes['reCaptchaType'] ) ) {
-				wp_send_json_error( 400 );
-			}
+			$admin_email = get_option( 'admin_email' );
+			if ( is_array( $current_block_attributes ) ) {
+				if ( isset( $current_block_attributes['afterSubmitToEmail'] ) && empty( trim( $current_block_attributes['afterSubmitToEmail'] ) ) && is_string( $admin_email ) ) {
+					$current_block_attributes['afterSubmitToEmail'] = sanitize_email( $admin_email );
+				}
+				if ( ! isset( $current_block_attributes['reCaptchaType'] ) ) {
+					$current_block_attributes['reCaptchaType'] = 'v2';
+				}
+				// bail if recaptcha is enabled and recaptchaType is not set.
+				if ( ! empty( $current_block_attributes['reCaptchaEnable'] ) && empty( $current_block_attributes['reCaptchaType'] ) ) {
+					wp_send_json_error( 400 );
+				}
 
-			if ( 'v2' === $current_block_attributes['reCaptchaType'] ) {
+				if ( 'v2' === $current_block_attributes['reCaptchaType'] ) {
 
-				$google_recaptcha_site_key   = $options['recaptcha_site_key_v2'];
-				$google_recaptcha_secret_key = $options['recaptcha_secret_key_v2'];
+					$google_recaptcha_site_key   = $options['recaptcha_site_key_v2'];
+					$google_recaptcha_secret_key = $options['recaptcha_secret_key_v2'];
 
-			} elseif ( 'v3' === $current_block_attributes['reCaptchaType'] ) {
+				} elseif ( 'v3' === $current_block_attributes['reCaptchaType'] ) {
 
-				$google_recaptcha_site_key   = $options['recaptcha_site_key_v3'];
-				$google_recaptcha_secret_key = $options['recaptcha_secret_key_v3'];
+					$google_recaptcha_site_key   = $options['recaptcha_site_key_v3'];
+					$google_recaptcha_secret_key = $options['recaptcha_secret_key_v3'];
 
-			}
+				}
 
-			if ( ! empty( $google_recaptcha_secret_key ) && ! empty( $google_recaptcha_site_key ) ) {
+				if ( ! empty( $current_block_attributes['reCaptchaEnable'] ) && ! empty( $google_recaptcha_secret_key ) && ! empty( $google_recaptcha_site_key ) ) {
 
-				// Google recaptcha secret key verification starts.
-				$google_recaptcha = isset( $_POST['captcha_response'] ) ? sanitize_text_field( $_POST['captcha_response'] ) : '';
-				$remoteip         = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( $_SERVER['REMOTE_ADDR'] ) : '';
+					// Google recaptcha secret key verification starts.
+					$google_recaptcha = isset( $_POST['captcha_response'] ) ? sanitize_text_field( $_POST['captcha_response'] ) : '';
+					$remoteip         = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( $_SERVER['REMOTE_ADDR'] ) : '';
 
-				// calling google recaptcha api.
-				$google_url = 'https://www.google.com/recaptcha/api/siteverify';
+					// calling google recaptcha api.
+					$google_url = 'https://www.google.com/recaptcha/api/siteverify';
 
-				$errors = new WP_Error();
+					$errors = new WP_Error();
 
-				if ( empty( $google_recaptcha ) || empty( $remoteip ) ) {
+					if ( empty( $google_recaptcha ) || empty( $remoteip ) ) {
 
-					$errors->add( 'invalid_api', __( 'Please try logging in again to verify that you are not a robot.', 'ultimate-addons-for-gutenberg' ) );
-					return $errors;
-
-				} else {
-					$google_response = wp_safe_remote_get(
-						add_query_arg(
-							array(
-								'secret'   => $google_recaptcha_secret_key,
-								'response' => $google_recaptcha,
-								'remoteip' => $remoteip,
-							),
-							$google_url
-						)
-					);
-					if ( is_wp_error( $google_response ) ) {
-
-						$errors->add( 'invalid_recaptcha', __( 'Please try logging in again to verify that you are not a robot.', 'ultimate-addons-for-gutenberg' ) );
+						$errors->add( 'invalid_api', __( 'Please try logging in again to verify that you are not a robot.', 'ultimate-addons-for-gutenberg' ) );
 						return $errors;
 
 					} else {
-						$google_response        = wp_remote_retrieve_body( $google_response );
-						$decode_google_response = json_decode( $google_response );
+						$google_response = wp_safe_remote_get(
+							add_query_arg(
+								array(
+									'secret'   => $google_recaptcha_secret_key,
+									'response' => $google_recaptcha,
+									'remoteip' => $remoteip,
+								),
+								$google_url
+							)
+						);
+						if ( is_wp_error( $google_response ) ) {
 
-						if ( false === $decode_google_response->success ) {
-							wp_send_json_error( 400 );
+							$errors->add( 'invalid_recaptcha', __( 'Please try logging in again to verify that you are not a robot.', 'ultimate-addons-for-gutenberg' ) );
+							return $errors;
+
+						} else {
+							$google_response        = wp_remote_retrieve_body( $google_response );
+							$decode_google_response = json_decode( $google_response );
+
+							if ( false === $decode_google_response->success ) {
+								wp_send_json_error( 400 );
+							}
 						}
 					}
 				}
 			}
+
 			if ( empty( $google_recaptcha_secret_key ) && ! empty( $google_recaptcha_site_key ) ) {
 				wp_send_json_error( 400 );
 			}
 			if ( ! empty( $google_recaptcha_secret_key ) && empty( $google_recaptcha_site_key ) ) {
 				wp_send_json_error( 400 );
 			}
-
-			$form_data = isset( $_POST['form_data'] ) ? json_decode( stripslashes( $_POST['form_data'] ), true ) : array(); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			// sanitizing form_data elements in later stage.
+			$form_data = isset( $_POST['form_data'] ) ? json_decode( wp_unslash( $_POST['form_data'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( ! is_array( $form_data ) ) {
+				$form_data = array();
+			}
 
 			$body  = '';
 			$body .= '<div style="border: 50px solid #f6f6f6;">';
@@ -369,7 +386,9 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 			$body .= '<p style="text-align:center;">This e-mail was sent from a ' . get_bloginfo( 'name' ) . ' ( ' . site_url() . ' )</p>';
 			$body .= '</div>';
 			$body .= '</div>';
-			$this->send_email( $body, $form_data, $current_block_attributes );
+			if ( is_array( $current_block_attributes ) ) {
+				$this->send_email( $body, $form_data, $current_block_attributes );
+			}
 
 		}
 
@@ -402,14 +421,13 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 		 *
 		 * Trigger Mail.
 		 *
-		 * @param object $body Email Body.
-		 * @param object $form_data Email Body Array.
-		 * @param object $args Extra Data.
+		 * @param string $body Email Body.
+		 * @param array  $form_data Form data array.
+		 * @param array  $args Extra Data.
 		 *
 		 * @since 1.22.0
 		 */
 		public function send_email( $body, $form_data, $args ) {
-
 			$to      = isset( $args['afterSubmitToEmail'] ) ? trim( $args['afterSubmitToEmail'] ) : sanitize_email( get_option( 'admin_email' ) );
 			$cc      = isset( $args['afterSubmitCcEmail'] ) ? trim( $args['afterSubmitCcEmail'] ) : '';
 			$bcc     = isset( $args['afterSubmitBccEmail'] ) ? trim( $args['afterSubmitBccEmail'] ) : '';
@@ -431,7 +449,9 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 				wp_send_json_success( 400 );
 			}
 
-			$headers = array( 'Content-Type: text/html; charset=UTF-8' );
+			$sender_email_address = ! empty( $form_data['Email'] ) ? sanitize_email( $form_data['Email'] ) : 'example@mail.com';
+
+			$headers = array( 'Content-Type: text/html; charset=UTF-8', 'From: Email <' . $sender_email_address . '>' );
 
 			foreach ( $to_emails as $email ) {
 				$headers[] = 'Reply-To: ' . get_bloginfo( 'name' ) . ' <' . $email . '>';
@@ -460,6 +480,70 @@ if ( ! class_exists( 'UAGB_Forms' ) ) {
 		}
 
 
+		/**
+		 * Validates that a given URL uses the HTTPS scheme and is well-formed.
+		 *
+		 * This function checks that the provided URL is properly structured and
+		 * uses the secure HTTPS protocol. If the URL passes validation, it returns
+		 * an escaped version of the URL. Otherwise, it returns an empty string.
+		 *
+		 * @param string $url The URL to be validated.
+		 * 
+		 * @since 2.16.5
+		 * @return string Escaped URL if valid and uses HTTPS; otherwise, an empty string.
+		 */
+		public static function validate_confirmation_url( $url ) {
+			// First, we check that the URL starts with 'https://' to
+			// ensure that the URL is using the secure HTTPS protocol.
+			// 
+			// Additionally, use the filter_var() function to validate that the URL
+			// conforms to the proper URL structure. This function takes two
+			// arguments: the URL to be validated and a filter constant. The
+			// FILTER_VALIDATE_URL constant is used to validate that the URL is
+			// well-formed.
+			// 
+			// If the URL is not valid, then return an empty string. This will
+			// prevent the function from attempting to parse the URL and extract
+			// its components.
+			if ( strpos( $url, 'https://' ) !== 0 || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
+				// Return an empty string if the URL is invalid.
+				return '';
+			}
+			$parsed_url = wp_parse_url( $url );
+
+			// Check if the URL is well-formed and uses HTTPS.
+			// 
+			// wp_parse_url() is a WordPress function that takes a URL and
+			// breaks it down into its component parts. It returns an array
+			// containing the following keys:
+			// - host: The hostname of the URL (e.g. example.com)
+			// - scheme: The protocol used in the URL (e.g. http or https)
+			// - port: The port number used in the URL (if applicable)
+			// - user: The username used in the URL (if applicable)
+			// - pass: The password used in the URL (if applicable)
+			// - path: The path used in the URL (e.g. /about)
+			// - query: The query string used in the URL (e.g. ?name=John)
+			// - fragment: The fragment used in the URL (e.g. #top)
+			//
+			// We need to check that $parsed_url is an array, and that it
+			// contains the 'host' and 'scheme' keys. If any of these checks
+			// fail, we return an empty string.
+			//
+			// If the URL is well-formed and uses HTTPS, we escape the URL
+			// using WordPress's esc_url() function, and return the result.
+			if ( is_array( $parsed_url ) 
+			&& isset( $parsed_url['host'] ) 
+			&& isset( $parsed_url['scheme'] ) &&
+			'https' === $parsed_url['scheme']
+			) {
+				// If the URL is well-formed and uses HTTPS, return an escaped
+				// version of the URL.
+				return esc_url( $url );
+			}
+
+			// Return an empty string if validation fails.
+			return '';
+		}
 	}
 
 	/**

@@ -66,24 +66,6 @@ class Revisions {
 	private $viewed;
 
 	/**
-	 * Date format to use in UI.
-	 *
-	 * @since 1.7.3
-	 *
-	 * @var string
-	 */
-	private $date_format = 'M j';
-
-	/**
-	 * Time format to use in UI.
-	 *
-	 * @since 1.7.3
-	 *
-	 * @var string
-	 */
-	private $time_format;
-
-	/**
 	 * Initialize the class if preconditions are met.
 	 *
 	 * @since 1.7.3
@@ -108,17 +90,22 @@ class Revisions {
 
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-		// Fetch revision, if needed.
-		if ( $this->revision_id && wp_revisions_enabled( $this->form ) ) {
-			$this->revision = wp_get_post_revision( $this->revision_id );
-		}
-
-		// Bail if we don't have a valid revision.
-		if ( $this->revision_id && ! $this->revision instanceof WP_Post ) {
+		if ( ! $this->can_access_form() ) {
 			return;
 		}
 
-		$this->time_format = get_option( 'time_format' );
+		if ( $this->revision_id && wp_revisions_enabled( $this->form ) ) {
+			$this->revision = wp_get_post_revision( $this->revision_id );
+
+			// Bail if we don't have a valid revision.
+			if (
+				! $this->revision instanceof WP_Post ||
+				$this->revision->post_parent !== $this->form_id ||
+				$this->revision->ID !== $this->revision_id
+			) {
+				return;
+			}
+		}
 
 		$this->hooks();
 	}
@@ -146,7 +133,7 @@ class Revisions {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 		$this->form_id = $id;
-		$form_handler  = wpforms()->get( 'form' );
+		$form_handler  = wpforms()->obj( 'form' );
 
 		if ( ! $form_handler ) {
 			return false;
@@ -205,10 +192,11 @@ class Revisions {
 	public function get_formatted_datetime( $datetime, $part = 'date' ) {
 
 		if ( $part === 'time' ) {
-			return wpforms_datetime_format( $datetime, $this->time_format, true );
+			return wpforms_time_format( $datetime, '', true );
 		}
 
-		return wpforms_datetime_format( $datetime, $this->date_format, true );
+		// M j format needs to keep one-line date.
+		return wpforms_date_format( $datetime, 'M j', true );
 	}
 
 	/**
@@ -298,6 +286,7 @@ class Revisions {
 			'active_class'        => $this->revision ? '' : ' active',
 			'current_version_url' => $this->get_url(),
 			'author_id'           => $this->form->post_author,
+			'author_name'         => $this->get_author_name( (int) $this->form->post_author ),
 			'revisions'           => [],
 			'show_avatars'        => get_option( 'show_avatars' ),
 		];
@@ -324,7 +313,23 @@ class Revisions {
 		$current_revision = array_shift( $revisions );
 
 		// Display the author of current version instead of a form author.
-		$args['author_id'] = $current_revision->post_author;
+		$args['author_id']   = $current_revision->post_author;
+		$args['author_name'] = $this->get_author_name( (int) $current_revision->post_author );
+
+		// Single read of the form-level map of AI-tagged revision IDs → source keys —
+		// written by `wpforms_ai_revision_tracking_finalize()` after each AI-driven save.
+		$ai_revision_map = (array) get_post_meta( $this->form_id, '_wpforms_ai_revisions', true );
+
+		// Compat: legacy flat list (unkeyed array of revision IDs) → treat as `smart_edit`.
+		if ( ! empty( $ai_revision_map ) && is_int( reset( $ai_revision_map ) ) ) {
+			$ai_revision_map = array_fill_keys( array_map( 'absint', $ai_revision_map ), 'smart_edit' );
+		}
+
+		$ai_labels = [
+			'smart_edit'       => esc_html__( 'Auto-saved before Smart Edit', 'wpforms-lite' ),
+			'choices'          => esc_html__( 'Auto-saved before AI Choices', 'wpforms-lite' ),
+			'antispam_upgrade' => esc_html__( 'Auto-saved before anti-spam upgrade', 'wpforms-lite' ),
+		];
 
 		foreach ( $revisions as $revision ) {
 			$time_diff = sprintf( /* translators: %s - relative time difference, e.g. "5 minutes", "12 days". */
@@ -338,6 +343,8 @@ class Revisions {
 				$this->get_formatted_datetime( $revision->post_modified_gmt, 'time' )
 			);
 
+			$revision_source = $ai_revision_map[ $revision->ID ] ?? '';
+
 			$args['revisions'][] = [
 				'active_class' => $this->revision && $this->revision->ID === $revision->ID ? ' active' : '',
 				'url'          => $this->get_url(
@@ -346,12 +353,38 @@ class Revisions {
 					]
 				),
 				'author_id'    => $revision->post_author,
+				'author_name'  => $this->get_author_name( (int) $revision->post_author ),
 				'time_diff'    => $time_diff,
 				'date_time'    => $date_time,
+				'ai_label'     => $ai_labels[ $revision_source ] ?? '',
 			];
 		}
 
 		return $args;
+	}
+
+	/**
+	 * Get the name to credit a revision to.
+	 *
+	 * @since 2.0.3
+	 *
+	 * @param int $author_id Revision author ID.
+	 *
+	 * @return string
+	 */
+	private function get_author_name( int $author_id ): string {
+
+		// A revision written by a background task carries no author: under Action
+		// Scheduler the acting user is 0, which is how the anti-spam upgrade and
+		// any other automated form write land here.
+		if ( ! $author_id ) {
+			return __( 'WPForms update', 'wpforms-lite' );
+		}
+
+		$display_name = get_the_author_meta( 'display_name', $author_id );
+
+		// A deleted user leaves a real ID behind with no name to resolve.
+		return $display_name !== '' ? $display_name : __( 'Unknown user', 'wpforms-lite' );
 	}
 
 	/**
@@ -394,11 +427,23 @@ class Revisions {
 			return;
 		}
 
+		if ( ! $this->can_access_form() ) {
+			wp_die( esc_html__( 'You do not have permission to restore revisions for this form.', 'wpforms-lite' ) );
+		}
+
+		if (
+			! $this->revision instanceof WP_Post ||
+			$this->revision->post_parent !== $this->form_id ||
+			$this->revision->ID !== $this->revision_id
+		) {
+			wp_die( esc_html__( 'Invalid revision. The revision does not belong to this form.', 'wpforms-lite' ) );
+		}
+
 		$restored_id = wp_restore_post_revision( $this->revision );
 
 		if ( $restored_id ) {
 			wp_safe_redirect(
-				wpforms()->get( 'revisions' )->get_url(
+				wpforms()->obj( 'revisions' )->get_url(
 					[
 						'form_id' => $restored_id,
 					]
@@ -472,5 +517,25 @@ class Revisions {
 		$strings['revision_update_confirm'] = esc_html__( 'You’re about to save a form revision. Continuing will make this the current version.', 'wpforms-lite' );
 
 		return $strings;
+	}
+
+	/**
+	 * Check if the current user has permission to access the form and its revisions.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @return bool
+	 */
+	private function can_access_form(): bool {
+
+		if ( ! wpforms_current_user_can( 'view_form_single', $this->form_id ) ) {
+			return false;
+		}
+
+		if ( ! wpforms_current_user_can( 'edit_form_single', $this->form_id ) ) {
+			return false;
+		}
+
+		return true;
 	}
 }

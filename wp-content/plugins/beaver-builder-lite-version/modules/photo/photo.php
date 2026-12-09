@@ -26,6 +26,8 @@ class FLPhotoModule extends FLBuilderModule {
 			'category'        => __( 'Basic', 'fl-builder' ),
 			'icon'            => 'format-image.svg',
 			'partial_refresh' => true,
+			'include_wrapper' => false,
+			'element_setting' => false,
 		));
 	}
 
@@ -56,6 +58,9 @@ class FLPhotoModule extends FLBuilderModule {
 	 * @method enqueue_scripts
 	 */
 	public function enqueue_scripts() {
+		/**
+		 * Whether to use a custom lightbox instead of the builder's built-in lightbox in the Photo module.
+		 */
 		$override_lightbox = apply_filters( 'fl_builder_override_lightbox', false );
 
 		if ( $this->settings && 'lightbox' == $this->settings->link_type ) {
@@ -97,6 +102,9 @@ class FLPhotoModule extends FLBuilderModule {
 
 		if ( fl_builder_filesystem()->file_exists( $cropped_path['path'] ) ) {
 			fl_builder_filesystem()->unlink( $cropped_path['path'] );
+			/**
+			 * Fires after a builder-generated cropped image file has been deleted.
+			 */
 			do_action( 'fl_builder_cropped_image_deleted', $cropped_path );
 		}
 	}
@@ -109,7 +117,7 @@ class FLPhotoModule extends FLBuilderModule {
 		$this->delete();
 
 		// Do a crop.
-		if ( ! empty( $this->settings->crop ) ) {
+		if ( ! empty( $this->settings->crop ) && ! isset( $_GET['safemode'] ) ) {
 
 			$editor = $this->_get_editor();
 
@@ -148,17 +156,20 @@ class FLPhotoModule extends FLBuilderModule {
 			}
 
 			// Make sure we have enough memory to crop.
-			try {
-				ini_set( 'memory_limit', '300M' );
-			} catch ( Exception $e ) {
-				//
-			}
+			wp_raise_memory_limit( 'image' );
 
 			// Crop the photo.
 			$editor->resize( $new_width, $new_height, true );
 
-			// Save the photo.
-			$editor->save( $cropped_path['path'] );
+			// Save the photo. FLBuilderPhotoCrop writes to a temp file then moves it into
+			// place so a concurrent reader of the cache directory never sees a partially
+			// written file. Returning false on failure makes get_src() fall back to the
+			// uncropped URL rather than handing out a URL to a file that was never written.
+			$saved = FLBuilderPhotoCrop::save( $editor, $cropped_path['path'] );
+
+			if ( is_wp_error( $saved ) ) {
+				return false;
+			}
 
 			/**
 			 * Let third party media plugins hook in.
@@ -208,6 +219,27 @@ class FLPhotoModule extends FLBuilderModule {
 	}
 
 	/**
+	 * @method get_wrapper_classes
+	 */
+	public function get_wrapper_classes() {
+		$classes = [
+			'fl-photo',
+			'fl-photo-align-' . sanitize_html_class( $this->settings->align ),
+		];
+
+		if ( ! empty( $this->settings->crop ) ) {
+			$classes[] = 'fl-photo-crop-' . sanitize_html_class( $this->settings->crop );
+		}
+
+		// Implode and return early for v1 photo modules.
+		if ( ! $this->version || 1 === $this->version ) {
+			return implode( ' ', $classes );
+		}
+
+		return $classes;
+	}
+
+	/**
 	 * @method get_classes
 	 */
 	public function get_classes() {
@@ -240,7 +272,10 @@ class FLPhotoModule extends FLBuilderModule {
 			}
 		}
 
-		return implode( ' ', $classes );
+		/**
+		 * Array of CSS classes added to the photo module wrapper element.
+		 */
+		return implode( ' ', apply_filters( 'fl_builder_photo_classes', $classes, $this->settings, $this->node ) );
 	}
 
 	/**
@@ -260,21 +295,29 @@ class FLPhotoModule extends FLBuilderModule {
 			} else {
 
 				// A cropped photo doesn't exist, check demo sites then try to create one.
-				$post_data    = FLBuilderModel::get_post_data();
-				$editing_node = isset( $post_data['node_id'] );
-				$demo_domain  = FL_BUILDER_DEMO_DOMAIN;
+				$demo_domain = FL_BUILDER_DEMO_DOMAIN;
 
-				if ( ! $editing_node && stristr( $src, $demo_domain ) && ! stristr( $_SERVER['HTTP_HOST'], $demo_domain ) ) {
+				if ( stristr( $src, $demo_domain ) && ! stristr( $_SERVER['HTTP_HOST'], $demo_domain ) ) {
 					$src = $this->_get_cropped_demo_url();
-				} elseif ( ! $editing_node && stristr( $src, FL_BUILDER_OLD_DEMO_URL ) ) {
+				} elseif ( stristr( $src, FL_BUILDER_OLD_DEMO_URL ) ) {
 					$src = $this->_get_cropped_demo_url();
 				} else {
 					$url = $this->crop();
 					$src = $url ? $url : $src;
+					/**
+					 * @see fl_builder_photo_module_cropped_url
+					 * @since 2.8.3
+					 */
+					$src = apply_filters( 'fl_builder_photo_module_cropped_url', $src, $cropped_path, $this );
 				}
 			}
 		}
-		return $src;
+		/**
+		 * @see fl_builder_photo_module_url
+		 * @since 2.8.3
+		 */
+		$src = apply_filters( 'fl_builder_photo_module_url', $src, $this );
+		return esc_url( do_shortcode( $src ) );
 	}
 
 	/**
@@ -295,7 +338,11 @@ class FLPhotoModule extends FLBuilderModule {
 			$link = '';
 		}
 
-		return $link;
+		/**
+		 * URL used as the photo link href.
+		 */
+		$this->settings->link_url = apply_filters( 'fl_builder_photo_link', $link, $this->settings );
+		return $this->settings->link_url;
 	}
 
 	/**
@@ -321,6 +368,10 @@ class FLPhotoModule extends FLBuilderModule {
 	public function get_caption() {
 		$photo   = $this->get_data();
 		$caption = '';
+
+		if ( ! empty( $this->settings->show_caption ) && ! empty( $this->settings->caption ) ) {
+			return esc_html( $this->settings->caption );
+		}
 
 		if ( $photo && ! empty( $this->settings->show_caption ) && ! empty( $photo->caption ) ) {
 			if ( ! empty( $photo->data_source ) && 'smugmug' === $photo->data_source ) {
@@ -439,18 +490,23 @@ class FLPhotoModule extends FLBuilderModule {
 	 * @since 2.5
 	 */
 	public static function _get_file_path( $url_path ) {
-		return apply_filters( 'fl_builder_photo_crop_path', str_ireplace( home_url(), ABSPATH, $url_path ), $url_path );
+		$home_url = trailingslashit( preg_replace( '/\/?(\?.*$)/', '', home_url() ) );
+		/**
+		 * Filesystem path derived from a photo URL, used when cropping images.
+		 */
+		return apply_filters( 'fl_builder_photo_crop_path', str_ireplace( $home_url, ABSPATH, $url_path ), $url_path );
 	}
 
 	/**
 	 * @method _get_cropped_path
 	 * @protected
 	 */
-	protected function _get_cropped_path( $node = true ) {
+	protected function _get_cropped_path() {
 		$crop      = empty( $this->settings->crop ) ? 'none' : $this->settings->crop;
 		$url       = $this->_get_uncropped_url();
 		$cache_dir = FLBuilderModel::get_cache_dir();
-		$cache_id  = $node ? sprintf( '-%s-%s', md5( $url ), $this->node ) : '';
+		$is_demo   = $this->_is_demo_url( $url ) || stristr( $_SERVER['HTTP_HOST'], FL_BUILDER_DEMO_DOMAIN );
+		$cache_id  = ! $is_demo ? sprintf( '-%s-%s', md5( $url ), $this->node ) : '';
 		if ( empty( $url ) ) {
 			$filename = FLBuilderModel::uniqid(); // Return a file that doesn't exist.
 		} else {
@@ -487,6 +543,20 @@ class FLPhotoModule extends FLBuilderModule {
 	}
 
 	/**
+	 * @method _is_demo_url
+	 * @protected
+	 */
+	protected function _is_demo_url( $url ) {
+		if ( stristr( $url, FL_BUILDER_DEMO_DOMAIN ) ) {
+			return true;
+		} elseif ( stristr( $url, FL_BUILDER_OLD_DEMO_URL ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
 	 * @method _get_uncropped_url
 	 * @protected
 	 */
@@ -496,6 +566,9 @@ class FLPhotoModule extends FLBuilderModule {
 		} elseif ( ! empty( $this->settings->photo_src ) ) {
 			$url = $this->settings->photo_src;
 		} else {
+			/**
+			 * URL of the placeholder image shown when no photo has been selected.
+			 */
 			$url = apply_filters( 'fl_builder_photo_noimage', FLBuilder::plugin_url() . 'img/pixel.png' );
 		}
 
@@ -507,7 +580,7 @@ class FLPhotoModule extends FLBuilderModule {
 	 * @protected
 	 */
 	protected function _get_cropped_demo_url() {
-		$info = $this->_get_cropped_path( false );
+		$info = $this->_get_cropped_path();
 		$src  = $this->settings->photo_src;
 
 		// Pull from a demo subsite.
@@ -521,23 +594,12 @@ class FLPhotoModule extends FLBuilderModule {
 		return FL_BUILDER_DEMO_CACHE_URL . $info['filename'];
 	}
 
-	/**
-	 * Returns link rel
-	 * @since 2.0.6
-	 */
-	public function get_rel() {
-		$rel = array();
-		if ( '_blank' == $this->settings->link_url_target ) {
-			$rel[] = 'noopener';
+	public function filter_classes( $classes = [] ) {
+		// Object-fit support
+		if ( is_array( $this->settings->fill_container ) && ! empty( $this->settings->fill_container['fit'] ) ) {
+			$classes[] = 'fl-fill-container';
 		}
-		if ( isset( $this->settings->link_url_nofollow ) && 'yes' == $this->settings->link_url_nofollow ) {
-			$rel[] = 'nofollow';
-		}
-		$rel = implode( ' ', $rel );
-		if ( $rel ) {
-			$rel = ' rel="' . $rel . '" ';
-		}
-		return $rel;
+		return $classes;
 	}
 }
 
@@ -564,7 +626,7 @@ FLBuilder::register_module('FLPhotoModule', array(
 								'fields' => array( 'photo' ),
 							),
 							'url'     => array(
-								'fields' => array( 'photo_url', 'caption', 'url_title' ),
+								'fields' => array( 'photo_url', 'url_title' ),
 							),
 						),
 						'preview' => array(
@@ -583,10 +645,11 @@ FLBuilder::register_module('FLPhotoModule', array(
 					'photo_url'    => array(
 						'type'        => 'text',
 						'label'       => __( 'Photo URL', 'fl-builder' ),
-						'placeholder' => __( 'http://www.example.com/my-photo.jpg', 'fl-builder' ),
+						'placeholder' => 'https://www.example.com/my-photo.jpg',
 						'preview'     => array(
 							'type' => 'none',
 						),
+						'connections' => array( 'url' ),
 					),
 					'title_hover'  => array(
 						'type'    => 'select',
@@ -602,6 +665,7 @@ FLBuilder::register_module('FLPhotoModule', array(
 						'label'       => __( 'Image title attribute', 'fl-builder' ),
 						'default'     => '',
 						'placeholder' => __( 'Use image filename if left blank', 'fl-builder' ),
+						'connections' => array( 'string' ),
 					),
 				),
 			),
@@ -621,11 +685,11 @@ FLBuilder::register_module('FLPhotoModule', array(
 						'toggle'  => array(
 							''      => array(),
 							'hover' => array(
-								'fields' => array( 'caption_typography' ),
+								'fields' => array( 'caption', 'caption_typography' ),
 							),
 
 							'below' => array(
-								'fields' => array( 'caption_typography' ),
+								'fields' => array( 'caption', 'caption_typography' ),
 							),
 						),
 						'preview' => array(
@@ -633,18 +697,19 @@ FLBuilder::register_module('FLPhotoModule', array(
 						),
 					),
 					'caption'      => array(
-						'type'    => 'text',
-						'label'   => __( 'Caption', 'fl-builder' ),
-						'preview' => array(
+						'type'        => 'text',
+						'label'       => __( 'Caption', 'fl-builder' ),
+						'preview'     => array(
 							'type' => 'none',
 						),
+						'connections' => array( 'string' ),
 					),
 				),
 			),
 			'link'    => array(
 				'title'  => __( 'Link', 'fl-builder' ),
 				'fields' => array(
-					'link_type' => array(
+					'link_type'           => array(
 						'type'    => 'select',
 						'label'   => __( 'Link Type', 'fl-builder' ),
 						'options' => array(
@@ -655,27 +720,36 @@ FLBuilder::register_module('FLPhotoModule', array(
 							'page'     => __( 'Photo Page', 'fl-builder' ),
 						),
 						'toggle'  => array(
-							''     => array(),
-							'url'  => array(
+							''         => array(),
+							'url'      => array(
 								'fields' => array( 'link_url' ),
 							),
-							'file' => array(),
-							'page' => array(),
+							'lightbox' => array(
+								'fields' => array( 'lightbox_image_size' ),
+							),
+							'file'     => array(),
+							'page'     => array(),
 						),
 						'help'    => __( 'Link type applies to how the image should be linked on click. You can choose a specific URL, the individual photo or a separate page with the photo.', 'fl-builder' ),
 						'preview' => array(
 							'type' => 'none',
 						),
 					),
-					'link_url'  => array(
+					'link_url'            => array(
 						'type'          => 'link',
 						'label'         => __( 'Link URL', 'fl-builder' ),
 						'show_target'   => true,
 						'show_nofollow' => true,
+						'show_download' => true,
 						'preview'       => array(
 							'type' => 'none',
 						),
 						'connections'   => array( 'url' ),
+					),
+					'lightbox_image_size' => array(
+						'type'    => 'photo-sizes',
+						'label'   => __( 'Lightbox Photo Size', 'fl-builder' ),
+						'default' => 'large',
 					),
 				),
 			),
@@ -718,7 +792,7 @@ FLBuilder::register_module('FLPhotoModule', array(
 						),
 						'preview'    => array(
 							'type'      => 'css',
-							'selector'  => '.fl-photo-img',
+							'selector'  => '.fl-photo-img, .fl-photo-content',
 							'property'  => 'width',
 							'important' => true,
 						),
@@ -744,7 +818,6 @@ FLBuilder::register_module('FLPhotoModule', array(
 							'selector' => '.fl-photo-img',
 						),
 					),
-
 					'caption_typography' => array(
 						'type'       => 'typography',
 						'label'      => __( 'Caption Typography', 'fl-builder' ),
@@ -754,6 +827,42 @@ FLBuilder::register_module('FLPhotoModule', array(
 							'selector'  => '{node}.fl-module-photo .fl-photo-caption',
 							'important' => true,
 						),
+					),
+					'fill_container'     => array(
+						'type'    => 'object-fit',
+						'label'   => __( 'Fill Container', 'fl-builder' ),
+						'preview' => [
+							'type'  => 'css',
+							'auto'  => true,
+							'rules' => [
+								[
+									'property'  => 'object-fit',
+									'selector'  => 'img.fl-photo-img',
+									'sub_value' => 'fit',
+								],
+								[
+									'property'  => 'object-position',
+									'selector'  => 'img.fl-photo-img',
+									'sub_value' => 'position',
+								],
+								[
+									'property'  => 'width',
+									'sub_value' => [
+										'setting_name' => 'width',
+										'type'         => 'unit',
+									],
+									'important' => true,
+								],
+								[
+									'property'  => 'height',
+									'sub_value' => [
+										'setting_name' => 'height',
+										'type'         => 'unit',
+									],
+									'important' => true,
+								],
+							],
+						],
 					),
 				),
 			),

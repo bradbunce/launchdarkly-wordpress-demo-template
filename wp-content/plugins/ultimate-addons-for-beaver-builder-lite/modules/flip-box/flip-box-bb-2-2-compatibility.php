@@ -148,10 +148,11 @@ FLBuilder::register_settings_form(
 							),
 							/* Icon Color */
 							'icon_color'        => array(
-								'type'       => 'color',
-								'label'      => __( 'Icon Color', 'uabb' ),
-								'default'    => '',
-								'show_reset' => true,
+								'type'        => 'color',
+								'label'       => __( 'Icon Color', 'uabb' ),
+								'default'     => '',
+								'show_reset'  => true,
+								'connections' => array( 'color' ),
 							),
 
 							/* Background Color Dependent on Icon Style **/
@@ -575,10 +576,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Front Title', 'uabb' ),
 					'fields' => array(
 						'front_title_typography_tag_selection' => array(
-							'type'    => 'select',
-							'label'   => __( 'Title Tag', 'uabb' ),
-							'default' => 'h2',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Title Tag', 'uabb' ),
+							'default'  => 'h2',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h2' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),
@@ -669,10 +671,11 @@ FLBuilder::register_module(
 					'title'  => __( 'Back Title', 'uabb' ),
 					'fields' => array(
 						'back_title_typography_tag_selection' => array(
-							'type'    => 'select',
-							'label'   => __( 'Title Tag', 'uabb' ),
-							'default' => 'h2',
-							'options' => array(
+							'type'     => 'select',
+							'label'    => __( 'Title Tag', 'uabb' ),
+							'default'  => 'h2',
+							'sanitize' => array( 'FLBuilderUtils::esc_tags', 'h2' ),
+							'options'  => array(
 								'h1'   => __( 'H1', 'uabb' ),
 								'h2'   => __( 'H2', 'uabb' ),
 								'h3'   => __( 'H3', 'uabb' ),

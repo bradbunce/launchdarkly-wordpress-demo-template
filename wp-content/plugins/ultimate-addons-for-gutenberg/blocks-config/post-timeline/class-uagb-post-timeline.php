@@ -64,6 +64,8 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 				return;
 			}
 
+			$inherit_from_theme = 'enabled' === ( 'deleted' !== UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme_fallback', 'deleted' ) ? 'disabled' : UAGB_Admin_Helper::get_admin_settings_option( 'uag_btn_inherit_from_theme', 'disabled' ) );
+
 			register_block_type(
 				'uagb/post-timeline',
 				array(
@@ -366,6 +368,18 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 						'dateFontsizeMobile'         => array(
 							'type' => 'number',
 						),
+						'dateFontSizeType'           => array(
+							'type' => 'string',
+						),
+						'dateFontSize'               => array(
+							'type' => 'number',
+						),
+						'dateFontSizeTablet'         => array(
+							'type' => 'number',
+						),
+						'dateFontSizeMobile'         => array(
+							'type' => 'number',
+						),
 						'dateFontFamily'             => array(
 							'type'    => 'string',
 							'default' => '',
@@ -489,6 +503,14 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 						'displayPostLink'            => array(
 							'type'    => 'boolean',
 							'default' => true,
+						),
+						'inheritFromTheme'           => array(
+							'type'    => 'boolean',
+							'default' => $inherit_from_theme,
+						),
+						'buttonType'                 => array(
+							'type'    => 'string',
+							'default' => 'primary',
 						),
 						'exerptLength'               => array(
 							'type'    => 'number',
@@ -1019,7 +1041,8 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 
 			$target = ( isset( $attributes['linkTarget'] ) && ( true === $attributes['linkTarget'] ) ) ? '_blank' : '_self';
 
-			$tag = $attributes['headingTag'];
+			$array_of_allowed_HTML = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'p' );
+			$tag                   = UAGB_Helper::title_tag_allowed_html( $attributes['headingTag'], $array_of_allowed_HTML, 'h3' );
 			global $post;
 			?>
 				<?php do_action( "uagb_single_post_before_title_{$attributes['post_type']}", get_the_ID(), $attributes ); ?>
@@ -1037,6 +1060,13 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 		 */
 		public function get_cta( $attributes ) {
 
+			$inherit_astra_secondary = $attributes['inheritFromTheme'] && 'secondary' === $attributes['buttonType'];
+			$button_type_class       = $inherit_astra_secondary ? 'ast-outline-button' : 'wp-block-button__link';
+
+			// Initialize an empty string for border style.
+			$border_style  = $inherit_astra_secondary ? 'border-width: revert-layer;' : '';
+			$cta_btn_class = "uagb-timeline__link $button_type_class";
+
 			if ( ! $attributes['displayPostLink'] ) {
 				return;
 			}
@@ -1044,7 +1074,7 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 			do_action( "uagb_single_post_before_cta_{$attributes['post_type']}", get_the_ID(), $attributes );
 			?>
 			<div class="uagb-timeline__link_parent wp-block-button">
-				<a class="uagb-timeline__link wp-block-button__link" href="<?php echo esc_url( apply_filters( "uagb_single_post_link_{$attributes['post_type']}", get_the_permalink(), get_the_ID(), $attributes ) ); ?>" target="<?php echo esc_attr( $target ); ?>" rel=" noopener noreferrer"><?php echo esc_html( $attributes['readMoreText'] ); ?></a>
+				<a class="<?php echo esc_attr( $cta_btn_class ); ?>" style="<?php echo esc_attr( $border_style ); ?>" href="<?php echo esc_url( apply_filters( "uagb_single_post_link_{$attributes['post_type']}", get_the_permalink(), get_the_ID(), $attributes ) ); ?>" target="<?php echo esc_attr( $target ); ?>" rel=" noopener noreferrer"><?php echo wp_kses_post( $attributes['readMoreText'] ); ?></a>
 			</div>
 			<?php
 			do_action( "uagb_single_post_after_cta_{$attributes['post_type']}", get_the_ID(), $attributes );
@@ -1082,13 +1112,18 @@ if ( ! class_exists( 'UAGB_Post_Timeline' ) ) {
 
 			global $post;
 
+			if ( post_password_required( $post ) ) {
+				?>
+				<div class="uagb-timeline-desc-content">
+					<?php echo esc_html__( 'There is no excerpt because this is a protected post.', 'ultimate-addons-for-gutenberg' ); ?>
+				</div>
+				<?php
+				return;
+			}
+
 			$excerpt_length_fallback = UAGB_Block_Helper::get_fallback_number( $attributes['exerptLength'], 'exerptLength', $attributes['blockName'] );
 
 			$excerpt = UAGB_Helper::uagb_get_excerpt( $post->ID, $post->post_content, $excerpt_length_fallback );
-
-			if ( ! $excerpt ) {
-				$excerpt = null;
-			}
 
 			$excerpt = apply_filters( "uagb_single_post_excerpt_{$attributes['post_type']}", $excerpt, get_the_ID(), $attributes );
 			do_action( "uagb_single_post_before_excerpt_{$attributes['post_type']}", get_the_ID(), $attributes );

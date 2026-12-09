@@ -34,6 +34,11 @@
 		legacyXhr : null,
 
 		/**
+		 * An array of callback functions to call when the form data changes
+		 */
+		subscribers: [],
+
+		/**
 		 * @since 2.0
 		 * @method init
 		 */
@@ -51,6 +56,8 @@
 			FLBuilder.addHook( 'didDeleteModule', this.closeOnDeleteNode );
 		},
 
+
+
 		/**
 		 * Renders a settings form.
 		 *
@@ -66,6 +73,8 @@
 					type      : 'general',
 					id        : null,
 					nodeId    : null,
+					tabId     : null,
+					sectionId : null,
 					className : '',
 					attrs     : '',
 					title     : '',
@@ -78,11 +87,14 @@
 					rules	    : null,
 					preview   : null,
 					helper 	  : null,
-					messages  : null
+					messages  : null,
+					dynamicEditing  : null,
+					global          : null,
+					rootNodeEditing : null,
 				};
 
 			// Load settings from the server if we have a node but no settings.
-			if ( config.nodeId && ! config.settings ) {
+			if ( config.nodeId && ! config.settings && 'node_template' !== config.id ) {
 				this.loadNodeSettings( config, callback );
 				return;
 			}
@@ -98,7 +110,8 @@
 				config = $.extend( true, config, forms[ config.id ] );
 			} else if ( 'module' === config.type && undefined !== modules[ config.id ] ) {
 				config = $.extend( true, config, modules[ config.id ] );
-			} else {
+				config = this.preprocessModuleConfig( config );
+			} else if ( 'dynamic' !== config.type ) {
 				return;
 			}
 
@@ -109,18 +122,205 @@
 			if ( this.renderLightbox( config ) ) {
 
 				// Finish rendering.
-				if ( config.legacy || ! this.renderLegacySettings( config, callback ) ) {
-					this.renderComplete( config, callback );
-				} else {
-					this.showLightboxLoader();
-				}
+				requestAnimationFrame(() => {
+					if ( config.legacy || ! this.renderLegacySettings( config, callback ) ) {
+
+						this.renderComplete( config, callback );
+					} else {
+						this.showLightboxLoader();
+					}
+				})
 			}
 
 			// Clear any visible registered panels
-			const panel = FL.Builder.data.getSystemState().currentPanel
-			if ( null !== panel && 'outline' !== panel ) {
-				const actions = FL.Builder.data.getSystemActions()
-				actions.hideCurrentPanel()
+			if ( ! FLBuilder.isBlockEditor() ) {
+				const panel = FL.Builder.data.getSystemState().currentPanel
+				if ( null !== panel && 'outline' !== panel ) {
+					const actions = FL.Builder.data.getSystemActions()
+					actions.hideCurrentPanel()
+				}
+			}
+		},
+
+		/**
+		 * Preprocesses module config before rendering.
+		 *
+		 * @since 2.9
+		 * @param {Object} config
+		 */
+		preprocessModuleConfig: function( config ) {
+			const finder = module => ! module.isAlias && module.slug === config.id;
+			const unlisted = FLBuilderConfig.unlistedModules || [];
+			const module = FLBuilderConfig.contentItems.module.filter( finder ).pop()
+				|| unlisted.filter( finder ).pop();
+			if ( ! module ) {
+				return config;
+			}
+
+			const deprecations = FLBuilderConfig.deprecations[ config.id ];
+			const version      = this.getNodeVersion( config.nodeId );
+
+			this.removeUnsupportedElementSetting( config, module, deprecations, version );
+			this.updateMarginPreviewSelector( config, module, deprecations, version );
+			this.removeVersionRestrictedFields( config, version );
+
+			return config;
+		},
+
+		/**
+		 * @param {String} nodeId
+		 * @return {String}
+		 */
+		getNodeVersion: function( nodeId ) {
+			if ( FL.Builder.utils.isBlockEditor() ) {
+				const block = wp.data.select( 'core/block-editor' ).getBlock( nodeId );
+				return block && block.attributes.version ? `v${ block.attributes.version }` : 'v1';
+			}
+			const node = FL.Builder.data.getNode( nodeId );
+			return node.version ? `v${ node.version }` : 'v1';
+		},
+
+		/**
+		 * Removes the container element setting from the advanced tab
+		 * if the current module version does not support it.
+		 *
+		 * @param {Object} config
+		 * @param {Object} module
+		 * @param {Object} deprecations
+		 * @param {String} version
+		 */
+		removeUnsupportedElementSetting: function( config, module, deprecations, version ) {
+			if ( module.element_setting ) {
+				return;
+			}
+
+			// If this module is deprecated and still supports the element setting,
+			// then we don't need to remove it.
+			let enableElementSetting = false;
+
+			if ( deprecations && deprecations[ version ] && deprecations[ version ].config ) {
+				if ( deprecations[ version ].config.element_setting ) {
+					enableElementSetting = true;
+				}
+			}
+
+			if ( ! enableElementSetting ) {
+				delete config.tabs.advanced.sections.css_selectors.fields.container_element;
+			}
+		},
+
+		/**
+		 * Sets the margin preview selector to the root element
+		 * if the current module version does not include a wrapper.
+		 *
+		 * @param {Object} config
+		 * @param {Object} module
+		 * @param {Object} deprecations
+		 * @param {String} version
+		 */
+		updateMarginPreviewSelector: function( config, module, deprecations, version ) {
+			if ( module.include_wrapper ) {
+				return;
+			}
+
+			// If this module is deprecated and still includes the wrapper,
+			// then we don't need to change the selector.
+			let updateMarginSelector = true;
+
+			if ( deprecations && deprecations[ version ] && deprecations[ version ].config ) {
+				if ( deprecations[ version ].config.include_wrapper ) {
+					updateMarginSelector = false;
+				}
+			}
+
+			if ( updateMarginSelector ) {
+				config.tabs.advanced.sections.margins.fields.margin.preview.selector = '';
+			}
+		},
+
+		/**
+		 * Removes fields whose min_version exceeds the node's version,
+		 * then prunes any toggle options and show/hide arrays that
+		 * referenced only removed fields.
+		 *
+		 * @param {Object} config
+		 * @param {String} version
+		 */
+		removeVersionRestrictedFields: function( config, version ) {
+			const nodeVersionNum = parseInt( version.replace( 'v', '' ), 10 );
+			const removedFields  = new Set();
+
+			for ( const tab in config.tabs ) {
+				for ( const section in config.tabs[ tab ].sections ) {
+					const fields = config.tabs[ tab ].sections[ section ].fields;
+					if ( ! fields ) {
+						continue;
+					}
+					for ( const [ fieldKey, field ] of Object.entries( fields ) ) {
+						if ( field.min_version && field.min_version > nodeVersionNum ) {
+							removedFields.add( fieldKey );
+							delete fields[ fieldKey ];
+						}
+					}
+				}
+			}
+
+			if ( 0 === removedFields.size ) {
+				return;
+			}
+
+			for ( const tab in config.tabs ) {
+				for ( const section in config.tabs[ tab ].sections ) {
+					const fields = config.tabs[ tab ].sections[ section ].fields;
+					if ( ! fields ) {
+						continue;
+					}
+					for ( const field of Object.values( fields ) ) {
+						// Drop toggle options whose only targets were removed.
+						if ( ( 'select' === field.type || 'button-group' === field.type ) && field.toggle ) {
+							for ( const option of Object.keys( field.toggle ) ) {
+								const toggle     = field.toggle[ option ];
+								const hasFields  = toggle.fields && toggle.fields.length > 0;
+								const allRemoved = hasFields && toggle.fields.every( f => removedFields.has( f ) );
+								const noSections = ! toggle.sections || 0 === toggle.sections.length;
+								const noTabs     = ! toggle.tabs || 0 === toggle.tabs.length;
+
+								if ( allRemoved && noSections && noTabs ) {
+									delete field.options[ option ];
+									delete field.toggle[ option ];
+								}
+							}
+						}
+
+						// Prune removed fields from show/hide arrays.
+						for ( const key of [ 'show', 'hide' ] ) {
+							if ( field[ key ] && field[ key ].fields ) {
+								field[ key ].fields = field[ key ].fields.filter( f => ! removedFields.has( f ) );
+							}
+						}
+					}
+				}
+			}
+		},
+
+		/**
+		 * Re-render a top-level node settings form with new settings.
+		 *
+		 * @since 2.9
+		 * @param {String} nodeId
+		 * @param {Object} settings
+		 */
+		reRenderNodeSettings: function( nodeId, settings ) {
+			var form = $( 'form.fl-builder-settings[data-node="' + nodeId + '"]' );
+			var config = form.data( 'config' );
+
+			if ( form.length ) {
+				config.legacy = null; // Clear so legacy settings are re-rendered
+				config.settings = settings;
+				config.preview.layout = null;
+
+				FLBuilder._lightbox.empty();
+				this.render( config );
 			}
 		},
 
@@ -132,13 +332,14 @@
 		cacheCurrentSettings: function() {
 			var form = $('.fl-builder-settings:visible', window.parent.document);
 
-			if (!form.closest('.fl-lightbox-wrap[data-parent]').length) {
-				this.settings = FLBuilder._getSettingsForChangedCheck(this.config.nodeId, form);
+			if ( ! form.closest('.fl-lightbox-wrap[data-parent]').length ) {
+				this.settings = FLBuilder._getSettingsForChangedCheck(this.config.nodeId, form );
 
-				if (FLBuilder.preview) {
+				if ( FLBuilder.preview ) {
 					FLBuilder.preview._savedSettings = this.settings;
 				}
 			}
+			return this.settings
 		},
 
 		/**
@@ -181,7 +382,7 @@
 
 			// Don't render a node form if it's already open.
 			if ( config.nodeId && config.nodeId === form.data( 'node' ) && ! config.lightbox ) {
-				FLBuilder._focusFirstSettingsControl();
+				FL?.Builder?.settingsForms.focusFirstSettingsControl();
 				return false;
 			}
 
@@ -203,6 +404,9 @@
 				config.activeTab = Object.keys( config.tabs ).shift();
 			}
 
+			// Ensure lightboxId gets added before template()
+			config.lightboxId = this.config.lightbox ? this.config.lightbox._id : FLBuilder._lightbox._id;
+
 			// Render the lightbox and form.
 			if ( ! config.lightbox ) {
 
@@ -214,6 +418,7 @@
 				// Cancel any preview refreshes.
 				if ( FLBuilder.preview ) {
 					FLBuilder.preview.cancel();
+					FLBuilder.preview = null;
 				}
 
 				FLBuilder._closePanel();
@@ -222,7 +427,23 @@
 				config.lightbox.setContent( template( config ) );
 			}
 
-			FL.Builder.data.getOutlinePanelActions().setActiveNode( config.nodeId );
+			// Cache the form config.
+			$( 'form.fl-builder-settings:visible' ).data( 'config', config );
+
+			// Push form state after dom has been committed
+			const { state } = FL?.Builder?.settingsForms;
+			config.isNode = !! config.nodeId
+			config.isNested = !! ( 'general' === config.type && config.lightbox );
+			config.isNested ? state.pushForm( config ) : state.setForm( config );
+
+			// Set the active node in the outline panel.
+			if ( ! FL.Builder.utils.isBlockEditor() ) {
+				FL.Builder.data.getOutlinePanelActions().setActiveNode( config.nodeId );
+			}
+
+			// Show the fields
+			$( '.fl-builder-settings-fields', window.parent.document ).css( 'visibility', 'visible' );
+
 			return true;
 		},
 
@@ -235,31 +456,43 @@
 		 * @param {Function} callback
 		 */
 		renderComplete: function( config, callback ) {
-			// This is done on a timeout to keep it from delaying painting
-			// of the settings form in the DOM by a fraction of a second.
-			setTimeout( function() {
-				if ( config.legacy ) {
-					this.renderLegacySettingsComplete( config.legacy );
-				}
+
+			// Ensure any legacy settings sent from the server are rendered
+			// before the form is initialized. 
+			if ( config.legacy ) {
+				this.renderLegacySettingsComplete( config.legacy );
+			}
+
+			// Handles requestAnimationFrame itself
+			FLBuilder._initSettingsForms();
+
+			// Finish setting up the form on the next animation frame
+			// to allow the form to fully paint on the screen first.
+			requestAnimationFrame(() => {
 
 				callback();
-
-				FLBuilder._initSettingsForms();
 
 				if ( config.rules ) {
 					FLBuilder._initSettingsValidation( config.rules, config.messages );
 				}
+
 				if ( config.preview ) {
+					const previewCallback = config.preview.callback || function() {};
+					config.preview.callback = function() {
+						previewCallback();
+						config.helper ? config.helper.init() : null;
+					}
 					FLBuilder.preview = new FLBuilderPreview( config.preview );
+				} else {
+					config.helper ? config.helper.init() : null;
 				}
-				if ( config.helper ) {
-					config.helper.init();
-				}
+
+				// hook for initializing custom preview.
+				FLBuilder.triggerHook( 'initCustomPreview', config );
 
 				// Cache current settings.
 				this.cacheCurrentSettings();
-
-			}.bind( this ), 1 );
+			})
 		},
 
 		/**
@@ -269,10 +502,15 @@
 		 * @method renderFields
 		 * @param {Object} fields
 		 * @param {Object} settings
+		 * @param {Object} node
+		 * @param {int} tabId
+		 * @param {int} sectionId
+		 * @param {Object} dynamicOptions
 		 * @return {String}
 		 */
-		renderFields: function( fields, settings ) {
+		renderFields: function( fields, settings, node = null, tabId = null, sectionId = null, dynamicOptions = null ) {
 			var template         = wp.template( 'fl-builder-settings-row' ),
+				groupRowTemplate = wp.template( 'fl-builder-settings-field-group-row' ),
 				html             = '',
 				field            = null,
 				name             = null,
@@ -283,6 +521,9 @@
 				settings		 = ! settings ? this.config.settings : settings,
 				globalSettings   = FLBuilderConfig.global;
 
+			const global          = dynamicOptions && dynamicOptions.global !== undefined ? dynamicOptions.global : this.config.global;
+			const dynamicEditing  = dynamicOptions && dynamicOptions.dynamicEditing !== undefined ? dynamicOptions.dynamicEditing : this.config.dynamicEditing;
+			const rootNodeEditing = dynamicOptions && dynamicOptions.rootNodeEditing !== undefined ? dynamicOptions.rootNodeEditing : this.config.rootNodeEditing;
 
 			for ( name in fields ) {
 				field = fields[ name ];
@@ -290,6 +531,7 @@
 				if ( ! field ) {
 					continue;
 				}
+
 				isMultiple         = field.multiple ? true : false;
 				supportsResponsive = $.inArray( field['type'], responsiveFields ) > -1,
 				value              = ! _.isUndefined( settings[ name ] ) ? settings[ name ] : '';
@@ -323,11 +565,53 @@
 					supportsMultiple : 'editor' !== field.type && 'service' !== field.type,
 					settings 		 : settings,
 					globalSettings   : globalSettings,
-					template		 : $( '#tmpl-fl-builder-field-' + field.type )
+					template		 : $( '#tmpl-fl-builder-field-' + field.type ),
+					node             : node,
+					tabId,
+					sectionId,
+					global,
+					dynamicEditing,
+					rootNodeEditing,
+					dynamicOptions,
 				} );
 			}
 
 			return html;
+		},
+
+		renderFieldRow: function( name, field, settings, node, global, dynamicEditing = false, rootNodeEditing = false ) {
+			const template           = wp.template( 'fl-builder-settings-row' ),
+				  supportsResponsive = $.inArray( field['type'], FLBuilderConfig.responsiveFields ) > -1,
+				  value              = undefined !== settings[ name ] ? settings[ name ] : '',
+				  isMultiple         = field.multiple ? true : false,
+				  globalSettings     = FLBuilderConfig.global;
+
+			// Check to see if responsive is enabled for this field.
+			if ( field['responsive'] && globalSettings.responsive_enabled && ! isMultiple && supportsResponsive ) {
+				responsive = field['responsive'];
+			} else {
+				responsive = null;
+			}
+
+			return template( {
+				field    		 : field,
+				name 			 : name,
+				rootName		 : name,
+				value 			 : value,
+				preview			 : JSON.stringify( field['preview'] ? field['preview'] : { type: 'refresh' } ),
+				responsive		 : responsive,
+				rowClass		 : field['row_class'] ? ' ' + field['row_class'] : '',
+				isMultiple     	 : field.multiple ? true : false,
+				supportsMultiple : 'editor' !== field.type && 'service' !== field.type,
+				settings 		 : settings,
+				globalSettings   : FLBuilderConfig.global,
+				template		 : $( '#tmpl-fl-builder-field-' + field.type ),
+				node             : node,
+				global           : global,
+				dynamicEditing   : dynamicEditing,
+				rootNodeEditing  : rootNodeEditing,
+				dynamicOptions   : dynamicOptions,
+			} );
 		},
 
 		/**
@@ -399,7 +683,10 @@
 					'sections' 	: [],
 					'fields' 	: [],
 					'settings'	: null,
-					'node_id'	: null
+					'node_id'	: null,
+					'dynamicEditing' : config.dynamicEditing,
+					'global'         : config.global,
+					'rootNodeEditing': config.rootNodeEditing,
 				};
 
 			// Fields
@@ -425,7 +712,7 @@
 			} );
 
 			// Send a node ID if we have it, otherwise, send the settings.
-			if ( form.attr( 'data-node' ) ) {
+			if ( form.attr( 'data-node' ) && ! FLBuilder.isBlockEditor() ) {
 				data.node_id = form.attr( 'data-node' );
 			} else {
 				data.settings = FLBuilder._getOriginalSettings( form, true );
@@ -487,10 +774,30 @@
 				return;
 			}
 
+			// Need to grab field config object to see if it can be deferred to react
+			const getFieldConfig = name => {
+				for ( let tabId in this.config.tabs ) {
+					const tab = this.config.tabs[ tabId ];
+
+					for ( let sectionId in tab.sections ) {
+						const section = tab.sections[ sectionId ]
+
+						for ( let fieldName in section.fields ) {
+							if ( name === fieldName ) {
+								return section.fields[ fieldName ]
+							}
+						}
+					}
+				}
+				return false;
+			}
+
 			// Fields
 			for ( name in data.fields ) {
-				field = $( '#fl-field-' + name, window.parent.document ).attr( 'id', '' );
-				field.after( data.fields[ name ] ).remove();
+				if ( ! FL?.Builder?.settingsForms.canDeferField( getFieldConfig( name ), data ) ) {
+					field = $( '#fl-field-' + name, window.parent.document ).attr( 'id', '' );
+					field.after( data.fields[ name ] ).remove();
+				}
 			}
 
 			// Field extras
@@ -556,12 +863,17 @@
 			}
 
 			// Support for Themer before it supported JS fields. This can be removed in a future version.
+			if ( ! _.isUndefined( window.FLThemeBuilderCompoundConnections ) ) {
+				FLThemeBuilderCompoundConnections._initSettingsForms(); // Must come first.
+			}
 			if ( ! _.isUndefined( window.FLThemeBuilderFieldConnections ) ) {
 				FLThemeBuilderFieldConnections._initSettingsForms();
 			}
 
 			// Clear the legacy AJAX object.
 			this.legacyXhr = null;
+
+			FLBuilder.triggerHook( 'renderLegacySettingsComplete' );
 		},
 
 		/**
@@ -673,6 +985,59 @@
 
 			wrapper.show();
 			field.find( '.fl-field-loader' ).remove();
+		},
+
+		/**
+		 * Returns a field controller object for a given form field.
+		 * This connects multiple responsive inputs into one field concept.
+		 *
+		 * @param String name - root name of the field
+		 * @return FLBuilderSettingsField
+		 */
+		getField: function( name ) {
+			if ( undefined === name ) {
+				return null
+			}
+			return new FL.Builder.settingsForms.FieldController( name, this.config )
+		},
+		/**
+		 * escapeHTML function
+		 * https://stackoverflow.com/a/4835406
+		 * @since 2.8
+		 */
+		escapeHTML: function( text ) {
+			var map = {
+				'&': '&amp;',
+				'<': '&lt;',
+				'>': '&gt;',
+				'"': '&quot;',
+				"'": '&#039;'
+			};
+			return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+		},
+
+		/**
+		 * Traverse compound fields for the set modifier.
+		 * @since 2.10
+		 * @method traverseCompoundFields
+		 * @param {Object} value
+		 * @param {String} keys
+		 * @param {Object} field
+		 */
+		traverseCompoundFields: function( value, keys, field ) {
+			if ( Array.isArray( value ) ) {
+					value.forEach( item => this.traverseCompoundFields( item, keys + '[]', field ) );
+					return;
+			}
+			if ( 'object' === typeof value ) {
+				const dimension = field.field.dataset.type === 'dimension';
+				for ( const key in value ) {
+					const nested = dimension ? `_${key}` : `${keys}[${key}]`;
+					this.traverseCompoundFields( value[key], nested, field );
+				}
+				return;
+			}
+			field.setSubValue( keys, value, FLBuilderResponsiveEditing._mode );
 		}
 	};
 
@@ -696,6 +1061,7 @@
 			FLBuilder.addHook( 'didSaveNodeSettings', this.updateOnNodeEvent.bind( this ) );
 			FLBuilder.addHook( 'didSaveNodeSettingsComplete', this.updateOnNodeEvent.bind( this ) );
 			FLBuilder.addHook( 'didSaveLayoutSettingsComplete', this.updateOnSaveLayoutSettings.bind( this ) );
+			FLBuilder.addHook( 'didSaveGlobalStylesComplete', this.updateOnSaveGlobalStyles.bind( this ) );
 			FLBuilder.addHook( 'didSaveGlobalSettingsComplete', this.updateOnSaveGlobalSettings.bind( this ) );
 			FLBuilder.addHook( 'didSaveGlobalSettingsComplete', this.reload );
 
@@ -723,10 +1089,16 @@
 			FLBuilder.addHook( 'didResetRowWidth', this.updateOnResetRowWidth.bind( this ) );
 			FLBuilder.addHook( 'didResetColumnWidths', this.updateOnResetColumnWidths.bind( this ) );
 
+			// Global nodes
+			FLBuilder.addHook( 'didUnlinkGlobalRow', this.unlinkGlobalNode.bind( this ) );
+			FLBuilder.addHook( 'didUnlinkGlobalColumn', this.unlinkGlobalNode.bind( this ) );
+			FLBuilder.addHook( 'didUnlinkGlobalModule', this.unlinkGlobalNode.bind( this ) );
+
 			// Apply templates
 			FLBuilder.addHook( 'didApplyTemplateComplete', this.updateOnApplyTemplate.bind( this ) );
 			FLBuilder.addHook( 'didApplyRowTemplateComplete', this.updateOnApplyTemplate.bind( this ) );
 			FLBuilder.addHook( 'didApplyColTemplateComplete', this.updateOnApplyTemplate.bind( this ) );
+			FLBuilder.addHook( 'didApplyModuleTemplateComplete', this.updateOnApplyTemplate.bind( this ) );
 			FLBuilder.addHook( 'didSaveGlobalNodeTemplate', this.updateOnApplyTemplate.bind( this ) );
 
 			// Revisions and history
@@ -761,6 +1133,30 @@
 		},
 
 		/**
+		 * Updates the global settings when they are saved.
+		 *
+		 * @since 2.0
+		 * @method updateOnSaveGlobalStyles
+		 * @param {Object} e
+		 * @param {Object} settings
+		 */
+		updateOnSaveGlobalStyles: function( e, settings ) {
+			if ( settings.colors.length > 0 ) {
+				settings.colors.forEach( ( color ) => {
+					let qualifiedColor = '';
+
+					if ( ! color.color.match( /^(var|rgb|hs(l|v))a?\(/ ) && ! color.color.startsWith( '#' ) ) {
+						qualifiedColor = '#' + color.color;
+					} else {
+						qualifiedColor = FLBuilderColor( color.color ).toDisplay();
+					}
+					FLBuilderConfig.globalColorLabels[ 'global_color_' + color.uid ] = '<span class=\"prefix\">' + 'Global -' + '</span>' + color.label + '<span class=\"swatch\" style=\"background-color:' + qualifiedColor + ';\"></span>';
+				} );
+			}
+			FLBuilderConfig.styles = settings;
+		},
+
+		/**
 		 * Updates the layout settings when they are saved.
 		 *
 		 * @since 2.0
@@ -783,7 +1179,11 @@
 			var event = arguments[0];
 
 			if ( event.namespace.indexOf( 'didAdd' ) > -1 ) {
-				this.addNode( 'object' === typeof arguments[1] ? arguments[1].nodeId : arguments[1] );
+				var nodeId = 'object' === typeof arguments[1] ? arguments[1].nodeId : arguments[1];
+				var settings = 'object' === typeof arguments[1] && arguments[1].settings ? arguments[1].settings : null;
+				var newNodes = 'object' === typeof arguments[1] && arguments[1].newNodes ? arguments[1].newNodes : null;
+				var updatedNodes = 'object' === typeof arguments[1] && arguments[1].updatedNodes ? arguments[1].updatedNodes : null;
+				this.addNode( nodeId, settings, newNodes, updatedNodes );
 			} else if ( event.namespace.indexOf( 'didSaveNodeSettings' ) > -1 ) {
 				this.updateNode( arguments[1].nodeId, arguments[1].settings );
 			} else if ( event.namespace.indexOf( 'didDelete' ) > -1 ) {
@@ -888,7 +1288,7 @@
 		 * @param {String} nodeId
 		 * @param {Object} settings
 		 */
-		addNode: function( nodeId, settings ) {
+		addNode: function( nodeId, settings, newNodes, updatedNodes ) {
 
 			var node 		= $( '.fl-node-' + nodeId ),
 				isRow 		= node.hasClass( 'fl-row' ),
@@ -928,6 +1328,21 @@
 
 			if ( settings ) {
 				this.nodes[ nodeId ] = settings;
+			}
+
+			if ( newNodes ) {
+				for ( nodeId in newNodes ) {
+					this.nodes[ nodeId ] = newNodes[ nodeId ].settings;
+				}
+			}
+
+			if ( updatedNodes ) {
+				for ( nodeId in updatedNodes ) {
+					if ( updatedNodes[ nodeId ].settings === undefined ) {
+						continue;
+					}
+					this.nodes[ nodeId ] = { ...this.nodes[ nodeId ], ...updatedNodes[ nodeId ].settings };
+				}
 			}
 		},
 
@@ -983,6 +1398,24 @@
 					self.nodes[ newNodeId ] = self.nodes[ oldNodeId ];
 				}
 			} );
+		},
+
+		/**
+		 * Adds new nodes from an unlinked global node and
+		 * deletes any old node reference no longer in the DOM.
+		 *
+		 * @since 2.10
+		 * @method unlinkGlobalNode
+		 * @param {String} oldNodeId
+		 * @param {String} newNodeId
+		 */
+		unlinkGlobalNode: function( e, { newNodes, deletedNodes } ) {
+			for ( nodeId in newNodes ) {
+				this.nodes[ nodeId ] = newNodes[ nodeId ].settings;
+			}
+			for ( nodeId of deletedNodes ) {
+				delete this.nodes[ nodeId ];
+			}
 		},
 
 		/**

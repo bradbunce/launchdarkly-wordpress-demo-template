@@ -19,14 +19,14 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * @since 1.0
 		 * @var $basic_modules Category Strings
 		 */
-		static public $basic_modules = '';
+		public static $basic_modules = '';
 
 		/**
 		 * Constructor function that initializes required actions and hooks
 		 *
 		 * @since 1.0
 		 */
-		function __construct() {
+		public function __construct() {
 
 			$this->set_constants();
 		}
@@ -35,21 +35,22 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * Function that set constants for UABB
 		 *
 		 * @since 1.0
+		 * @return void
 		 */
-		function set_constants() {
+		public function set_constants() {
 			$branding            = BB_Ultimate_Addon_Helper::get_builder_uabb_branding();
-			self::$basic_modules = __( 'Basic', 'uabb' );
+			self::$basic_modules ='Basic';
 			$branding_name       = 'UABB';
-			$branding_modules    = __( 'UABB Modules', 'uabb' );
+			$branding_modules    ='UABB Modules';
 
 			// Branding - %s.
-			if ( is_array( $branding ) && array_key_exists( 'uabb-plugin-short-name', $branding ) && '' != $branding['uabb-plugin-short-name'] ) {
+			if ( is_array( $branding ) && array_key_exists( 'uabb-plugin-short-name', $branding ) && '' !== $branding['uabb-plugin-short-name'] ) {
 				$branding_name = $branding['uabb-plugin-short-name'];
 			}
 
 			// Branding - %s Modules.
-			if ( 'UABB' != $branding_name ) {
-				$branding_modules = sprintf( __( '%s Modules', 'uabb' ), $branding_name ); // @codingStandardsIgnoreLine.
+			if ( 'UABB' !== $branding_name ) {
+				$branding_modules = sprintf('%s Modules', $branding_name ); // @codingStandardsIgnoreLine.
 			}
 
 			define( 'UABB_PREFIX', $branding_name );
@@ -61,8 +62,13 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 *
 		 * @since 1.0
 		 * @param array $cat gets the BB's UI ControlPanel Category.
+		 * @return array|string
 		 */
-		static public function module_cat( $cat ) {
+		public static function module_cat( $cat ) {
+			// Defining the constant.
+			if ( ! defined( 'UABB_CAT' ) ) {
+				define( 'UABB_CAT', '' );
+			}
 			return class_exists( 'FLBuilderUIContentPanel' ) ? $cat : UABB_CAT;
 		}
 
@@ -70,8 +76,9 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * Function that renders builder UABB
 		 *
 		 * @since 1.0
+		 * @return mixed
 		 */
-		static public function get_builder_uabb() {
+		public static function get_builder_uabb() {
 			$uabb = UABB_Init::$uabb_options['fl_builder_uabb'];
 
 			$defaults = array(
@@ -106,8 +113,9 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 *
 		 * @since 1.0
 		 * @param string $request_key gets the request key's value.
+		 * @return mixed
 		 */
-		static public function get_builder_uabb_branding( $request_key = '' ) {
+		public static function get_builder_uabb_branding( $request_key = '' ) {
 			$uabb = UABB_Init::$uabb_options['fl_builder_uabb_branding'];
 
 			$defaults = array(
@@ -147,21 +155,22 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * Function that renders all the UABB modules
 		 *
 		 * @since 1.0
+		 * @return array
 		 */
-		static public function get_all_modules() {
+		public static function get_all_modules() {
 			$modules_array = array(
-				'spacer-gap'      => 'Spacer / Gap',
-				'ribbon'          => 'Ribbon',
-				'image-separator' => 'Image Separator',
-				'uabb-separator'  => 'Simple Separator',
-				'info-table'      => 'Info Table',
-				'info-list'       => 'Info List',
-				'slide-box'       => 'Slide Box',
-				'flip-box'        => 'Flip Box',
-				'image-icon'      => 'Image / Icon',
-				'uabb-button'     => 'Button',
-				'uabb-heading'    => 'Heading',
-        		'advanced-icon'   => 'Advanced Icons',
+				'spacer-gap'       => 'Spacer / Gap',
+				'ribbon'           => 'Ribbon',
+				'image-separator'  => 'Image Separator',
+				'uabb-separator'   => 'Simple Separator',
+				'info-table'       => 'Info Table',
+				'info-list'        => 'Info List',
+				'slide-box'        => 'Slide Box',
+				'flip-box'         => 'Flip Box',
+				'image-icon'       => 'Image / Icon',
+				'uabb-button'      => 'Button',
+				'uabb-heading'     => 'Heading',
+				'advanced-icon'    => 'Advanced Icons',
 				'uabb-star-rating' => 'Star Rating',
 			);
 
@@ -172,8 +181,9 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * Function that renders premium modules
 		 *
 		 * @since 1.0
+		 * @return array
 		 */
-		static public function get_premium_modules() {
+		public static function get_premium_modules() {
 			$premium_modules_array = array(
 
 				'advanced-accordion'       => array(
@@ -192,13 +202,13 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'label'     => 'Advanced Menu',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/advanced-menu/',
 					'class'     => 'uabb-premium-flyout-purple',
-					'tag_title' => 'Popular'
+					'tag_title' => 'Popular',
 				),
 				'blog-posts'               => array(
 					'label'     => 'Advanced Posts',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/advanced-posts/',
 					'class'     => 'uabb-premium-flyout-purple',
-					'tag_title' => 'Popular'
+					'tag_title' => 'Popular',
 				),
 				'advanced-separator'       => array(
 					'label'     => 'Advanced Separator',
@@ -224,13 +234,13 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-business-reviews'      => array(
+				'uabb-business-reviews'    => array(
 					'label'     => 'Business Reviews',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/business-hours/',
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-caldera-form-styler'      => array(
+				'uabb-caldera-form-styler' => array(
 					'label'     => 'Caldera Forms Styler',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/caldera-forms-styler/',
 					'class'     => 'uabb-premium-flyout-green',
@@ -254,7 +264,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-col-particle'          => array(
+				'uabb-col-particle'        => array(
 					'label'     => 'Column Particle Backgrounds',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/particle-backgrounds/',
 					'class'     => 'uabb-premium-flyout-purple',
@@ -314,7 +324,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => 'uabb-premium-flyout-purple',
 					'tag_title' => 'Popular',
 				),
-				'uabb-faq'               => array(
+				'uabb-faq'                 => array(
 					'label'     => 'FAQ',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/faq/',
 					'class'     => 'uabb-premium-flyout-green',
@@ -344,7 +354,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => 'uabb-premium-flyout-purple',
 					'tag_title' => 'Popular',
 				),
-				'uabb-how-to'             => array(
+				'uabb-how-to'              => array(
 					'label'     => 'How To Schema',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/how-to-schema/',
 					'class'     => 'uabb-premium-flyout-green',
@@ -398,13 +408,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'list-icon'                => array(
-					'label'     => 'List Icon',
-					'demo_url'  => 'https://www.ultimatebeaver.com/modules/list-icon/',
-					'class'     => '',
-					'tag_title' => '',
-				),
-				'uabb-login-form'                => array(
+				'uabb-login-form'          => array(
 					'label'     => 'Login Form',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/login-form/',
 					'class'     => 'uabb-premium-flyout-green',
@@ -416,7 +420,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-marketing-button' => array(
+				'uabb-marketing-button'    => array(
 					'label'     => 'Marketing Button',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/marketing-button/',
 					'class'     => '',
@@ -428,7 +432,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-off-canvas'               => array(
+				'uabb-off-canvas'          => array(
 					'label'     => 'Off Canvas',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/off-canvas/',
 					'class'     => '',
@@ -452,7 +456,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-price-list'              => array(
+				'uabb-price-list'          => array(
 					'label'     => 'Price List',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/price-list/',
 					'class'     => '',
@@ -464,13 +468,13 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-retina-image'            => array(
+				'uabb-retina-image'        => array(
 					'label'     => 'Retina Image',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/retina-image/',
 					'class'     => 'uabb-premium-flyout-red',
 					'tag_title' => 'Unique',
 				),
-				'uabb-row-particle'            => array(
+				'uabb-row-particle'        => array(
 					'label'     => 'Row Particle Background',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/row-separators/',
 					'class'     => 'uabb-premium-flyout-purple',
@@ -518,19 +522,19 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => '',
 					'tag_title' => '',
 				),
-				'uabb-registration-form'         => array(
+				'uabb-registration-form'   => array(
 					'label'     => 'User Registration Form',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/user-registration-form/',
 					'class'     => 'uabb-premium-flyout-green',
 					'tag_title' => 'New',
 				),
-				'uabb-video'         => array(
+				'uabb-video'               => array(
 					'label'     => 'Video',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/video/',
 					'class'     => 'uabb-premium-flyout-purple',
 					'tag_title' => 'Popular',
 				),
-				'uabb-video-gallery'         => array(
+				'uabb-video-gallery'       => array(
 					'label'     => 'Video Gallery',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/video-gallery/',
 					'class'     => '',
@@ -554,7 +558,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 					'class'     => 'uabb-premium-flyout-green',
 					'tag_title' => 'Updated',
 				),
-				'uabb-wp-forms-styler'        => array(
+				'uabb-wp-forms-styler'     => array(
 					'label'     => 'WPForms Styler',
 					'demo_url'  => 'https://www.ultimatebeaver.com/modules/wpforms-styler/',
 					'class'     => '',
@@ -569,8 +573,9 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 * Function that renders UABB's modules
 		 *
 		 * @since 1.0
+		 * @return mixed|void
 		 */
-		static public function get_builder_uabb_modules() {
+		public static function get_builder_uabb_modules() {
 			$uabb           = UABB_Init::$uabb_options['fl_builder_uabb_modules'];
 			$all_modules    = self::get_all_modules();
 			$is_all_modules = true;
@@ -590,7 +595,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 				}
 			}
 
-			if ( false == $is_all_modules && isset( $uabb['all'] ) ) {
+			if ( false === $is_all_modules && isset( $uabb['all'] ) ) {
 				unset( $uabb['all'] );
 			}
 
@@ -627,7 +632,7 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 							/**
 							 *  Check [status] & [dat_url_local] exist
 							 */
-							if ( isset( $template_data['status'] ) && true == $template_data['status'] &&
+							if ( isset( $template_data['status'] ) && true === $template_data['status'] &&
 								isset( $template_data['dat_url_local'] ) && ! empty( $template_data['dat_url_local'] ) ) {
 								if ( is_array( $exist_templates[ $type ] ) ) {
 									$exist_templates[ $type ] = ( count( $exist_templates[ $type ] ) + 1 );
@@ -665,11 +670,11 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 		 *
 		 *  @since 1.0
 		 *  @param string $target gets an string for the link.
-		 *  @param string $is_nofollow gets an string for is no follow.
-		 *  @param string $echo gets an string for echo.
+		 *  @param int    $is_nofollow gets an string for is no follow.
+		 *  @param int    $should_echo gets an string for echo. Renaming the variable to $should_echo to avoid conflict with the built-in $echo parameter.
 		 *  @return string
 		 */
-		static public function get_link_rel( $target, $is_nofollow = 0, $echo = 0 ) {
+		public static function get_link_rel( $target, $is_nofollow = 0, $should_echo = 0 ) {
 
 			$attr = '';
 			if ( '_blank' === $target ) {
@@ -681,16 +686,15 @@ if ( ! class_exists( 'BB_Ultimate_Addon_Helper' ) ) {
 			}
 
 			if ( '' === $attr ) {
-				return;
+				return '';
 			}
 
 			$attr = trim( $attr );
-			if ( ! $echo ) {
+			if ( ! $should_echo ) {
 				return 'rel="' . $attr . '"';
 			}
-			echo 'rel="' . $attr . '"';
+			echo 'rel="' . esc_attr( $attr ) . '"';
 		}
-
 	}
 	new BB_Ultimate_Addon_Helper();
 }
