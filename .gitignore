@@ -1,0 +1,3 @@
+# Site-specific config with database credentials and secret keys.
+# Copy wp-config-sample.php to wp-config.php and fill it in locally.
+wp-config.php
